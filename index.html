@@ -38,6 +38,8 @@ body{margin:0;background:#e8e2d8;color:var(--ink);font:16px/1.5 "PT Sans",system
 .btn:focus-visible,.item:focus-visible,input:focus-visible,.x:focus-visible,.sheet a:focus-visible{outline:3px solid var(--yauza);outline-offset:2px}
 .dock{position:fixed;z-index:1000;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);display:flex;gap:8px;align-items:stretch}
 .fade{flex:1;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:0 14px;min-height:52px}
+.fade[hidden]{display:none}
+.dock .me{margin-left:auto}
 .fade span{font-size:14px;color:var(--muted);white-space:nowrap}
 .fade b{color:var(--brick)}
 input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--brick);background:transparent}
@@ -184,7 +186,7 @@ const pinHtml = p => '<i class="pin ' + p.status + (p.approx ? ' approx' : '') +
 
 const ABOUT = '<h2>О карте</h2>' +
   '<p>Подложка — план Москвы 1739 года, снятый под руководством архитектора Ивана Мичурина. Это первый геодезический план города: съёмку вели в 1735–1739 годах, через 10–14 лет после смерти Петра. Более точной карты, близкой к его времени, нет.</p>' +
-  '<p>План привязали к координатам в коллекции Дэвида Рамзи (Стэнфорд). Старая карта неточна, поэтому её линии могут расходиться с сегодняшними улицами. Ползунок внизу растворяет 1739 год в сегодняшнем дне.</p>' +
+  '<p>План привязали к координатам в коллекции Дэвида Рамзи (Стэнфорд). Старая карта неточна, поэтому её линии могут расходиться с сегодняшними улицами. Ползунок внизу растворяет 1739 год в сегодняшнем дне; если ползунка нет, значит, слой плана сейчас не загрузился.</p>' +
   '<h3>Где была слобода</h3>' +
   '<p>На правом берегу Яузы, к востоку от ручья Кукуй — отсюда второе название слободы. Западная граница шла по нынешним Доброслободской улице и Большому Демидовскому переулку, северная — по Спартаковской улице, с юга и востока слободу огибала Яуза. Кукуй разливался прудом там, где сейчас стадион «Сокол» МГТУ, и впадал в Чечеру — её в начале XX века убрали в трубу.</p>' +
   '<h3>Что было потом</h3><ul class="time">' +
@@ -202,7 +204,7 @@ const ABOUT = '<h2>О карте</h2>' +
   '<span><i class="pin later">6</i>после Петра</span><span><i class="pin name">4</i>осталось название</span>' +
   '<span><i class="pin kept approx">·</i>пунктир — точка примерная</span></div>' +
   '<div class="src">Источники: ' + ['plan', 'stanford', 'wiki', 'm24'].map(link).join(' · ') +
-  '.<br>Подложка: © OpenStreetMap, © CARTO. План 1739 года — David Rumsey Map Collection, Stanford, лицензия CC BY-NC-SA 3.0, только для некоммерческого использования.</div>';
+  '.<br>Подложка: © OpenStreetMap. План 1739 года — David Rumsey Map Collection, Stanford, лицензия CC BY-NC-SA 3.0, только для некоммерческого использования.</div>';
 
 const $ = s => document.querySelector(s);
 const sheet = $('#sheet'), body = $('#sheetBody'), toastEl = $('#toast');
@@ -238,19 +240,31 @@ if (!window.L) {
     setTimeout(() => { if (!ok && bad) fail(); }, ms);
   };
 
-  const osmAttr = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-  const carto = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-    {subdomains: 'abcd', maxZoom: 20, zIndex: 1, attribution: osmAttr + ', © <a href="https://carto.com/attributions">CARTO</a>'});
-  const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, zIndex: 1, attribution: osmAttr});
-  carto.addTo(map);
-  guard(carto, 8000, () => { map.removeLayer(carto); osm.addTo(map); });
+  /* Подложка — OpenStreetMap: работает без ключа (CARTO теперь требует ключ). */
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, zIndex: 1,
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+  }).addTo(map);
 
-  /* План Мичурина 1739 г., привязанный к координатам в Стэнфорде (WMS). Если не ответит — пробуем второй адрес. */
+  /* План Мичурина 1739 г. Пока пробуем сервер Стэнфорда (WMS); ползунок появляется,
+     только если план реально загрузился. Если сервер не отвечает — молча обходимся без него. */
   const PLAN_URLS = ['https://geowebservices.stanford.edu/geoserver/wms', 'https://geowebservices.stanford.edu/geoserver/druid/wms'];
   const PLAN_BOUNDS = L.latLngBounds([55.6972945, 37.510096], [55.8150685, 37.749451]);
+  const fadePanel = $('.fade');
   const saved = Number(store('fade'));
   let opacity = store('fade') === null || isNaN(saved) ? 75 : saved;
   let plan = null, planTry = 0, planOk = false;
+  fadePanel.hidden = true;
+
+  const planReady = () => {
+    planOk = true;
+    if (!fadePanel.hidden) return;
+    fadePanel.hidden = false;
+    if (!store('seen')) {
+      store('seen', '1');
+      toast('Двигайте ползунок внизу: от плана 1739 года к сегодняшней Москве.', 6000);
+    }
+  };
 
   const addPlan = () => {
     if (plan) map.removeLayer(plan);
@@ -259,13 +273,14 @@ if (!window.L) {
       bounds: PLAN_BOUNDS, maxZoom: 20, zIndex: 5, opacity: opacity / 100,
       attribution: 'План 1739 г.: <a href="' + PLAN_PAGE + '">David Rumsey Map Collection, Stanford</a>'
     });
-    plan.on('tileload', () => { planOk = true; });
+    plan.on('tileload', planReady);
     plan.addTo(map);
     guard(plan, 10000, () => {
       if (planOk) return;
+      map.removeLayer(plan);
+      plan = null;
       planTry++;
       if (planTry < PLAN_URLS.length) addPlan();
-      else toast('План 1739 года не загрузился с сервера Стэнфорда. Его можно посмотреть <a href="' + PLAN_PAGE + '" target="_blank" rel="noopener">на сайте коллекции</a>.', 12000);
     });
   };
   addPlan();
@@ -388,11 +403,6 @@ if (!window.L) {
   };
   window.addEventListener('hashchange', fromHash);
   setTimeout(fromHash, 300);
-
-  if (!store('seen')) {
-    store('seen', '1');
-    setTimeout(() => toast('Двигайте ползунок внизу: от плана 1739 года к сегодняшней Москве.', 6000), 900);
-  }
 }
 }
 </script>
