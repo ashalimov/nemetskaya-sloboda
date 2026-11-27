@@ -131,7 +131,7 @@ const SRC = {
   lef: ['«Москвич Mag»: Екатерининский дворец в Лефортове', 'https://moskvichmag.ru/?p=20185'],
   calend: ['Calend.ru: госпиталь 1706 года', 'https://www.calend.ru/events/4182/'],
   plan: ['mos.ru: первый геодезический план Москвы', 'https://www.mos.ru/news/item/47532073'],
-  stanford: ['План 1739 года в коллекции Стэнфорда', 'https://purl.stanford.edu/qz035zd2816'],
+  commons: ['План 1739 года на Викискладе', 'https://commons.wikimedia.org/wiki/File:Moscow_1739_(Michurin_Map).jpg'],
   engr: ['Гравюры: Немецкая слобода и усадьба Головина', 'https://booksite.ru/enciklopedia/towns/29.htm']
 };
 
@@ -180,13 +180,13 @@ const PLACES = [
    src: ['calend']}
 ];
 
-const PLAN_PAGE = SRC.stanford[1];
+const PLAN_PAGE = SRC.commons[1];
 const link = k => '<a href="' + SRC[k][1] + '" target="_blank" rel="noopener">' + SRC[k][0] + '</a>';
 const pinHtml = p => '<i class="pin ' + p.status + (p.approx ? ' approx' : '') + '">' + p.n + '</i>';
 
 const ABOUT = '<h2>О карте</h2>' +
   '<p>Подложка — план Москвы 1739 года, снятый под руководством архитектора Ивана Мичурина. Это первый геодезический план города: съёмку вели в 1735–1739 годах, через 10–14 лет после смерти Петра. Более точной карты, близкой к его времени, нет.</p>' +
-  '<p>План привязали к координатам в коллекции Дэвида Рамзи (Стэнфорд). Старая карта неточна, поэтому её линии могут расходиться с сегодняшними улицами. Ползунок внизу растворяет 1739 год в сегодняшнем дне; если ползунка нет, значит, слой плана сейчас не загрузился.</p>' +
+  '<p>На карте — фрагмент плана с Басманным районом, Немецкой слободой и Лефортовом. Он совмещён с сегодняшней картой по четырём точкам, которые есть и тогда и сейчас: Сухаревой башне, Красным воротам, Лефортовскому дворцу и Андроникову монастырю. Сам план 1739 года неточен, поэтому расхождение с сегодняшними улицами может доходить до 50–100 метров. Ползунок внизу растворяет 1739 год в сегодняшнем дне.</p>' +
   '<h3>Где была слобода</h3>' +
   '<p>На правом берегу Яузы, к востоку от ручья Кукуй — отсюда второе название слободы. Западная граница шла по нынешним Доброслободской улице и Большому Демидовскому переулку, северная — по Спартаковской улице, с юга и востока слободу огибала Яуза. Кукуй разливался прудом там, где сейчас стадион «Сокол» МГТУ, и впадал в Чечеру — её в начале XX века убрали в трубу.</p>' +
   '<h3>Что было потом</h3><ul class="time">' +
@@ -203,8 +203,8 @@ const ABOUT = '<h2>О карте</h2>' +
   '<span><i class="pin kept">1</i>сохранилось</span><span><i class="pin lost">3</i>утрачено</span>' +
   '<span><i class="pin later">6</i>после Петра</span><span><i class="pin name">4</i>осталось название</span>' +
   '<span><i class="pin kept approx">·</i>пунктир — точка примерная</span></div>' +
-  '<div class="src">Источники: ' + ['plan', 'stanford', 'wiki', 'm24'].map(link).join(' · ') +
-  '.<br>Подложка: © OpenStreetMap. План 1739 года — David Rumsey Map Collection, Stanford, лицензия CC BY-NC-SA 3.0, только для некоммерческого использования.</div>';
+  '<div class="src">Источники: ' + ['plan', 'commons', 'wiki', 'm24'].map(link).join(' · ') +
+  '.<br>Подложка: © OpenStreetMap. План 1739 года — общественное достояние (копия с Викисклада).</div>';
 
 const $ = s => document.querySelector(s);
 const sheet = $('#sheet'), body = $('#sheetBody'), toastEl = $('#toast');
@@ -234,11 +234,6 @@ if (!window.L) {
   L.control.attribution({prefix: '<a href="https://leafletjs.com">Leaflet</a>'}).addTo(map);
   map.fitBounds(area, {paddingTopLeft: [24, 90], paddingBottomRight: [24, 96]});
 
-  const guard = (layer, ms, fail) => {
-    let ok = 0, bad = 0;
-    layer.on('tileload', () => { ok++; }).on('tileerror', () => { bad++; });
-    setTimeout(() => { if (!ok && bad) fail(); }, ms);
-  };
 
   /* Подложка — OpenStreetMap: работает без ключа (CARTO теперь требует ключ). */
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -246,44 +241,28 @@ if (!window.L) {
     attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
   }).addTo(map);
 
-  /* План Мичурина 1739 г. Пока пробуем сервер Стэнфорда (WMS); ползунок появляется,
-     только если план реально загрузился. Если сервер не отвечает — молча обходимся без него. */
-  const PLAN_URLS = ['https://geowebservices.stanford.edu/geoserver/wms', 'https://geowebservices.stanford.edu/geoserver/druid/wms'];
-  const PLAN_BOUNDS = L.latLngBounds([55.6972945, 37.510096], [55.8150685, 37.749451]);
+  /* План Мичурина 1739 г.: фрагмент с Басманным районом и Лефортовом, заранее
+     совмещённый с сегодняшней картой (лежит рядом со страницей, plan1739-basmanny.jpg).
+     Ползунок появляется, когда картинка загрузилась. */
+  const PLAN_BOUNDS = L.latLngBounds([55.7440, 37.6300], [55.7820, 37.7150]);
   const fadePanel = $('.fade');
   const saved = Number(store('fade'));
   let opacity = store('fade') === null || isNaN(saved) ? 75 : saved;
-  let plan = null, planTry = 0, planOk = false;
   fadePanel.hidden = true;
 
-  const planReady = () => {
-    planOk = true;
+  const plan = L.imageOverlay('plan1739-basmanny.jpg', PLAN_BOUNDS, {
+    opacity: opacity / 100, interactive: false,
+    attribution: 'План 1739 г.: <a href="' + PLAN_PAGE + '">Викисклад</a>'
+  });
+  plan.on('load', () => {
     if (!fadePanel.hidden) return;
     fadePanel.hidden = false;
     if (!store('seen')) {
       store('seen', '1');
       toast('Двигайте ползунок внизу: от плана 1739 года к сегодняшней Москве.', 6000);
     }
-  };
-
-  const addPlan = () => {
-    if (plan) map.removeLayer(plan);
-    plan = L.tileLayer.wms(PLAN_URLS[planTry], {
-      layers: 'druid:qz035zd2816', format: 'image/png', transparent: true, version: '1.1.1',
-      bounds: PLAN_BOUNDS, maxZoom: 20, zIndex: 5, opacity: opacity / 100,
-      attribution: 'План 1739 г.: <a href="' + PLAN_PAGE + '">David Rumsey Map Collection, Stanford</a>'
-    });
-    plan.on('tileload', planReady);
-    plan.addTo(map);
-    guard(plan, 10000, () => {
-      if (planOk) return;
-      map.removeLayer(plan);
-      plan = null;
-      planTry++;
-      if (planTry < PLAN_URLS.length) addPlan();
-    });
-  };
-  addPlan();
+  });
+  plan.addTo(map);
 
   const fade = $('#fade');
   fade.value = opacity;

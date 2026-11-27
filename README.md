@@ -5,5 +5,5 @@
 **Открыть:** https://ashalimov.github.io/nemetskaya-sloboda/
 
 - Подложка: © OpenStreetMap, © CARTO.
-- План 1739 года — David Rumsey Map Collection, Stanford ([запись в каталоге](https://purl.stanford.edu/qz035zd2816)), лицензия CC BY-NC-SA 3.0, только некоммерческое использование.
+- План 1739 года — общественное достояние, копия с [Викисклада](https://commons.wikimedia.org/wiki/File:Moscow_1739_(Michurin_Map).jpg). Фрагмент с Басманным районом (`plan1739-basmanny.jpg`) совмещён с сегодняшней картой по четырём точкам: Сухарева башня, Красные ворота, Лефортовский дворец, Андроников монастырь; точность — около 50–100 м.
 - Источники по каждому месту — в карточках на карте.
