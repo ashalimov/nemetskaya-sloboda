@@ -75,6 +75,34 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--brick);back
 .toast.show{opacity:1;pointer-events:auto}
 .toast a{color:inherit}
 .leaflet-bottom{bottom:calc(env(safe-area-inset-bottom,0px) + 70px)}
+.leaflet-container .plan1739{max-width:none!important;max-height:none!important;pointer-events:none}
+.cross{position:fixed;z-index:950;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;pointer-events:none}
+.cross::before,.cross::after{content:"";position:absolute;background:#111;box-shadow:0 0 0 2px #fff}
+.cross::before{left:23px;top:0;width:2px;height:48px}
+.cross::after{top:23px;left:0;width:48px;height:2px}
+.cross i{position:absolute;left:16px;top:16px;width:16px;height:16px;border-radius:50%;border:2px solid #111;box-shadow:0 0 0 2px #fff, inset 0 0 0 2px #fff}
+.calib{position:fixed;z-index:1000;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 70px);padding:12px 14px}
+.calib[hidden],.cross[hidden]{display:none}
+.calib p{margin:0 0 6px;font-size:15px;line-height:1.4}
+.calib small{display:block;margin:0 0 10px;color:var(--muted);font-size:13px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.sheet .row{margin:12px 0}
+.btn.primary{background:var(--brick);color:#fff}
+.btn.quiet,.sheet .btn:not(.primary){box-shadow:none;background:var(--line)}
+.btn.quiet.confirm{background:#b3261e;color:#fff}
+.btn:disabled{opacity:.45;cursor:default}
+.sheet textarea{display:block;width:100%;min-height:120px;margin:8px 0;padding:10px;border:1px solid var(--line);border-radius:10px;background:transparent;color:inherit;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace}
+.cp{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;font:700 12px/1 "PT Sans",sans-serif;font-style:normal}
+.cp.old{background:rgba(255,255,255,.9);color:#8f2c23;border:2px solid #8f2c23}
+.cp.new{background:#1d6a93;color:#fff;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.cp.pending{border-style:dashed}
+.cp.skip{background:#b3261e}
+.cp.base{width:12px;height:12px;background:#625a52;border:2px solid #fff}
+body.calibrating .place{pointer-events:none!important}
+body.calibrating .place .pin{opacity:.55}
+.toast .btn{display:block;min-height:38px;margin:8px 0 0;background:var(--paper);color:var(--ink);box-shadow:none}
+@media (max-width:899px){body.calibrating .leaflet-bottom{bottom:calc(env(safe-area-inset-bottom,0px) + 78px + var(--calibH,170px))}}
+@media (min-width:900px){.calib{left:16px;right:auto;width:520px;bottom:84px}}
 .leaflet-container{font:inherit}
 .leaflet-control-attribution{font-size:11px;max-width:70vw}
 @media (min-width:900px){
@@ -106,6 +134,17 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--brick);back
   </label>
   <button class="btn me" id="btnMe" type="button"><i></i>Где я</button>
 </div>
+
+<div class="cross" id="cross" hidden><i></i></div>
+<section class="panel calib" id="calib" hidden aria-live="polite">
+  <p id="calibStep"></p>
+  <small id="calibInfo"></small>
+  <div class="row">
+    <button class="btn primary" id="calibMark" type="button">Отметить</button>
+    <button class="btn quiet" id="calibUndo" type="button">Отменить</button>
+    <button class="btn quiet" id="calibDone" type="button">Готово</button>
+  </div>
+</section>
 
 <section class="sheet" id="sheet" aria-live="polite">
   <button class="x" id="sheetClose" type="button" aria-label="Закрыть">×</button>
@@ -184,10 +223,211 @@ const PLAN_PAGE = SRC.commons[1];
 const link = k => '<a href="' + SRC[k][1] + '" target="_blank" rel="noopener">' + SRC[k][0] + '</a>';
 const pinHtml = p => '<i class="pin ' + p.status + (p.approx ? ' approx' : '') + '">' + p.n + '</i>';
 
-const ABOUT = '<h2>О карте</h2>' +
+/* MATH-BEGIN — как картинка плана ложится на карту. Здесь нет ни Leaflet, ни страницы,
+   поэтому этот кусок можно проверять отдельно. */
+const PLAN = {w: 1775, h: 1410, south: 55.7440, west: 37.6300, north: 55.7820, east: 37.7150};
+
+/* Пары точек из «Поправить план», внесённые для всех:
+   [x, y на картинке плана в пикселях, широта, долгота]. */
+const BASE_PAIRS = [];
+
+const R = 6378137, RAD = Math.PI / 180;
+const merc = (lat, lon) => [R * lon * RAD, R * Math.log(Math.tan(Math.PI / 4 + lat * RAD / 2))];
+const unmerc = (x, y) => [(2 * Math.atan(Math.exp(y / R)) - Math.PI / 2) / RAD, x / R / RAD];
+const GROUND = Math.cos((PLAN.north + PLAN.south) / 2 * RAD);  /* метров на земле в метре проекции */
+
+/* Исходная привязка: картинка растянута на прямоугольник PLAN. */
+const NW = merc(PLAN.north, PLAN.west), SE = merc(PLAN.south, PLAN.east);
+const SX = (SE[0] - NW[0]) / PLAN.w, SY = (NW[1] - SE[1]) / PLAN.h;
+const baseFwd = (u, v) => [NW[0] + u * SX, NW[1] - v * SY];
+
+/* Поправка — плавное поле сдвигов. Возле отмеченной пары план сдвигается почти точно на неё,
+   дальше влияние затухает: местная часть — за ~300 м, общая для района — за ~1,5 км. */
+const K1 = 2 * (300 / GROUND) ** 2, K2 = 2 * (1500 / GROUND) ** 2;
+const kern = d2 => 0.5 * Math.exp(-d2 / K1) + 0.5 * Math.exp(-d2 / K2);
+
+/* Решение A·X = B методом Гаусса (у B может быть сколько угодно столбцов); A и B портятся. */
+function solve(A, B) {
+  const n = A.length, m = B.length ? B[0].length : 0;
+  for (let c = 0; c < n; c++) {
+    let p = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    [A[c], A[p]] = [A[p], A[c]];
+    [B[c], B[p]] = [B[p], B[c]];
+    for (let r = c + 1; r < n; r++) {
+      const f = A[r][c] / A[c][c];
+      for (let k = c; k < n; k++) A[r][k] -= f * A[c][k];
+      for (let k = 0; k < m; k++) B[r][k] -= f * B[c][k];
+    }
+  }
+  const X = B.map(row => row.map(() => 0));
+  for (let r = n - 1; r >= 0; r--) {
+    for (let k = 0; k < m; k++) {
+      let s = B[r][k];
+      for (let q = r + 1; q < n; q++) s -= A[r][q] * X[q][k];
+      X[r][k] = s / A[r][r];
+    }
+  }
+  return X;
+}
+
+const gram = (pts, lambda) => pts.map((p, i) => pts.map((q, j) => kern((p.x - q.x) ** 2 + (p.y - q.y) ** 2) + (i === j ? lambda : 0)));
+
+/* Насколько каждая пара расходится с тем, что предсказывают остальные (проверка «без одной»). */
+function loo(pts, lambda) {
+  const inv = solve(gram(pts, lambda), pts.map((p, i) => pts.map((q, j) => +(i === j))));
+  return pts.map((p, i) => {
+    let ax = 0, ay = 0;
+    pts.forEach((q, j) => {
+      ax += inv[i][j] * q.dx;
+      ay += inv[i][j] * q.dy;
+    });
+    return Math.hypot(ax, ay) / inv[i][i];
+  });
+}
+
+/* Сглаживание: берём самое слабое из тех, при которых пары почти так же хорошо предсказывают
+   друг друга, как при лучшем. Согласные пары план повторяет точно, противоречивые — усредняет. */
+function pickLambda(pts) {
+  if (pts.length < 2) return 0.02;
+  const lambdas = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2];
+  const errs = lambdas.map(lambda => loo(pts, lambda).reduce((sum, r) => sum + r * r, 0));
+  const best = Math.min(...errs);
+  return lambdas[errs.findIndex(e => e <= 1.5 * best)];
+}
+
+/* Пара, которая спорит со всеми соседями в радиусе 600 м (их хотя бы две), скорее всего ошибочная:
+   план её не учитывает, а на карте она видна. Если таких больше трети, не откладываем ни одной. */
+function outliers(pts) {
+  const out = pts.map((p, i) => {
+    let near = 0, against = 0;
+    pts.forEach((q, j) => {
+      const d = Math.hypot(p.x - q.x, p.y - q.y) * GROUND;
+      if (i === j || d > 600) return;
+      near++;
+      if (Math.hypot(p.dx - q.dx, p.dy - q.dy) * GROUND > 50 + 0.3 * d) against++;
+    });
+    return near >= 2 && against === near;
+  });
+  return out.filter(Boolean).length * 3 > pts.length ? pts.map(() => false) : out;
+}
+
+function fitField(pts, lambda) {
+  if (!pts.length) return () => [0, 0];
+  const C = solve(gram(pts, lambda), pts.map(p => [p.dx, p.dy]));
+  return (x, y) => {
+    let dx = 0, dy = 0;
+    pts.forEach((p, i) => {
+      const k = kern((x - p.x) ** 2 + (y - p.y) ** 2);
+      dx += C[i][0] * k;
+      dy += C[i][1] * k;
+    });
+    return [dx, dy];
+  };
+}
+
+/* Сетка, по которой картинку растягивают: 32 × 26 клеток (около 165 м), в каждой два треугольника. */
+const COLS = 32, ROWS = 26, NX = COLS + 1, CW = PLAN.w / COLS, CH = PLAN.h / ROWS;
+const TRIS = [];
+for (let j = 0; j < ROWS; j++) {
+  for (let i = 0; i < COLS; i++) {
+    const a = j * NX + i;
+    TRIS.push([a, a + 1, a + NX + 1], [a, a + NX + 1, a + NX]);
+  }
+}
+
+function makeMesh(field) {
+  const n = NX * (ROWS + 1);
+  const m = {u: new Float64Array(n), v: new Float64Array(n), x: new Float64Array(n), y: new Float64Array(n)};
+  for (let k = 0; k < n; k++) {
+    const u = (k % NX) * CW, v = Math.floor(k / NX) * CH, b = baseFwd(u, v), d = field(b[0], b[1]);
+    m.u[k] = u;
+    m.v[k] = v;
+    m.x[k] = b[0] + d[0];
+    m.y[k] = b[1] + d[1];
+  }
+  /* Ни один треугольник не должен вывернуться или заметно сжаться либо растянуться. */
+  const area0 = CW * SX * CH * SY / 2;
+  m.ok = TRIS.every(([a, b, c]) => {
+    const r = ((m.x[c] - m.x[a]) * (m.y[b] - m.y[a]) - (m.x[b] - m.x[a]) * (m.y[c] - m.y[a])) / 2 / area0;
+    return r > 0.6 && r < 1.6;
+  });
+  return m;
+}
+
+/* Пиксель плана → точка в проекции, ровно как его рисует сетка. */
+function meshFwd(m, u, v) {
+  const i = Math.min(COLS - 1, Math.max(0, Math.floor(u / CW)));
+  const j = Math.min(ROWS - 1, Math.max(0, Math.floor(v / CH)));
+  const fu = u / CW - i, fv = v / CH - j;
+  const a = j * NX + i, b = a + 1, c = a + NX, d = c + 1;
+  const at = q => fu >= fv
+    ? q[a] + fu * (q[b] - q[a]) + fv * (q[d] - q[b])
+    : q[a] + fu * (q[d] - q[c]) + fv * (q[c] - q[a]);
+  return [at(m.x), at(m.y)];
+}
+
+/* Точка в проекции → пиксель плана, который сейчас нарисован в этом месте (или null). */
+function meshInv(m, x, y) {
+  for (const [a, b, c] of TRIS) {
+    const d = (m.y[b] - m.y[c]) * (m.x[a] - m.x[c]) + (m.x[c] - m.x[b]) * (m.y[a] - m.y[c]);
+    const l1 = ((m.y[b] - m.y[c]) * (x - m.x[c]) + (m.x[c] - m.x[b]) * (y - m.y[c])) / d;
+    const l2 = ((m.y[c] - m.y[a]) * (x - m.x[c]) + (m.x[a] - m.x[c]) * (y - m.y[c])) / d;
+    const l3 = 1 - l1 - l2;
+    if (l1 > -1e-9 && l2 > -1e-9 && l3 > -1e-9) {
+      return [l1 * m.u[a] + l2 * m.u[b] + l3 * m.u[c], l1 * m.v[a] + l2 * m.v[b] + l3 * m.v[c]];
+    }
+  }
+  return null;
+}
+
+function buildWarp(pairs) {
+  const pts = pairs.map(([u, v, lat, lon]) => {
+    const [x, y] = baseFwd(u, v), [qx, qy] = merc(lat, lon);
+    return {x, y, dx: qx - x, dy: qy - y};
+  });
+  const skip = outliers(pts), use = pts.filter((p, i) => !skip[i]);
+  /* Если план всё равно коробится, поле сглаживается сильнее. */
+  let lambda = pickLambda(use), mesh = makeMesh(fitField(use, lambda));
+  for (let i = 0; !mesh.ok && i < 12; i++) {
+    lambda *= 2;
+    mesh = makeMesh(fitField(use, lambda));
+  }
+  mesh.affine = !use.length;
+  const gaps = pts.map((p, i) => {
+    const [x, y] = meshFwd(mesh, pairs[i][0], pairs[i][1]);
+    return [Math.hypot(p.dx, p.dy) * GROUND, Math.hypot(p.x + p.dx - x, p.y + p.dy - y) * GROUND];
+  });
+  const used = gaps.filter((g, i) => !skip[i]);
+  const avg = k => used.length ? used.reduce((sum, g) => sum + g[k], 0) / used.length : 0;
+  return {
+    mesh, lambda, gaps, skip, before: avg(0), after: avg(1),
+    toMap: (u, v) => unmerc(...meshFwd(mesh, u, v)),
+    toPlan: (lat, lon) => meshInv(mesh, ...merc(lat, lon))
+  };
+}
+
+const near = (p, q) => p.every((a, i) => Math.abs(a - q[i]) < (i < 2 ? 0.05 : 5e-7));
+const cleanPairs = list => (Array.isArray(list) ? list : []).filter(p =>
+  Array.isArray(p) && p.length === 4 && p.every(Number.isFinite) &&
+  p[0] >= 0 && p[0] <= PLAN.w && p[1] >= 0 && p[1] <= PLAN.h &&
+  p[2] > PLAN.south - 0.05 && p[2] < PLAN.north + 0.05 && p[3] > PLAN.west - 0.05 && p[3] < PLAN.east + 0.05 &&
+  !BASE_PAIRS.some(q => near(p, q)));
+const pairsText = list => 'Немецкая слобода, план 1739 г.: пары точек (x, y на плане → широта, долгота), всего ' + list.length + '\n' +
+  list.map(p => [p[0].toFixed(1), p[1].toFixed(1), p[2].toFixed(6), p[3].toFixed(6)].join(';')).join('\n');
+const parsePairs = text => cleanPairs(String(text).split(/\r?\n/).map(s => s.trim().split(';'))
+  .filter(s => s.length === 4).map(s => s.map(Number)));
+/* MATH-END */
+
+const parsDat = n => n % 10 === 1 && n % 100 !== 11 ? 'паре' : 'парам';
+
+const ABOUT_HEAD = '<h2>О карте</h2>' +
   '<p>Подложка — план Москвы 1739 года, снятый под руководством архитектора Ивана Мичурина. Это первый геодезический план города: съёмку вели в 1735–1739 годах, через 10–14 лет после смерти Петра. Более точной карты, близкой к его времени, нет.</p>' +
-  '<p>На карте — фрагмент плана с Басманным районом, Немецкой слободой и Лефортовом. Он совмещён с сегодняшней картой по четырём точкам, которые есть и тогда и сейчас: Сухаревой башне, Красным воротам, Лефортовскому дворцу и Андроникову монастырю. Сам план 1739 года неточен, поэтому расхождение с сегодняшними улицами может доходить до 50–100 метров. Ползунок внизу растворяет 1739 год в сегодняшнем дне.</p>' +
-  '<h3>Где была слобода</h3>' +
+  '<p>На карте — фрагмент плана с Басманным районом, Немецкой слободой и Лефортовом. Он совмещён с сегодняшней картой по четырём точкам, которые есть и тогда и сейчас: Сухаревой башне, Красным воротам, Лефортовскому дворцу и Андроникову монастырю' +
+  (BASE_PAIRS.length ? ', а потом уточнён ещё по ' + BASE_PAIRS.length + ' ' + parsDat(BASE_PAIRS.length) + ' точек' : '') +
+  '. Сам план 1739 года неточен, поэтому расхождение с сегодняшними улицами может доходить до 50–100 метров. Ползунок внизу растворяет 1739 год в сегодняшнем дне.</p>';
+
+const ABOUT_TAIL = '<h3>Где была слобода</h3>' +
   '<p>На правом берегу Яузы, к востоку от ручья Кукуй — отсюда второе название слободы. Западная граница шла по нынешним Доброслободской улице и Большому Демидовскому переулку, северная — по Спартаковской улице, с юга и востока слободу огибала Яуза. Кукуй разливался прудом там, где сейчас стадион «Сокол» МГТУ, и впадал в Чечеру — её в начале XX века убрали в трубу.</p>' +
   '<h3>Что было потом</h3><ul class="time">' +
   '<li><b>1736–1737</b><span>Большие пожары. Троицкий пожар 1737 года выжег центр Москвы и Кремль; в том же году пострадал Лефортовский дворец.</span></li>' +
@@ -234,46 +474,174 @@ if (!window.L) {
   L.control.attribution({prefix: '<a href="https://leafletjs.com">Leaflet</a>'}).addTo(map);
   map.fitBounds(area, {paddingTopLeft: [24, 90], paddingBottomRight: [24, 96]});
 
-
   /* Подложка — OpenStreetMap: работает без ключа (CARTO теперь требует ключ). */
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19, zIndex: 1,
     attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
   }).addTo(map);
 
-  /* План Мичурина 1739 г.: фрагмент с Басманным районом и Лефортовом, заранее
-     совмещённый с сегодняшней картой (лежит рядом со страницей, plan1739-basmanny.jpg).
-     Ползунок появляется, когда картинка загрузилась. */
-  const PLAN_BOUNDS = L.latLngBounds([55.7440, 37.6300], [55.7820, 37.7150]);
-  const fadePanel = $('.fade');
+  /* Слой плана: картинка рисуется на canvas сеткой треугольников — так её можно не только
+     сдвигать, но и подгибать под отмеченные пары. При зуме ведёт себя как слои самого Leaflet. */
+  const PlanLayer = L.Layer.extend({
+    options: {pane: 'overlayPane', opacity: 1, padding: 0.3, attribution: ''},
+
+    initialize(url, mesh, options) {
+      L.setOptions(this, options);
+      this._url = url;
+      this._mesh = mesh;
+    },
+
+    onAdd() {
+      const c = this._canvas = L.DomUtil.create('canvas', 'plan1739');
+      if (this._zoomAnimated) L.DomUtil.addClass(c, 'leaflet-zoom-animated');
+      c.style.opacity = this.options.opacity;
+      this.getPane().appendChild(c);
+      this._ctx = c.getContext('2d');
+      if (this._img) { this._redraw(); return; }
+      const img = this._img = new Image();
+      img.onload = () => { this._ready = true; this._redraw(); this.fire('load'); };
+      img.onerror = () => this.fire('error');
+      img.src = this._url;
+    },
+
+    onRemove() {
+      L.DomUtil.remove(this._canvas);
+      this._canvas = this._ctx = this._center = null;
+    },
+
+    getEvents() {
+      const e = {viewreset: this._redraw, moveend: this._redraw, zoom: this._onZoom};
+      if (this._zoomAnimated) e.zoomanim = this._onAnimZoom;
+      return e;
+    },
+
+    setOpacity(o) {
+      this.options.opacity = o;
+      if (this._canvas) this._canvas.style.opacity = o;
+      return this;
+    },
+
+    setMesh(mesh) {
+      this._mesh = mesh;
+      this._redraw();
+      return this;
+    },
+
+    _onZoom() { this._updateTransform(this._map.getCenter(), this._map.getZoom()); },
+    _onAnimZoom(e) { this._updateTransform(e.center, e.zoom); },
+
+    /* Пока идёт зум, canvas не перерисовывается, а растягивается целиком. */
+    _updateTransform(center, zoom) {
+      const map = this._map;
+      if (!this._center || !this._canvas) return;
+      const scale = map.getZoomScale(zoom, this._zoom);
+      const off = map.getSize().multiplyBy(0.5 + this.options.padding).multiplyBy(-scale)
+        .add(map.project(this._center, zoom)).subtract(map._getNewPixelOrigin(center, zoom));
+      if (L.Browser.any3d) L.DomUtil.setTransform(this._canvas, off, scale);
+      else L.DomUtil.setPosition(this._canvas, off);
+    },
+
+    _redraw() {
+      const map = this._map, c = this._canvas, m = this._mesh;
+      if (!map || !c || !this._ready || (map._animatingZoom && this._center)) return;
+      const size = map.getSize(), pad = this.options.padding;
+      const min = map.containerPointToLayerPoint(size.multiplyBy(-pad)).round();
+      const w = Math.round(size.x * (1 + 2 * pad)), h = Math.round(size.y * (1 + 2 * pad));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(12e6 / (w * h)));
+      this._center = map.getCenter();
+      this._zoom = map.getZoom();
+      L.DomUtil.setPosition(c, min);
+      c.width = Math.round(w * dpr);
+      c.height = Math.round(h * dpr);
+      c.style.width = w + 'px';
+      c.style.height = h + 'px';
+      const ctx = this._ctx, crs = map.options.crs, s = crs.scale(this._zoom), o = map.getPixelOrigin();
+      const n = m.x.length, px = new Float64Array(n), py = new Float64Array(n);
+      for (let k = 0; k < n; k++) {
+        const p = crs.transformation.transform(L.point(m.x[k], m.y[k]), s);
+        px[k] = (p.x - o.x - min.x) * dpr;
+        py[k] = (p.y - o.y - min.y) * dpr;
+      }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      if (m.affine) {
+        ctx.drawImage(this._img, px[0], py[0], px[n - 1] - px[0], py[n - 1] - py[0]);
+        return;
+      }
+      for (const t of TRIS) this._tri(t, px, py, c.width, c.height);
+    },
+
+    /* Один треугольник сетки: обрезка по нему (чуть шире, чтобы не было швов) и аффинное преобразование. */
+    _tri([a, b, c], px, py, W, H) {
+      const m = this._mesh, ctx = this._ctx;
+      const X = [px[a], px[b], px[c]], Y = [py[a], py[b], py[c]];
+      if (Math.max(...X) < 0 || Math.min(...X) > W || Math.max(...Y) < 0 || Math.min(...Y) > H) return;
+      const U = [m.u[a], m.u[b], m.u[c]], V = [m.v[a], m.v[b], m.v[c]];
+      const den = (U[1] - U[0]) * (V[2] - V[0]) - (U[2] - U[0]) * (V[1] - V[0]);
+      const ta = ((X[1] - X[0]) * (V[2] - V[0]) - (X[2] - X[0]) * (V[1] - V[0])) / den;
+      const tb = ((Y[1] - Y[0]) * (V[2] - V[0]) - (Y[2] - Y[0]) * (V[1] - V[0])) / den;
+      const tc = ((X[2] - X[0]) * (U[1] - U[0]) - (X[1] - X[0]) * (U[2] - U[0])) / den;
+      const td = ((Y[2] - Y[0]) * (U[1] - U[0]) - (Y[1] - Y[0]) * (U[2] - U[0])) / den;
+      const cx = (X[0] + X[1] + X[2]) / 3, cy = (Y[0] + Y[1] + Y[2]) / 3;
+      ctx.save();
+      ctx.beginPath();
+      for (let k = 0; k < 3; k++) {
+        const d = Math.hypot(X[k] - cx, Y[k] - cy) || 1;
+        ctx.lineTo(X[k] + (X[k] - cx) / d, Y[k] + (Y[k] - cy) / d);
+      }
+      ctx.closePath();
+      ctx.clip();
+      ctx.setTransform(ta, tb, tc, td, X[0] - ta * U[0] - tc * V[0], Y[0] - tb * U[0] - td * V[0]);
+      const u0 = Math.max(0, Math.min(...U) - 2), v0 = Math.max(0, Math.min(...V) - 2);
+      const u1 = Math.min(PLAN.w, Math.max(...U) + 2), v1 = Math.min(PLAN.h, Math.max(...V) + 2);
+      ctx.drawImage(this._img, u0, v0, u1 - u0, v1 - v0, u0, v0, u1 - u0, v1 - v0);
+      ctx.restore();
+    }
+  });
+
+  /* Свои пары точек хранятся в браузере; вместе с внесёнными для всех они задают поправку. */
+  const CALIB_KEY = 'calib1739v1';
+  let myPairs = [];
+  try { myPairs = cleanPairs(JSON.parse(store(CALIB_KEY) || '[]')); } catch (e) { myPairs = []; }
+  let warp = buildWarp(BASE_PAIRS.concat(myPairs));
+  const cal = {on: false, step: 1, pending: null, op: {1: 100, 2: 0}, layer: L.layerGroup()};
+
+  const fadePanel = $('.fade'), fade = $('#fade');
   const saved = Number(store('fade'));
   let opacity = store('fade') === null || isNaN(saved) ? 75 : saved;
+  let planReady = false;
   fadePanel.hidden = true;
+  fade.value = opacity;
 
-  const plan = L.imageOverlay('plan1739-basmanny.jpg', PLAN_BOUNDS, {
-    opacity: opacity / 100, interactive: false,
+  const plan = new PlanLayer('plan1739-basmanny.jpg', warp.mesh, {
+    opacity: opacity / 100,
     attribution: 'План 1739 г.: <a href="' + PLAN_PAGE + '">Викисклад</a>'
   });
   plan.on('load', () => {
-    if (!fadePanel.hidden) return;
+    planReady = true;
     fadePanel.hidden = false;
     if (!store('seen')) {
       store('seen', '1');
       toast('Двигайте ползунок внизу: от плана 1739 года к сегодняшней Москве.', 6000);
     }
   });
+  plan.on('error', () => toast('Не загрузился план 1739 года. Проверьте интернет и обновите страницу.', 7000));
   plan.addTo(map);
 
-  const fade = $('#fade');
-  fade.value = opacity;
+  const showOpacity = pct => {
+    fade.value = pct;
+    plan.setOpacity(pct / 100);
+  };
   fade.addEventListener('input', () => {
-    opacity = Number(fade.value);
-    if (plan) plan.setOpacity(opacity / 100);
-    store('fade', String(opacity));
+    const v = Number(fade.value);
+    plan.setOpacity(v / 100);
+    if (cal.on) { cal.op[cal.step] = v; return; }
+    opacity = v;
+    store('fade', String(v));
   });
 
   PLACES.forEach(p => {
-    const icon = L.divIcon({className: '', html: pinHtml(p), iconSize: [32, 32], iconAnchor: [16, 16]});
+    const icon = L.divIcon({className: 'place', html: pinHtml(p), iconSize: [32, 32], iconAnchor: [16, 16]});
     p.marker = L.marker(p.ll, {icon: icon, title: p.name, riseOnHover: true}).addTo(map);
     p.marker.on('click', () => openPlace(p.id));
   });
@@ -315,15 +683,197 @@ if (!window.L) {
     PLACES.map(p => '<li><button class="item" type="button" data-id="' + p.id + '">' + pinHtml(p) +
       '<span>' + p.name + '<small>' + STATUS[p.status] + ' · ' + p.years + '</small></span></button></li>').join('') + '</ul>');
 
+  const aboutHtml = () => ABOUT_HEAD +
+    '<h3>Поправить план</h3>' +
+    '<p>Если улица на плане легла мимо сегодняшней, план можно подогнать: отметить место на старом плане, затем это же место на сегодняшней карте — и план подстроится. Поправка сохранится в этом браузере.</p>' +
+    '<div class="row"><button class="btn primary" type="button" data-act="calib">Поправить план</button>' +
+    (myPairs.length ? '<button class="btn" type="button" data-act="pairs">Мои пары (' + myPairs.length + ')</button>' : '') +
+    '</div>' + ABOUT_TAIL;
+
+  /* «Поправить план»: пара — это место на старом плане и то же место на сегодняшней карте. */
+  const cross = $('#cross'), panel = $('#calib'), stepEl = $('#calibStep'), infoEl = $('#calibInfo');
+  const btnMark = $('#calibMark'), btnUndo = $('#calibUndo');
+  const r1 = n => Math.round(n * 10) / 10, r6 = n => Math.round(n * 1e6) / 1e6;
+  const quiet = {interactive: false, keyboard: false};
+  const cpIcon = (cls, text, s) => L.divIcon({className: '', html: '<i class="cp ' + cls + '">' + text + '</i>', iconSize: [s, s], iconAnchor: [s / 2, s / 2]});
+  const fitPanel = () => document.body.style.setProperty('--calibH', panel.offsetHeight + 'px');
+
+  function rebuild() {
+    warp = buildWarp(BASE_PAIRS.concat(myPairs));
+    plan.setMesh(warp.mesh);
+    store(CALIB_KEY, JSON.stringify(myPairs));
+  }
+
+  function drawCalib() {
+    const n = myPairs.length, all = BASE_PAIRS.length + n;
+    stepEl.innerHTML = cal.step === 1
+      ? '<b>Шаг 1 из 2.</b> Наведите крестик на место старого плана, которое узнаёте и сегодня: перекрёсток, угол квартала, церковь, изгиб Яузы.'
+      : '<b>Шаг 2 из 2.</b> Теперь наведите крестик на это же место на сегодняшней карте.';
+    const gaps = warp.gaps.slice(BASE_PAIRS.length), skip = warp.skip.slice(BASE_PAIRS.length);
+    const off = skip.indexOf(true);
+    const bad = gaps.reduce((w, g, i) => g[1] > 30 && (w < 0 || g[1] > gaps[w][1]) ? i : w, -1);
+    infoEl.innerHTML = !all
+      ? 'Лучше 5–10 пар по всему району. Если место уже совпадает, отметьте его тоже — так оно закрепится.'
+      : 'Пар: ' + all + ' · расхождение было ≈ ' + Math.round(warp.before) + ' м, стало ≈ ' + Math.round(warp.after) + ' м' +
+        (off >= 0 ? '<br>Пара ' + (off + 1) + ' спорит со всеми соседними, и план её не учитывает. Если она ошибочная, нажмите на её номер и удалите.'
+          : bad >= 0 ? '<br>Пара ' + (bad + 1) + ' не сходится с остальными на ' + Math.round(gaps[bad][1]) + ' м. Если она ошибочная, нажмите на её номер и удалите.' : '');
+    btnUndo.disabled = !cal.pending && !n;
+    cal.layer.clearLayers();
+    BASE_PAIRS.forEach(p => L.marker([p[2], p[3]], {icon: cpIcon('base', '', 12), ...quiet}).addTo(cal.layer));
+    myPairs.forEach((p, i) => {
+      const gap = gaps[i][1];
+      if (gap > 3) L.polyline([warp.toMap(p[0], p[1]), [p[2], p[3]]], {color: '#8f2c23', weight: 2, dashArray: '4 4', ...quiet}).addTo(cal.layer);
+      L.marker([p[2], p[3]], {icon: cpIcon(skip[i] ? 'new skip' : 'new', i + 1, 24), keyboard: false, title: 'Пара ' + (i + 1)})
+        .on('click', () => toast('Пара ' + (i + 1) + (skip[i] ? ' спорит с соседними, план её не учитывает.' : gap > 3 ? ': план не дотягивается до неё на ' + Math.round(gap) + ' м.' : ' на месте.') +
+          '<button class="btn" type="button" data-del="' + i + '">Удалить эту пару</button>', 6000))
+        .addTo(cal.layer);
+    });
+    if (cal.pending) L.marker(cal.pending.ll, {icon: cpIcon('old pending', n + 1, 24), ...quiet}).addTo(cal.layer);
+    fitPanel();
+  }
+
+  function startCalib() {
+    closeSheet();
+    if (cal.on) return;
+    if (!planReady) { toast('План 1739 года ещё не загрузился.', 4000); return; }
+    cal.on = true;
+    cal.step = 1;
+    cal.pending = null;
+    document.body.classList.add('calibrating');
+    cross.hidden = panel.hidden = false;
+    cal.layer.addTo(map);
+    showOpacity(cal.op[1]);
+    drawCalib();
+    if (map.getZoom() < 16) toast('Приблизьте карту к месту, которое хотите поправить.', 4000);
+  }
+
+  function stopCalib() {
+    if (!cal.on) return;
+    cal.on = false;
+    cal.pending = null;
+    document.body.classList.remove('calibrating');
+    cross.hidden = panel.hidden = true;
+    cal.layer.remove();
+    showOpacity(opacity);
+  }
+
+  btnMark.addEventListener('click', () => {
+    if (map.getZoom() < 16) { toast('Приблизьте карту — так отметка будет точнее.', 3500); return; }
+    const c = map.getCenter();
+    if (cal.step === 1) {
+      const uv = warp.toPlan(c.lat, c.lng);
+      if (!uv) { toast('Здесь нет плана 1739 года — выберите место на нём.', 4000); return; }
+      cal.pending = {u: uv[0], v: uv[1], ll: c};
+      cal.step = 2;
+      showOpacity(cal.op[2]);
+    } else {
+      const p = cal.pending, d = Math.round(c.distanceTo(p.ll));
+      myPairs.push([r1(p.u), r1(p.v), r6(c.lat), r6(c.lng)]);
+      rebuild();
+      cal.pending = null;
+      cal.step = 1;
+      showOpacity(cal.op[1]);
+      const n = myPairs.length;
+      if (d > 300) toast('Пара ' + n + ': точки в ' + d + ' м друг от друга. Это точно одно место? Если нет, нажмите «Отменить».', 7000);
+      else toast('Пара ' + n + ' готова: на плане это место было в ' + d + ' м от сегодняшнего. План подогнан.', 4500);
+    }
+    drawCalib();
+  });
+
+  btnUndo.addEventListener('click', () => {
+    if (cal.pending) {
+      cal.pending = null;
+      cal.step = 1;
+      showOpacity(cal.op[1]);
+    } else if (myPairs.length) {
+      myPairs.pop();
+      rebuild();
+      toast('Последняя пара удалена.', 2500);
+    }
+    drawCalib();
+  });
+
+  function openPairs() {
+    const n = myPairs.length;
+    openSheet('<h2>Поправка плана</h2>' + (n
+      ? '<p>Отмечено пар: ' + n + '. Поправка сохранена в этом браузере и видна только здесь. Чтобы она появилась у всех, скопируйте точки и пришлите автору карты.</p>' +
+        '<textarea id="calibText" readonly rows="6" aria-label="Отмеченные пары точек"></textarea>' +
+        '<div class="row"><button class="btn primary" type="button" data-act="copy">Скопировать</button>' +
+        (navigator.share ? '<button class="btn" type="button" data-act="share">Поделиться</button>' : '') +
+        '<button class="btn" type="button" data-act="calib">Отметить ещё</button></div>' +
+        '<div class="row"><button class="btn quiet" type="button" data-act="reset">Удалить мои пары</button></div>'
+      : '<p>Вы пока не отметили ни одной пары.</p><div class="row"><button class="btn primary" type="button" data-act="calib">Поправить план</button></div>'));
+    const ta = $('#calibText');
+    if (ta) ta.value = pairsText(myPairs);
+  }
+
+  async function copyPairs() {
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(pairsText(myPairs));
+      ok = true;
+    } catch (e) {
+      const ta = $('#calibText');
+      if (ta) {
+        ta.focus();
+        ta.select();
+        try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+      }
+    }
+    toast(ok ? 'Скопировано — вставьте в сообщение.' : 'Не получилось скопировать: выделите текст в поле и скопируйте вручную.', 4500);
+  }
+
+  function resetPairs(btn) {
+    if (!btn.classList.contains('confirm')) {
+      btn.classList.add('confirm');
+      btn.textContent = 'Точно удалить? Нажмите ещё раз';
+      setTimeout(() => {
+        btn.classList.remove('confirm');
+        btn.textContent = 'Удалить мои пары';
+      }, 4000);
+      return;
+    }
+    myPairs = [];
+    rebuild();
+    openPairs();
+    toast('Ваши пары удалены — план вернулся к исходной привязке.', 4500);
+  }
+
+  toastEl.addEventListener('click', e => {
+    const b = e.target.closest('[data-del]');
+    if (!b) return;
+    myPairs.splice(Number(b.dataset.del), 1);
+    rebuild();
+    drawCalib();
+    toast('Пара удалена.', 2500);
+  });
+
+  $('#calibDone').addEventListener('click', () => {
+    stopCalib();
+    openPairs();
+  });
+
   body.addEventListener('click', e => {
-    const b = e.target.closest('[data-id]');
-    if (b) openPlace(b.dataset.id);
+    const b = e.target.closest('[data-id], [data-act]');
+    if (!b) return;
+    const act = b.dataset.act;
+    if (b.dataset.id) openPlace(b.dataset.id);
+    else if (act === 'calib') startCalib();
+    else if (act === 'pairs') openPairs();
+    else if (act === 'copy') copyPairs();
+    else if (act === 'share') navigator.share({title: 'Пары точек для плана 1739 года', text: pairsText(myPairs)}).catch(() => {});
+    else if (act === 'reset') resetPairs(b);
   });
   $('#sheetClose').addEventListener('click', closeSheet);
   $('#btnList').addEventListener('click', openList);
-  $('#btnAbout').addEventListener('click', () => openSheet(ABOUT));
+  $('#btnAbout').addEventListener('click', () => openSheet(aboutHtml()));
   map.on('click', closeSheet);
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (sheet.classList.contains('open')) closeSheet();
+    else stopCalib();
+  });
+  window.addEventListener('resize', () => { if (cal.on) fitPanel(); });
 
   /* «Где я»: GPS работает только на странице, открытой по https. */
   const btnMe = $('#btnMe');
@@ -378,7 +928,13 @@ if (!window.L) {
 
   const fromHash = () => {
     const id = location.hash.slice(1);
-    if (PLACES.some(p => p.id === id)) openPlace(id);
+    if (id === 'calib') {
+      history.replaceState(null, '', location.pathname + location.search);
+      if (planReady) startCalib();
+      else plan.once('load', () => startCalib());
+    } else if (PLACES.some(p => p.id === id)) {
+      openPlace(id);
+    }
   };
   window.addEventListener('hashchange', fromHash);
   setTimeout(fromHash, 300);
