@@ -214,7 +214,10 @@ const SRC = {
   engr: ['Гравюры: Немецкая слобода и усадьба Головина', 'https://booksite.ru/enciklopedia/towns/29.htm'],
   aif: ['«АиФ» (на «Mail.ru»): Чечёра и Кукуй', 'https://vfokuse.mail.ru/news/64525425-chechera-i-kukuy-istorik-nazval-maloizvestnye-ischeznuvshie-reki-moskvy/'],
   yauza: ['Wikipedia: Yauza', 'https://en.wikipedia.org/wiki/Yauza_(river)'],
-  rivers: ['Список подземных рек Москвы', 'https://znanierussia.ru/articles/%D0%A1%D0%BF%D0%B8%D1%81%D0%BE%D0%BA_%D0%BF%D0%BE%D0%B4%D0%B7%D0%B5%D0%BC%D0%BD%D1%8B%D1%85_%D1%80%D0%B5%D0%BA_%D0%9C%D0%BE%D1%81%D0%BA%D0%B2%D1%8B']
+  ruk: ['Википедия: Кукуй (ручей)', 'https://ru.wikipedia.org/wiki/%D0%9A%D1%83%D0%BA%D1%83%D0%B9_(%D1%80%D1%83%D1%87%D0%B5%D0%B9)'],
+  ruch: ['Википедия: Чечёра (приток Яузы)', 'https://ru.wikipedia.org/wiki/%D0%A7%D0%B5%D1%87%D1%91%D1%80%D0%B0_(%D0%BF%D1%80%D0%B8%D1%82%D0%BE%D0%BA_%D0%AF%D1%83%D0%B7%D1%8B)'],
+  mosr: ['«Малые реки Москвы»: Чечёра', 'https://mosriver.narod.ru/chechera.htm'],
+  rivers: ['Список подземных рек Москвы','https://znanierussia.ru/articles/%D0%A1%D0%BF%D0%B8%D1%81%D0%BE%D0%BA_%D0%BF%D0%BE%D0%B4%D0%B7%D0%B5%D0%BC%D0%BD%D1%8B%D1%85_%D1%80%D0%B5%D0%BA_%D0%9C%D0%BE%D1%81%D0%BA%D0%B2%D1%8B']
 };
 
 const STATUS = {kept: 'сохранилось', lost: 'утрачено', later: 'после Петра', name: 'осталось название'};
@@ -260,13 +263,22 @@ const PLACES = [
    peter: 'В 1706 году Пётр указал поставить госпиталь «за Яузою-рекой против Немецкой слободы». Это первое государственное медицинское учреждение России; при нём открылась первая медико-хирургическая школа во главе с Николаем Бидлоо.',
    after: 'Госпиталь работает и сейчас — это Главный военный клинический госпиталь имени Бурденко.',
    src: ['calend']},
-  {id: 'kukuy', n: 9, name: 'Ручей Кукуй', ll: [55.765667, 37.674742], status: 'lost', zoom: 15,
-   years: 'засыпан в конце XIX века', addr: 'вдоль Доброслободской улицы и Елизаветинского переулка',
-   peter: 'Ручей тёк по западному краю Немецкой слободы, и москвичи прозвали всё иноземное поселение его именем — Кукуем. Здесь, «на Кукуе», молодой Пётр учился морскому делу у Франца Тиммермана и Карштена Брандта и подружился с Францем Лефортом. По следу ручья шла западная граница слободы — нынешние Доброслободская улица и Большой Демидовский переулок. У нынешнего Елизаветинского переулка, на месте стадиона «Сокол» МГТУ, Кукуй разливался широким прудом, а болота вокруг Кукуя и Чечёры отделяли слободу от города.',
-   after: 'Русло засыпали в конце XIX века, а Чечёру вместе с Красным прудом ликвидировали в начале XX-го: теперь она течёт в коллекторе под Нижней Красносельской, Доброслободской улицами и Елизаветинским переулком. Названия историки делят по-разному: по Филиппу Смирнову, Кукуй — ручей длиной около километра от Нижней Красносельской улицы до Доброслободской, где он впадал в Чечёру.',
-   plan: 'Синяя линия проведена по плану вручную. Ручей выходит из Красного пруда и двойной линией спускается к нынешней Спартаковской улице. Дальше его след — пунктир вдоль Доброслободской улицы: мимо Аптекарского переулка и по Елизаветинскому переулку к протоке у Яузы. Пруда у Елизаветинского переулка на плане нет — там луг.',
-   tap: 'По нему Немецкую слободу прозвали Кукуем. Русло засыпали в конце XIX века.',
-   src: ['aif', 'wiki', 'yauza', 'rivers', 'm24'],
+  {id: 'kukuy', n: 9, name: 'Ручей Кукуй', ll: [55.76974, 37.6766], status: 'lost', zoom: 15,
+   approx: 'Линия ручья примерная: на плане 1739 года его не видно, поэтому она проведена прямо от истока к устью по их координатам в Википедии.',
+   years: 'засыпан в конце XIX века', addr: 'через слободу — от путей Казанской железной дороги к Доброслободской улице',
+   peter: 'Ручей тёк через саму слободу — она стояла на его берегах, и москвичи прозвали всё иноземное поселение его именем: Кукуй. Здесь, «на Кукуе», молодой Пётр учился морскому делу у Франца Тиммермана и Карштена Брандта и подружился с Францем Лефортом. Болота вокруг Кукуя и Чечёры отделяли слободу от города.',
+   after: 'Ручей длиной около километра начинался у нынешних путей Казанской железной дороги возле Нижней Красносельской улицы, пересекал Елоховскую (теперь Спартаковскую) улицу, Лефортовский и Аптекарский переулки и впадал слева в Чечёру у Доброслободской улицы (место 10). Русло засыпали в конце XIX века, воду отвели в городскую водосточную сеть.',
+   tap: 'По нему слободу прозвали Кукуем. Линия примерная: на плане 1739 года ручья не видно.',
+   src: ['ruk', 'aif', 'm24', 'yauza'],
+   /* Примерно: прямая от истока к устью по координатам из Википедии; конец — на русле Чечёры. */
+   dash: true, courseLL: [[55.778889, 37.681389], [55.766686, 37.675]]},
+  {id: 'chechera', n: 10, name: 'Река Чечёра', ll: [55.765667, 37.674742], status: 'lost', zoom: 15,
+   years: 'в трубе с начала XX века', addr: 'вдоль Доброслободской улицы и Елизаветинского переулка',
+   peter: 'Река вытекала из Красного пруда, текла мимо сельца Елохова и дальше по западному краю Немецкой слободы — вдоль нынешних Доброслободской улицы и Елизаветинского переулка — к Яузе. Слева в неё впадал ручей Кукуй (место 9). Само слово «чечёра» значит старое заболоченное русло.',
+   after: 'Часть нынешней Доброслободской улицы раньше называлась Чечёрским переулком. В начале XX века Красный пруд и реку ликвидировали: весенние разливы топили дома и вокзал. Теперь Чечёра течёт в коллекторе под Нижней Красносельской, Доброслободской улицами и Елизаветинским переулком; в 1938 году её устье перенесли от Елизаветинского переулка ниже плотины на Яузе.',
+   plan: 'Синяя линия проведена по плану вручную. Река выходит из Красного пруда и двойной линией спускается к Спартаковской улице у Елохова. Дальше её след — пунктир вдоль Доброслободской улицы: мимо Аптекарского переулка и по Елизаветинскому переулку к протоке у Яузы.',
+   tap: 'Река из Красного пруда. Шла по западному краю слободы, теперь течёт в трубе.',
+   src: ['ruch', 'mosr', 'aif', 'rivers'],
    /* Русло по плану 1739 года, пиксели картинки плана: от Красного пруда к Спартаковской улице,
       дальше пунктиром по Доброслободской улице и Елизаветинскому переулку к протоке у Яузы. */
    course: [735, 84, 739, 102, 743, 127, 745, 152, 747, 177, 750, 192, 755, 207, 764, 224, 772, 240, 781, 256, 790, 266,
@@ -275,7 +287,9 @@ const PLACES = [
      947, 645, 950, 668, 952, 690, 948, 706, 944, 722, 940, 740, 937, 758, 936, 775, 937, 795, 940, 812, 943, 824]}
 ];
 
-const COURSES = PLACES.filter(p => p.course);
+/* Речки с линией на карте: course — русло, проведённое по плану (пиксели картинки плана),
+   courseLL — примерная линия по сегодняшним координатам (рисуется пунктиром, dash). */
+const COURSES = PLACES.filter(p => p.course || p.courseLL);
 const PLAN_PAGE = SRC.commons[1];
 const link = k => '<a href="' + SRC[k][1] + '" target="_blank" rel="noopener">' + SRC[k][0] + '</a>';
 const pinHtml = p => '<i class="pin ' + p.status + (p.approx ? ' approx' : '') + '">' + p.n + '</i>';
@@ -589,7 +603,7 @@ const ABOUT_TAIL = '<h3>Что было</h3>' +
   '<p>Кнопка «Что было» раскрашивает карту по плану 1739 года: постройки, церкви, огороды, сады и луга, реки и пруды. Нажмите на любое место — покажу, что там было. Автоматическая разметка сделана по цветам плана и приблизительна: краска местами выцвела или легла неровно. Её можно поправить или нарисовать заново самому — участки обводятся по точкам, улицы проводятся линией.</p>' +
   '<!--edit-->' +
   '<h3>Где была слобода</h3>' +
-  '<p>На правом берегу Яузы, к востоку от ручья Кукуй — отсюда второе название слободы. Западная граница шла по нынешним Доброслободской улице и Большому Демидовскому переулку, северная — по Спартаковской улице, с юга и востока слободу огибала Яуза. Кукуй разливался прудом там, где сейчас стадион «Сокол» МГТУ, и впадал в Чечеру — её в начале XX века убрали в трубу. Русло Кукуя проведено на карте по плану 1739 года — это место 9.</p>' +
+  '<p>На правом берегу Яузы. Западная граница шла по нынешним Доброслободской улице и Большому Демидовскому переулку — вдоль речки Чечёры, северная — по Спартаковской улице, с юга и востока слободу огибала Яуза. Через саму слободу тёк ручей Кукуй, левый приток Чечёры, — отсюда второе название слободы. Обе речки есть на карте: Кукуй (место 9) — примерной линией, Чечёра (место 10) — по плану 1739 года. Кукуй засыпали в конце XIX века, Чечёру в начале XX века убрали в трубу.</p>' +
   '<h3>Что было потом</h3><ul class="time">' +
   '<li><b>1736–1737</b><span>Большие пожары. Троицкий пожар 1737 года выжег центр Москвы и Кремль; в том же году пострадал Лефортовский дворец.</span></li>' +
   '<li><b>XVIII век</b><span>Слобода становится районом дворцов знати, иностранцы переселяются ближе к центру.</span></li>' +
@@ -889,7 +903,7 @@ if (!window.L) {
       (p.plan ? '<h3>На плане 1739 года</h3><p>' + p.plan + '</p>' : '') +
       (p.approx ? '<p class="meta">' + p.approx + '</p>' : '') +
       '<div class="src">Источники: ' + p.src.map(link).join(' · ') + '</div>');
-    showCourse(p.course || null);
+    showCourse(COURSES.includes(p) ? p : null);
     if (location.hash !== '#' + p.id) history.replaceState(null, '', '#' + p.id);
     const z = p.zoom || Math.max(map.getZoom(), 16);
     const wide = window.innerWidth >= 900;
@@ -986,13 +1000,8 @@ if (!window.L) {
         L.polyline(ll, {renderer: layerRenderer, interactive: false, color: '#5b4636', weight: 7, opacity: 0.6, lineCap: 'round', lineJoin: 'round'}),
         L.polyline(ll, {renderer: layerRenderer, interactive: false, color: '#fbf6ea', weight: 4, opacity: 1, lineCap: 'round', lineJoin: 'round'}));
     });
-    /* Ручьи, проведённые по плану вручную (сейчас — Кукуй), лежат поверх улиц: русла их пересекают. */
-    COURSES.forEach(p => {
-      const ll = ringLatLngs(p.course);
-      items.push(
-        L.polyline(ll, {renderer: layerRenderer, interactive: false, color: '#fbf6ea', weight: 7, opacity: 0.85, lineCap: 'round', lineJoin: 'round'}),
-        L.polyline(ll, {renderer: layerRenderer, interactive: false, color: KINDS.w.color, weight: 4, opacity: 1, lineCap: 'round', lineJoin: 'round'}));
-    });
+    /* Речки (Чечёра, Кукуй) лежат поверх улиц: русла их пересекают. */
+    COURSES.forEach(p => items.push(...courseLines(p, {renderer: layerRenderer})));
     layerGroup = L.layerGroup(items);
     if (layerOn || ed.on) layerGroup.addTo(map);
   }
@@ -1038,11 +1047,11 @@ if (!window.L) {
   }
 
   /* Ближайшая к точке линия (не дальше 12 пикселей экрана). */
-  function lineAt(ll, list, ptsOf) {
+  function lineAt(ll, list, llsOf) {
     const p = map.latLngToContainerPoint(ll);
     let best = null, bd = 12;
     list.forEach(s => {
-      const q = ringLatLngs(ptsOf(s)).map(x => map.latLngToContainerPoint(x));
+      const q = llsOf(s).map(x => map.latLngToContainerPoint(x));
       for (let i = 1; i < q.length; i++) {
         const d = L.LineUtil.pointToSegmentDistance(p, q[i - 1], q[i]);
         if (d < bd) { bd = d; best = s; }
@@ -1050,19 +1059,27 @@ if (!window.L) {
     });
     return best;
   }
-  const streetAt = ll => lineAt(ll, merged.streets, s => s.pts);
-  const courseAt = ll => lineAt(ll, COURSES, p => p.course);
+  const courseLatLngs = p => p.courseLL ? p.courseLL.map(x => L.latLng(x)) : ringLatLngs(p.course);
+  const streetAt = ll => lineAt(ll, merged.streets, s => ringLatLngs(s.pts));
+  const courseAt = ll => lineAt(ll, COURSES, courseLatLngs);
 
-  /* Русло ручья, пока открыта его карточка: видно и без слоя «Что было». */
+  /* Речка — светлая подложка и синяя линия; примерная — пунктиром. */
+  const courseLines = (p, o, w = 4) => {
+    const ll = courseLatLngs(p), dash = p.dash ? (2 * w) + ' ' + (2.2 * w) : null;
+    return [
+      L.polyline(ll, Object.assign({interactive: false, color: '#fbf6ea', weight: w + 3, opacity: 0.85, lineCap: 'round', lineJoin: 'round', dashArray: dash}, o)),
+      L.polyline(ll, Object.assign({interactive: false, color: KINDS.w.color, weight: w, opacity: 1, lineCap: 'round', lineJoin: 'round', dashArray: dash}, o))];
+  };
+
+  /* Речка, пока открыта её карточка: видна и без слоя «Что было». */
   let courseHl = null;
-  function showCourse(c) {
+  function showCourse(p) {
     if (courseHl) courseHl.remove();
     courseHl = null;
-    if (!c) return;
-    const ll = ringLatLngs(c);
+    if (!p) return;
     courseHl = L.layerGroup([
-      L.polyline(ll, {className: 'hl1739', weight: 11, opacity: 0.3, lineCap: 'round', lineJoin: 'round', interactive: false}),
-      L.polyline(ll, {color: KINDS.w.color, weight: 4.5, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false})
+      L.polyline(courseLatLngs(p), {className: 'hl1739', weight: 12, opacity: 0.25, lineCap: 'round', lineJoin: 'round', interactive: false}),
+      ...courseLines(p, {}, 4.5)
     ]).addTo(map);
   }
 
@@ -1089,7 +1106,7 @@ if (!window.L) {
     if (t && t.area) {
       highlight = L.polygon(t.area.rings.map(ringLatLngs), {className: 'hl1739', fill: false, weight: 3, opacity: 0.9, interactive: false}).addTo(map);
     } else if (t && (t.street || t.course)) {
-      highlight = L.polyline(ringLatLngs(t.street ? t.street.pts : t.course), {className: 'hl1739', weight: 10, opacity: 0.45, lineCap: 'round', interactive: false}).addTo(map);
+      highlight = L.polyline(t.street ? ringLatLngs(t.street.pts) : courseLatLngs(t.course), {className: 'hl1739', weight: 10, opacity: 0.45, lineCap: 'round', interactive: false}).addTo(map);
     }
   }
   map.on('popupclose', e => { if (e.popup === whatPopup && !ed.on) setHighlight(null); });
@@ -1107,7 +1124,7 @@ if (!window.L) {
       let html;
       if (c) {
         html = '<b>' + c.name + '</b><br>' + c.tap + ' <button type="button" class="lnk" data-place="' + c.id + '">Подробнее</button>' +
-          '<small>Русло проведено по плану 1739 года вручную</small>';
+          '<small>' + (c.course ? 'Русло проведено по плану 1739 года вручную' : 'Проведено по координатам истока и устья') + '</small>';
       } else if (s) {
         html = '<b>' + (s.n ? 'Улица «' + esc(s.n) + '»' : 'Улица') + '</b><small>Проведена по плану 1739 года вручную</small>';
       } else if (f) {
@@ -1122,7 +1139,7 @@ if (!window.L) {
       } else {
         html = '<b>' + EMPTY.name + '</b><br>' + EMPTY.text + '<small>По раскраске плана 1739 года</small>';
       }
-      setHighlight(c ? {course: c.course} : s ? {street: s} : f ? {area: f} : null);
+      setHighlight(c ? {course: c} : s ? {street: s} : f ? {area: f} : null);
       whatPopup.setLatLng(ll).setContent(html).openOn(map);
     }).catch(() => toast('Не загрузилась разметка «Что было». Проверьте интернет.', 5000));
   }
