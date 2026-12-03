@@ -15,29 +15,32 @@ const test = (name, fn) => {
 function inRing(r, x, y) {
   let inside = false;
   for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
-    const xi = r[i] / 2, yi = r[i + 1] / 2, xj = r[j] / 2, yj = r[j + 1] / 2;
+    const q = d.q || 2, xi = r[i] / q, yi = r[i + 1] / q, xj = r[j] / q, yj = r[j + 1] / q;
     if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
   }
   return inside;
 }
 const kindAt = (x, y) => {
-  const f = d.f.find(f => f.slice(1).reduce((n, r) => n + inRing(r, x, y), 0) % 2 === 1);
-  return f ? f[0] : null;
+  const f = d.f.find(f => f.slice(2).reduce((n, r) => n + inRing(r, x, y), 0) % 2 === 1);
+  return f ? f[1] : null;
 };
 
-test('structure: known kinds, closed rings with at least three points, inside the marked box', () => {
-  const [x0, y0, x1, y1] = d.box;
+test('structure: ids, known kinds, closed rings with at least three points, inside the marked box', () => {
+  const [x0, y0, x1, y1] = d.box, q = d.q || 2;
+  assert.strictEqual(d.v, 2);
+  assert.strictEqual(new Set(d.f.map(f => f[0])).size, d.f.length, 'ids must be unique');
   assert(d.f.length > 100, 'too few areas');
   for (const f of d.f) {
-    assert(KINDS.has(f[0]), 'unknown kind ' + f[0]);
-    for (const r of f.slice(1)) {
+    assert(KINDS.has(f[1]), 'unknown kind ' + f[1]);
+    for (const r of f.slice(2)) {
       assert(r.length >= 6 && r.length % 2 === 0, 'bad ring');
       for (let i = 0; i < r.length; i += 2) {
-        assert(r[i] / 2 >= x0 - 1 && r[i] / 2 <= x1 + 1 && r[i + 1] / 2 >= y0 - 1 && r[i + 1] / 2 <= y1 + 1, 'point outside the box');
+        assert(r[i] / q >= 0 && r[i] / q <= 1775 && r[i + 1] / q >= 0 && r[i + 1] / q <= 1410, 'point outside the plan');
+        if (String(f[0])[0] === 'a') assert(r[i] / q >= x0 - 1 && r[i] / q <= x1 + 1 && r[i + 1] / q >= y0 - 1 && r[i + 1] / q <= y1 + 1, 'automatic area outside the box');
       }
     }
   }
-  const count = k => d.f.filter(f => f[0] === k).length;
+  const count = k => d.f.filter(f => f[1] === k).length;
   console.log(`      ${d.f.length} areas: огороды ${count('o')}, сады/луга ${count('g')}, постройки ${count('b')}, вода ${count('w')}, церкви ${count('c')}`);
 });
 

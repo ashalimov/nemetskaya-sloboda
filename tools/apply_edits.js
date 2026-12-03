@@ -1,0 +1,29 @@
+// Bakes edits sent from «Править разметку» into layer1739.json, so everyone sees them.
+// Usage: node tools/apply_edits.js layer1739.json edits.json   (edits.json may be the pasted text; the file is rewritten)
+const fs = require('fs');
+
+function applyEdits(d, e) {
+  const q = d.q || 2;
+  const del = new Set(e.del || []);
+  d.f = d.f.filter(f => !del.has(f[0]) && !(e.hideAuto && String(f[0])[0] === 'a'));
+  for (const a of e.add || []) {
+    if (!d.f.some(f => f[0] === a.id)) d.f.push([a.id, a.k, ...a.rs.map(r => r.map(x => Math.round(x * q)))]);
+  }
+  d.s = (d.s || []).filter(s => !del.has(s[0]));
+  for (const s of e.st || []) {
+    if (!d.s.some(x => x[0] === s.id)) d.s.push([s.id, s.n || '', s.p.map(x => Math.round(x * q))]);
+  }
+  return d;
+}
+
+if (require.main === module) {
+  const [layerPath, editsPath] = process.argv.slice(2);
+  const d = JSON.parse(fs.readFileSync(layerPath, 'utf8'));
+  const t = fs.readFileSync(editsPath, 'utf8');
+  const e = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
+  if (!e.layer1739edits) throw new Error('not an edits file');
+  const before = [d.f.length, (d.s || []).length];
+  fs.writeFileSync(layerPath, JSON.stringify(applyEdits(d, e)));
+  console.log(`areas ${before[0]} → ${d.f.length}, streets ${before[1]} → ${d.s.length}`);
+}
+module.exports = {applyEdits};

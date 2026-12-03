@@ -1,7 +1,7 @@
 """Builds layer1739.json — areas of the 1739 plan by colour: постройки, церкви, огороды, сады/рощи/луга, реки/пруды.
 
 Usage: python3 tools/build_layer.py plan1739-basmanny.jpg layer1739.json   (needs numpy and opencv-python)
-Coordinates are plan-image pixels (stored ×2), so the page projects them through the same correction as the plan.
+Format v2: f = [id, kind, ring, hole…] with ids a0, a1…; s = streets [id, name, points]. Coordinates are plan-image pixels ×q (q = 2), so the page projects them through the same correction as the plan.
 Colour key follows the plan's hand colouring as read for this project; water corridors and church symbols were checked by eye.
 """
 import sys
@@ -89,7 +89,8 @@ for c, (code, amin, eps) in spec.items():
             if len(ap) < 3: continue
             rings.append([int(round(x * 2)) for p in ap for x in p]); nverts += len(ap)
         if rings: feats.append([code] + rings)
-json.dump({'v': 1, 'img': 'plan1739-basmanny.jpg', 'box': [U0, V0, U1, V1], 'f': feats}, open(sys.argv[2], 'w'), separators=(',', ':'))
+json.dump({'v': 2, 'img': 'plan1739-basmanny.jpg', 'box': [U0, V0, U1, V1], 'q': 2,
+           'f': [['a%d' % i] + f for i, f in enumerate(feats)], 's': []}, open(sys.argv[2], 'w'), separators=(',', ':'))
 import os, gzip
 raw = open(sys.argv[2], 'rb').read()
 print('features', len(feats), 'vertices', nverts, 'size', len(raw), 'gzip', len(gzip.compress(raw)))

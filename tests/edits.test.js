@@ -1,0 +1,65 @@
+// Tests the LAYER block of index.html (file + user edits) and tools/apply_edits.js.
+// Usage: node tests/edits.test.js index.html layer1739.json
+const fs = require('fs');
+const assert = require('assert');
+const html = fs.readFileSync(process.argv[2], 'utf8');
+const cut = (a, b) => html.slice(html.indexOf(a), html.indexOf(b));
+const code = cut('/* MATH-BEGIN', '/* MATH-END */') + cut('/* LAYER-BEGIN', '/* LAYER-END */');
+const L = new Function('"use strict";\n' + code + '\nreturn {PLAN, parseLayerFile, cleanEdits, mergeLayer, editsText, parseEditsText, editsCount, noEdits};')();
+const {applyEdits} = require(require('path').resolve('tools/apply_edits.js'));
+const raw = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
+const file = L.parseLayerFile(raw);
+let failures = 0;
+const test = (name, fn) => { try { fn(); console.log('ok   ', name); } catch (e) { failures++; console.log('FAIL ', name, '\n     ', e.message); } };
+
+test('file parses: ids, kinds, rings in plan pixels', () => {
+  assert.strictEqual(file.areas.length, raw.f.length);
+  assert(file.areas.every(a => /^a\d+$/.test(a.id) && a.rings[0].length >= 6));
+  assert.strictEqual(file.areas[0].rings[0][0], raw.f[0][2][0] / 2);
+});
+
+const square = (x, y, s) => [x, y, x + s, y, x + s, y + s, x, y + s];
+const sample = {layer1739edits: 1, hideAuto: false, del: ['a3', 'zzz'], add: [{id: 'u1', k: 'w', rs: [square(900, 600, 20)]}, {id: 'u2', k: 'x', rs: [square(1, 1, 5)]}, {id: 'u3', k: 'o', rs: [[1, 2, 3]]}],
+  st: [{id: 's1', n: 'Немецкая', p: [1000, 400, 1010, 450, 1020, 500]}, {id: 's2', n: '', p: [5, 5]}]};
+
+test('clean: drops unknown ids, bad kinds and broken shapes', () => {
+  const e = L.cleanEdits(sample, file);
+  assert.deepStrictEqual(e.del, ['a3']);
+  assert.deepStrictEqual(e.add.map(a => a.id), ['u1']);
+  assert.deepStrictEqual(e.st.map(s => s.id), ['s1']);
+  assert.strictEqual(L.editsCount(e), 3);
+  assert.deepStrictEqual(L.cleanEdits(null, file), L.noEdits());
+});
+
+test('merge: deleted area gone, new area on top, hiding auto keeps only yours', () => {
+  const e = L.cleanEdits(sample, file);
+  const m = L.mergeLayer(file, e);
+  assert(!m.areas.some(a => a.id === 'a3'));
+  assert.strictEqual(m.areas[m.areas.length - 1].id, 'u1');
+  assert.strictEqual(m.areas.length, file.areas.length);          // −1 deleted, +1 new
+  const hidden = L.mergeLayer(file, {...e, hideAuto: true});
+  assert.deepStrictEqual(hidden.areas.map(a => a.id), ['u1']);
+  assert.strictEqual(hidden.streets[0].n, 'Немецкая');
+});
+
+test('export text round-trips, even with chat text around it', () => {
+  const e = L.cleanEdits(sample, file);
+  const back = L.parseEditsText('Вот мои правки:\n' + L.editsText(e) + '\nспасибо');
+  assert.deepStrictEqual(L.cleanEdits(back, file), e);
+  assert.strictEqual(L.parseEditsText('нет тут ничего'), null);
+});
+
+test('baking into the file, then the same edits in a browser are recognised as done', () => {
+  const e = L.cleanEdits({...sample, hideAuto: true}, file);
+  const baked = applyEdits(JSON.parse(JSON.stringify(raw)), e);
+  assert.deepStrictEqual(baked.f.map(f => f[0]), ['u1']);
+  assert.deepStrictEqual(baked.s.map(s => s[0]), ['s1']);
+  const file2 = L.parseLayerFile(baked);
+  assert.strictEqual(L.editsCount(L.cleanEdits(e, file2)), 1);   // only the hideAuto flag remains, which no longer hides anything
+  const m = L.mergeLayer(file2, L.cleanEdits(e, file2));
+  assert.deepStrictEqual(m.areas.map(a => a.id), ['u1']);         // baked user areas are not "automatic"
+  assert.strictEqual(m.areas[0].rings[0][0], 900);
+});
+
+console.log(failures ? `\n${failures} FAILED` : '\nall passed');
+process.exit(failures ? 1 : 0);

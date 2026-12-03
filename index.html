@@ -111,7 +111,20 @@ body.calibrating .place .pin{opacity:.55}
 .key1739 span{display:flex;align-items:center;gap:8px}
 .key1739 i{width:14px;height:14px;border-radius:4px;flex:none;opacity:.85}
 .key1739 i.none{opacity:1;box-shadow:inset 0 0 0 1.5px var(--muted)}
-body.calibrating .lay,body.calibrating .key1739{display:none}
+body.calibrating .lay,body.calibrating .key1739,body.editing .lay,body.editing .key1739{display:none}
+body.editing .place{pointer-events:none!important}
+body.editing .place .pin{opacity:.55}
+@media (max-width:899px){body.editing .leaflet-bottom{bottom:calc(env(safe-area-inset-bottom,0px) + 78px + var(--calibH,170px))}}
+.kinds{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.kinds[hidden]{display:none}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 10px;border:0;border-radius:999px;background:var(--line);color:var(--ink);font:700 13px/1 "PT Sans",system-ui,sans-serif;cursor:pointer}
+.chip i{width:12px;height:12px;border-radius:3px}
+.chip[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink)}
+.edit input[type=text]{display:block;width:100%;min-height:40px;margin:0 0 8px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:transparent;color:inherit;font:15px "PT Sans",system-ui,sans-serif}
+.edit .btn{padding:0 11px;font-size:14px}
+.edit input[type=text][hidden]{display:none}
+@media (max-width:420px){.chip{min-height:30px;padding:0 9px;font-size:12px}.edit p{font-size:14px}}
+.row .break{flex-basis:100%;height:0}
 @media (min-width:900px){.lay{left:16px;bottom:84px}.key1739{left:16px;bottom:140px}}
 .what .leaflet-popup-content-wrapper,.what .leaflet-popup-tip{background:var(--paper);color:var(--ink);box-shadow:var(--shade)}
 .what .leaflet-popup-content{margin:12px 28px 12px 14px;font:15px/1.4 "PT Sans",system-ui,sans-serif}
@@ -156,6 +169,12 @@ body.calibrating .lay,body.calibrating .key1739{display:none}
 <div class="panel key1739" id="layerKey" hidden></div>
 
 <div class="cross" id="cross" hidden><i></i></div>
+<section class="panel calib edit" id="edit" hidden aria-live="polite">
+  <div class="kinds" id="editKinds" hidden></div>
+  <p id="editText"></p>
+  <input id="editName" type="text" maxlength="80" placeholder="Название улицы, если известно" hidden>
+  <div class="row" id="editBtns"></div>
+</section>
 <section class="panel calib" id="calib" hidden aria-live="polite">
   <p id="calibStep"></p>
   <small id="calibInfo"></small>
@@ -462,6 +481,82 @@ const parsePairs = text => cleanPairs(String(text).split(/\r?\n/).map(s => s.tri
   .filter(s => s.length === 4).map(s => s.map(Number)));
 /* MATH-END */
 
+/* LAYER-BEGIN — разметка «Что было»: файл с участками и ваши правки к нему. Без Leaflet и страницы,
+   поэтому этот кусок тоже проверяется отдельно. Координаты — пиксели картинки плана. */
+const KIND_CODES = ['o', 'g', 'b', 'c', 'w'];
+
+function ringBox(r) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < r.length; i += 2) {
+    x0 = Math.min(x0, r[i]);
+    x1 = Math.max(x1, r[i]);
+    y0 = Math.min(y0, r[i + 1]);
+    y1 = Math.max(y1, r[i + 1]);
+  }
+  return [x0, y0, x1, y1];
+}
+
+function parseLayerFile(d) {
+  const q = d.q || 2;
+  const areas = (d.f || []).filter(f => KIND_CODES.includes(f[1])).map(f => {
+    const rings = f.slice(2).map(r => Float64Array.from(r, x => x / q));
+    return {id: String(f[0]), k: f[1], rings, box: ringBox(rings[0])};
+  });
+  const streets = (d.s || []).map(s => ({id: String(s[0]), n: String(s[1] || ''), pts: Float64Array.from(s[2], x => x / q)}));
+  return {box: d.box, areas, streets};
+}
+
+const noEdits = () => ({hideAuto: false, del: [], add: [], st: []});
+const r10 = x => Math.round(x * 10) / 10;
+const okRing = (r, min) => Array.isArray(r) && r.length >= 2 * min && r.length % 2 === 0 &&
+  r.every((x, i) => Number.isFinite(x) && x >= 0 && x <= (i % 2 ? PLAN.h : PLAN.w));
+
+/* Правки из браузера или из присланного текста: битое и уже внесённое в файл отбрасывается. */
+function cleanEdits(e, file) {
+  const out = noEdits();
+  if (!e || typeof e !== 'object') return out;
+  const inFile = new Set(file.areas.map(a => a.id).concat(file.streets.map(s => s.id)));
+  const fresh = x => x && typeof x.id === 'string' && !inFile.has(x.id);
+  out.hideAuto = e.hideAuto === true;
+  out.add = (Array.isArray(e.add) ? e.add : [])
+    .filter(a => fresh(a) && KIND_CODES.includes(a.k) && Array.isArray(a.rs) && a.rs.length > 0 && a.rs.every(r => okRing(r, 3)))
+    .map(a => ({id: a.id, k: a.k, rs: a.rs.map(r => r.map(r10))}));
+  out.st = (Array.isArray(e.st) ? e.st : [])
+    .filter(s => fresh(s) && okRing(s.p, 2))
+    .map(s => ({id: s.id, n: String(s.n || '').slice(0, 80), p: s.p.map(r10)}));
+  out.del = [...new Set((Array.isArray(e.del) ? e.del : []).filter(id => inFile.has(id)))];
+  return out;
+}
+
+/* Что видно на карте: участки файла (кроме удалённых и, если скрыта, автоматической разметки),
+   а поверх — ваши. Улицы так же. */
+function mergeLayer(file, e) {
+  const del = new Set(e.del);
+  const areas = file.areas.filter(a => !del.has(a.id) && !(e.hideAuto && a.id[0] === 'a'))
+    .concat(e.add.map(a => {
+      const rings = a.rs.map(r => Float64Array.from(r));
+      return {id: a.id, k: a.k, rings, box: ringBox(rings[0])};
+    }));
+  const streets = file.streets.filter(s => !del.has(s.id))
+    .concat(e.st.map(s => ({id: s.id, n: s.n, pts: Float64Array.from(s.p)})));
+  return {areas, streets};
+}
+
+const editsCount = e => e.add.length + e.st.length + e.del.length + (e.hideAuto ? 1 : 0);
+const editsText = e => JSON.stringify({layer1739edits: 1, hideAuto: e.hideAuto, del: e.del, add: e.add, st: e.st});
+
+function parseEditsText(text) {
+  const t = String(text), a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a < 0 || b < a) return null;
+  try {
+    const e = JSON.parse(t.slice(a, b + 1));
+    return e && e.layer1739edits ? e : null;
+  } catch (x) {
+    return null;
+  }
+}
+/* LAYER-END */
+
 const parsDat = n => n % 10 === 1 && n % 100 !== 11 ? 'паре' : 'парам';
 
 const ABOUT_HEAD = '<h2>О карте</h2>' +
@@ -473,7 +568,8 @@ const ABOUT_HEAD = '<h2>О карте</h2>' +
   ' Ползунок внизу растворяет 1739 год в сегодняшнем дне.</p>';
 
 const ABOUT_TAIL = '<h3>Что было</h3>' +
-  '<p>Кнопка «Что было» раскрашивает карту по плану 1739 года: постройки, церкви, огороды, сады и луга, реки и пруды. Нажмите на любое место — покажу, что там было. Разметка сделана по цветам плана и приблизительна: краска местами выцвела или легла неровно, а реки и пруды размечены отчасти вручную.</p>' +
+  '<p>Кнопка «Что было» раскрашивает карту по плану 1739 года: постройки, церкви, огороды, сады и луга, реки и пруды. Нажмите на любое место — покажу, что там было. Автоматическая разметка сделана по цветам плана и приблизительна: краска местами выцвела или легла неровно. Её можно поправить или нарисовать заново самому — участки обводятся по точкам, улицы проводятся линией.</p>' +
+  '<!--edit-->' +
   '<h3>Где была слобода</h3>' +
   '<p>На правом берегу Яузы, к востоку от ручья Кукуй — отсюда второе название слободы. Западная граница шла по нынешним Доброслободской улице и Большому Демидовскому переулку, северная — по Спартаковской улице, с юга и востока слободу огибала Яуза. Кукуй разливался прудом там, где сейчас стадион «Сокол» МГТУ, и впадал в Чечеру — её в начале XX века убрали в трубу.</p>' +
   '<h3>Что было потом</h3><ul class="time">' +
@@ -790,25 +886,30 @@ if (!window.L) {
     '<p>Если улица на плане легла мимо сегодняшней, план можно подогнать: отметить место на старом плане, затем это же место на сегодняшней карте — и план подстроится. Поправка сохранится в этом браузере.</p>' +
     '<div class="row"><button class="btn primary" type="button" data-act="calib">Поправить план</button>' +
     (myPairs.length ? '<button class="btn" type="button" data-act="pairs">Мои пары (' + myPairs.length + ')</button>' : '') +
-    '</div>' + ABOUT_TAIL;
+    '</div>' + ABOUT_TAIL.replace('<!--edit-->', '<div class="row"><button class="btn" type="button" data-act="edit">Править разметку</button>' +
+      (savedEdits() ? '<button class="btn" type="button" data-act="edits">Мои правки (' + savedEdits() + ')</button>' : '') + '</div>');
 
-  /* «Что было»: участки, размеченные по цветам плана 1739 года (layer1739.json).
-     Их координаты — пиксели картинки плана, поэтому слой всегда ложится так же, как сам план. */
+  /* «Что было»: участки, размеченные по цветам плана 1739 года (layer1739.json), и ваши правки к ним.
+     Координаты — пиксели картинки плана, поэтому разметка всегда ложится так же, как сам план. */
   const KINDS = {
-    b: {key: 'Постройки', name: 'Постройки', color: '#8f2c23', text: 'Дома и другие постройки. На плане — тёмно-красные полосы вдоль улиц.'},
-    c: {key: 'Церкви', name: 'Церковь', color: '#e0442a', text: 'На плане — ярко-красный знак.'},
-    o: {key: 'Огороды', name: 'Огород', color: '#b9cc4f', text: 'На плане — салатовые участки с точками, обычно за дворами.'},
-    g: {key: 'Сады, рощи, луга', name: 'Сад, роща или луг', color: '#4f8a3b', text: 'На плане — зелёные участки: деревья нарисованы значками, луга — штрихами.'},
-    w: {key: 'Реки и пруды', name: 'Река или пруд', color: '#4f86a8', text: 'На плане — блеклый серо-зелёный цвет и волнистые линии.'}
+    b: {key: 'Постройки', chip: 'Постройки', name: 'Постройки', color: '#8f2c23', text: 'Дома и другие постройки. На плане — тёмно-красные полосы вдоль улиц.'},
+    c: {key: 'Церкви', chip: 'Церковь', name: 'Церковь', color: '#e0442a', text: 'На плане — ярко-красный знак.'},
+    o: {key: 'Огороды', chip: 'Огород', name: 'Огород', color: '#b9cc4f', text: 'На плане — салатовые участки с точками, обычно за дворами.'},
+    g: {key: 'Сады, рощи, луга', chip: 'Сад, луг', name: 'Сад, роща или луг', color: '#4f8a3b', text: 'На плане — зелёные участки: деревья нарисованы значками, луга — штрихами.'},
+    w: {key: 'Реки и пруды', chip: 'Вода', name: 'Река или пруд', color: '#4f86a8', text: 'На плане — блеклый серо-зелёный цвет и волнистые линии.'}
   };
   const EMPTY = {name: 'Улица или незастроенное место', text: 'На плане здесь ничего не закрашено.'};
+  const EDIT_KEY = 'layer1739edits';
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
   const btnLayer = $('#btnLayer'), layerKey = $('#layerKey');
   const layerPane = map.createPane('layer1739');
   layerPane.style.zIndex = 450;
   layerPane.style.pointerEvents = 'none';
   const layerRenderer = L.canvas({pane: 'layer1739', padding: 0.3});
   const whatPopup = L.popup({className: 'what', maxWidth: 260, autoPanPaddingTopLeft: [16, 90], autoPanPaddingBottomRight: [16, 150]});
-  let layerData = null, layerBox = null, layerGroup = null, layerOn = false, highlight = null, layerLoad = null;
+  let fileLayer = null, edits = noEdits(), merged = null, layerGroup = null, layerOn = false, highlight = null, layerLoad = null, snapPts = [];
+  const ed = {on: false, mode: 'idle', kind: KIND_CODES.includes(store('editKind')) ? store('editKind') : 'o', pts: [], sel: null, undo: [], aimY: 0,
+    preview: L.layerGroup(), rubber: null, snapMark: null};
   layerKey.innerHTML = '<b>1739 год по плану</b>' +
     Object.values(KINDS).map(k => '<span><i style="background:' + k.color + '"></i>' + k.key + '</span>').join('') +
     '<span><i class="none"></i>Улицы, пустыри</span>';
@@ -818,21 +919,23 @@ if (!window.L) {
       layerLoad = fetch('layer1739.json')
         .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(d => {
-          layerBox = d.box;
-          layerData = d.f.filter(f => KINDS[f[0]]).map(f => {
-            const rings = f.slice(1).map(r => Float32Array.from(r, x => x / 2)), o = rings[0];
-            let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-            for (let i = 0; i < o.length; i += 2) {
-              x0 = Math.min(x0, o[i]); x1 = Math.max(x1, o[i]);
-              y0 = Math.min(y0, o[i + 1]); y1 = Math.max(y1, o[i + 1]);
-            }
-            return {k: f[0], rings, box: [x0, y0, x1, y1]};
-          });
-          return layerData;
+          fileLayer = parseLayerFile(d);
+          let saved = null;
+          try { saved = JSON.parse(store(EDIT_KEY) || 'null'); } catch (e) { saved = null; }
+          edits = cleanEdits(saved, fileLayer);
+          if (saved) store(EDIT_KEY, JSON.stringify(edits));
+          merged = mergeLayer(fileLayer, edits);
+          return merged;
         });
       layerLoad.catch(() => { layerLoad = null; });
     }
     return layerLoad;
+  }
+
+  function editsChanged() {
+    merged = mergeLayer(fileLayer, edits);
+    store(EDIT_KEY, JSON.stringify(edits));
+    drawLayer();
   }
 
   const ringLatLngs = r => {
@@ -843,11 +946,27 @@ if (!window.L) {
 
   function drawLayer() {
     if (layerGroup) layerGroup.remove();
-    layerGroup = L.layerGroup(layerData.map(f => L.polygon(f.rings.map(ringLatLngs), {
-      renderer: layerRenderer, interactive: false, color: KINDS[f.k].color, weight: 0.8, opacity: 0.8,
-      fillColor: KINDS[f.k].color, fillOpacity: 0.45
-    })));
-    if (layerOn) layerGroup.addTo(map);
+    snapPts = [];
+    const addSnaps = r => {
+      for (let i = 0; i < r.length; i += 2) snapPts.push({u: r[i], v: r[i + 1], ll: L.latLng(warp.toMap(r[i], r[i + 1]))});
+    };
+    const items = merged.areas.map(f => {
+      const mine = f.id[0] !== 'a';
+      if (mine) f.rings.forEach(addSnaps);
+      return L.polygon(f.rings.map(ringLatLngs), {
+        renderer: layerRenderer, interactive: false, color: KINDS[f.k].color, weight: mine ? 1.6 : 0.8, opacity: mine ? 1 : 0.8,
+        fillColor: KINDS[f.k].color, fillOpacity: 0.45
+      });
+    });
+    merged.streets.forEach(s => {
+      const ll = ringLatLngs(s.pts);
+      addSnaps(s.pts);
+      items.push(
+        L.polyline(ll, {renderer: layerRenderer, interactive: false, color: '#5b4636', weight: 7, opacity: 0.6, lineCap: 'round', lineJoin: 'round'}),
+        L.polyline(ll, {renderer: layerRenderer, interactive: false, color: '#fbf6ea', weight: 4, opacity: 1, lineCap: 'round', lineJoin: 'round'}));
+    });
+    layerGroup = L.layerGroup(items);
+    if (layerOn || ed.on) layerGroup.addTo(map);
   }
 
   function setLayer(on) {
@@ -856,7 +975,7 @@ if (!window.L) {
     layerKey.hidden = !on;
     store('layer', on ? '1' : '0');
     if (!on) {
-      if (layerGroup) layerGroup.remove();
+      if (layerGroup && !ed.on) layerGroup.remove();
       return;
     }
     loadLayer().then(() => {
@@ -879,8 +998,29 @@ if (!window.L) {
     }
     return inside;
   }
-  const layerAt = (x, y) => layerData.find(f => x >= f.box[0] && x <= f.box[2] && y >= f.box[1] && y <= f.box[3] &&
-    f.rings.reduce((n, r) => n + inRing(r, x, y), 0) % 2 === 1);
+
+  /* Сверху — то, что нарисовано позже: ваши участки перекрывают автоматические. */
+  function areaAt(x, y) {
+    for (let i = merged.areas.length - 1; i >= 0; i--) {
+      const f = merged.areas[i];
+      if (x >= f.box[0] && x <= f.box[2] && y >= f.box[1] && y <= f.box[3] &&
+        f.rings.reduce((n, r) => n + inRing(r, x, y), 0) % 2 === 1) return f;
+    }
+    return null;
+  }
+
+  function streetAt(ll) {
+    const p = map.latLngToContainerPoint(ll);
+    let best = null, bd = 12;
+    merged.streets.forEach(s => {
+      const q = ringLatLngs(s.pts).map(x => map.latLngToContainerPoint(x));
+      for (let i = 1; i < q.length; i++) {
+        const d = L.LineUtil.pointToSegmentDistance(p, q[i - 1], q[i]);
+        if (d < bd) { bd = d; best = s; }
+      }
+    });
+    return best;
+  }
 
   /* Площадь участка так, как он сейчас лежит на карте (с поправкой плана), в квадратных метрах. */
   function areaOf(f) {
@@ -899,32 +1039,419 @@ if (!window.L) {
   const fmtArea = a => a >= 10000 ? (a / 10000).toFixed(1).replace('.', ',') + ' га'
     : (Math.round(a / (a >= 1000 ? 100 : 10)) * (a >= 1000 ? 100 : 10)).toLocaleString('ru-RU') + ' м²';
 
-  function setHighlight(f) {
+  function setHighlight(t) {
     if (highlight) highlight.remove();
-    highlight = f ? L.polygon(f.rings.map(ringLatLngs), {className: 'hl1739', fill: false, weight: 3, opacity: 0.9, interactive: false}).addTo(map) : null;
+    highlight = null;
+    if (t && t.area) {
+      highlight = L.polygon(t.area.rings.map(ringLatLngs), {className: 'hl1739', fill: false, weight: 3, opacity: 0.9, interactive: false}).addTo(map);
+    } else if (t && t.street) {
+      highlight = L.polyline(ringLatLngs(t.street.pts), {className: 'hl1739', weight: 10, opacity: 0.45, lineCap: 'round', interactive: false}).addTo(map);
+    }
   }
-  map.on('popupclose', e => { if (e.popup === whatPopup) setHighlight(null); });
+  map.on('popupclose', e => { if (e.popup === whatPopup && !ed.on) setHighlight(null); });
 
   function whatWasHere(ll) {
     loadLayer().then(() => {
       const uv = warp.toPlan(ll.lat, ll.lng);
       if (!uv) return;
-      const [x, y] = uv, b = layerBox;
-      let html, f = null;
-      if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) {
+      const [x, y] = uv, b = fileLayer.box, s = streetAt(ll), f = s ? null : areaAt(x, y);
+      let html;
+      if (s) {
+        html = '<b>' + (s.n ? 'Улица «' + esc(s.n) + '»' : 'Улица') + '</b><small>Проведена по плану 1739 года вручную</small>';
+      } else if (f) {
+        const mine = f.id[0] !== 'a';
+        /* Площадь — только там, где участок явно один: соседние огороды на плане местами не разделены. */
+        let area = mine || f.k === 'o' || f.k === 'g' ? areaOf(f) : 0;
+        if (!mine && area > (f.k === 'o' ? 30000 : 300000)) area = 0;
+        html = '<b>' + KINDS[f.k].name + '</b>' + (area ? ' <span class="m">· около ' + fmtArea(area) + '</span>' : '') +
+          '<br>' + KINDS[f.k].text + '<small>' + (mine ? 'Размечено по плану 1739 года вручную' : 'По раскраске плана 1739 года') + '</small>';
+      } else if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) {
         html = '<b>Здесь разметки пока нет</b><small>Слой «Что было» охватывает Немецкую и Басманную слободы и Лефортово.</small>';
       } else {
-        f = layerAt(x, y);
-        const k = f ? KINDS[f.k] : EMPTY;
-        /* Площадь — только там, где участок явно один: соседние огороды на плане местами не разделены. */
-        let area = f && (f.k === 'o' || f.k === 'g') ? areaOf(f) : 0;
-        if (area > (f && f.k === 'o' ? 30000 : 300000)) area = 0;
-        html = '<b>' + k.name + '</b>' + (area ? ' <span class="m">· около ' + fmtArea(area) + '</span>' : '') +
-          '<br>' + k.text + '<small>По раскраске плана 1739 года</small>';
+        html = '<b>' + EMPTY.name + '</b><br>' + EMPTY.text + '<small>По раскраске плана 1739 года</small>';
       }
-      setHighlight(f);
+      setHighlight(s ? {street: s} : f ? {area: f} : null);
       whatPopup.setLatLng(ll).setContent(html).openOn(map);
     }).catch(() => toast('Не загрузилась разметка «Что было». Проверьте интернет.', 5000));
+  }
+
+  /* «Править разметку»: участки обводятся по точкам крестиком, улицы проводятся линией.
+     Всё хранится в браузере; кнопкой «Скопировать» правки отдаются текстом. */
+  const editPanel = $('#edit'), editKinds = $('#editKinds'), editText = $('#editText'), editName = $('#editName'), editBtns = $('#editBtns');
+  const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const pushUndo = () => {
+    ed.undo.push(JSON.stringify(edits));
+    if (ed.undo.length > 60) ed.undo.shift();
+  };
+  const drawing = () => ed.mode === 'area' || ed.mode === 'street';
+  const savedEdits = () => {
+    try {
+      const e = JSON.parse(store(EDIT_KEY) || 'null');
+      return e ? (e.add || []).length + (e.st || []).length + (e.del || []).length + (e.hideAuto ? 1 : 0) : 0;
+    } catch (x) {
+      return 0;
+    }
+  };
+
+  /* Крестик стоит посередине между шапкой и панелью, чтобы панель его не закрывала. */
+  function placeAim() {
+    const top = $('.top').getBoundingClientRect().bottom, bottom = editPanel.getBoundingClientRect().top;
+    ed.aimY = Math.round((top + bottom) / 2);
+    cross.style.top = ed.aimY + 'px';
+  }
+  const aimLatLng = () => map.containerPointToLatLng([map.getSize().x / 2, ed.aimY]);
+
+  function renderEdit() {
+    const m = ed.mode, n = ed.pts.length / 2, sa = m === 'sel' && ed.sel && ed.sel.area, ss = m === 'sel' && ed.sel && ed.sel.street;
+    const curK = sa ? sa.k : ed.kind;
+    editKinds.hidden = !(m === 'area' || sa);
+    editKinds.innerHTML = KIND_CODES.map(k => '<button type="button" class="chip" data-ed="kind" data-k="' + k + '" aria-pressed="' + (k === curK) + '">' +
+      '<i style="background:' + KINDS[k].color + '"></i>' + KINDS[k].chip + '</button>').join('');
+    editName.hidden = !(m === 'street' || ss);
+    if (ss && document.activeElement !== editName) editName.value = ss.n;
+    const btn = (act, label, cls, off) => '<button class="btn ' + (cls || 'quiet') + '" type="button" data-ed="' + act + '"' + (off ? ' disabled' : '') + '>' + label + '</button>';
+    const count = editsCount(edits);
+    if (drawing()) {
+      editText.innerHTML = m === 'area'
+        ? '<b>Участок, точек: ' + n + '.</b> Наводите крестик на углы по порядку и нажимайте «Точка». Чтобы замкнуть, наведите на первую точку.'
+        : '<b>Улица, точек: ' + n + '.</b> Ставьте точки по середине улицы, на каждом изгибе.';
+      editBtns.innerHTML = btn('point', 'Точка', 'primary') + btn('back', 'Убрать точку', '', !n) +
+        btn('finish', 'Готово', '', n < (m === 'area' ? 3 : 2)) + btn('cancel', n ? 'Отмена' : 'Закрыть');
+    } else if (sa) {
+      editText.innerHTML = '<b>' + KINDS[sa.k].name + '</b> — ' + (sa.id[0] === 'a' ? 'автоматическая разметка' : 'ваша разметка') +
+        '.<small>Нажмите другой цвет, чтобы перекрасить.</small>';
+      editBtns.innerHTML = btn('delete', 'Удалить') + btn('close', 'Закрыть');
+    } else if (ss) {
+      editText.innerHTML = '<b>Улица' + (ss.n ? ' «' + esc(ss.n) + '»' : '') + '.</b><small>Название можно поменять.</small>';
+      editBtns.innerHTML = btn('rename', 'Сохранить название', 'primary') + btn('delete', 'Удалить') + btn('close', 'Закрыть');
+    } else {
+      editText.innerHTML = 'Нажмите на участок или улицу, чтобы перекрасить или удалить. Или начните новые.<small>' +
+        (count ? 'Ваших правок: ' + count + '. ' : '') + (edits.hideAuto ? 'Автоматическая разметка убрана.' : 'Правки сохраняются в этом браузере.') + '</small>';
+      editBtns.innerHTML = btn('area', 'Участок', 'primary') + btn('street', 'Улица') + (ed.undo.length ? btn('undo', 'Отменить') : '') + btn('done', 'Готово') +
+        '<span class="break"></span>' + btn('auto', edits.hideAuto ? 'Вернуть автоматическую разметку' : 'Убрать автоматическую разметку');
+    }
+    fitPanel(editPanel);
+    placeAim();
+    drawRubber();
+  }
+
+  function startEdit() {
+    closeSheet();
+    if (ed.on) return;
+    if (!planReady) { toast('План 1739 года ещё не загрузился.', 4000); return; }
+    stopCalib();
+    loadLayer().then(() => {
+      if (ed.on) return;
+      Object.assign(ed, {on: true, mode: 'idle', pts: [], sel: null, undo: []});
+      map.closePopup(whatPopup);
+      document.body.classList.add('editing');
+      cross.hidden = editPanel.hidden = false;
+      if (!layerGroup) drawLayer();
+      layerGroup.addTo(map);
+      ed.preview.addTo(map);
+      renderEdit();
+      if (map.getZoom() < 16) toast('Приблизьте карту к месту, которое будете размечать.', 4000);
+    }).catch(() => toast('Не загрузилась разметка «Что было». Проверьте интернет.', 5000));
+  }
+
+  function stopEdit() {
+    if (!ed.on) return;
+    Object.assign(ed, {on: false, mode: 'idle', pts: [], sel: null});
+    document.body.classList.remove('editing');
+    cross.hidden = editPanel.hidden = true;
+    cross.style.top = '';
+    ed.preview.clearLayers();
+    ed.preview.remove();
+    ed.rubber = ed.snapMark = null;
+    setHighlight(null);
+    if (!layerOn && layerGroup) layerGroup.remove();
+  }
+
+  function drawPreview() {
+    ed.preview.clearLayers();
+    ed.rubber = ed.snapMark = null;
+    if (!ed.on || !drawing()) return;
+    const ll = ringLatLngs(ed.pts), col = ed.mode === 'area' ? KINDS[ed.kind].color : '#5b4636';
+    if (ed.mode === 'area' && ll.length >= 3) {
+      L.polygon(ll, {color: col, weight: 2, dashArray: '6 5', fillColor: col, fillOpacity: 0.25, interactive: false}).addTo(ed.preview);
+    } else if (ll.length >= 2) {
+      L.polyline(ll, {color: col, weight: ed.mode === 'street' ? 5 : 2, dashArray: ed.mode === 'street' ? null : '6 5', interactive: false}).addTo(ed.preview);
+    }
+    ll.forEach((p, i) => L.circleMarker(p, {radius: i ? 4 : 6, color: '#fff', weight: 2, fillColor: col, fillOpacity: 1, interactive: false}).addTo(ed.preview));
+    ed.rubber = L.polyline([], {color: col, weight: 2, dashArray: '2 6', interactive: false}).addTo(ed.preview);
+    ed.snapMark = L.circleMarker([0, 0], {radius: 11, color: '#2e7d32', weight: 3, fill: false, interactive: false});
+    drawRubber();
+  }
+
+  /* Крестик притягивается к ближайшей вашей точке (до 14 пикселей), а при обводке — к первой точке участка. */
+  function snapTarget() {
+    const aim = L.point(map.getSize().x / 2, ed.aimY);
+    let best = null, bd = 14;
+    const test = (u, v, ll, first) => {
+      const d = map.latLngToContainerPoint(ll).distanceTo(aim);
+      if (d < bd) { bd = d; best = {u, v, ll, first}; }
+    };
+    if (ed.mode === 'area' && ed.pts.length >= 6) test(ed.pts[0], ed.pts[1], L.latLng(warp.toMap(ed.pts[0], ed.pts[1])), true);
+    snapPts.forEach(p => test(p.u, p.v, p.ll, false));
+    return best;
+  }
+
+  let rubberQueued = false;
+  map.on('move', () => {
+    if (!ed.on || !drawing() || rubberQueued) return;
+    rubberQueued = true;
+    requestAnimationFrame(() => { rubberQueued = false; drawRubber(); });
+  });
+
+  function drawRubber() {
+    if (!ed.on || !drawing() || !ed.rubber) return;
+    const t = snapTarget(), n = ed.pts.length;
+    if (t) ed.snapMark.setLatLng(t.ll).addTo(ed.preview);
+    else ed.snapMark.remove();
+    ed.rubber.setLatLngs(n ? [warp.toMap(ed.pts[n - 2], ed.pts[n - 1]), t ? t.ll : aimLatLng()] : []);
+  }
+
+  function addPoint() {
+    if (map.getZoom() < 15) { toast('Приблизьте карту — так точка встанет точнее.', 3000); return; }
+    const t = snapTarget();
+    if (t && t.first) { finishShape(); return; }
+    let u, v;
+    if (t) {
+      u = t.u;
+      v = t.v;
+    } else {
+      const c = aimLatLng(), uv = warp.toPlan(c.lat, c.lng);
+      if (!uv) { toast('Здесь нет плана 1739 года.', 3000); return; }
+      u = r10(uv[0]);
+      v = r10(uv[1]);
+    }
+    ed.pts.push(u, v);
+    drawPreview();
+    renderEdit();
+  }
+
+  function finishShape() {
+    const n = ed.pts.length / 2;
+    if (ed.mode === 'area' && n >= 3) {
+      pushUndo();
+      edits.add.push({id: newId('u'), k: ed.kind, rs: [ed.pts.slice()]});
+      toast('Участок сохранён. Можно обводить следующий.', 2500);
+    } else if (ed.mode === 'street' && n >= 2) {
+      pushUndo();
+      edits.st.push({id: newId('s'), n: editName.value.trim().slice(0, 80), p: ed.pts.slice()});
+      editName.value = '';
+      toast('Улица сохранена.', 2500);
+    } else {
+      return;
+    }
+    ed.pts = [];
+    editsChanged();
+    drawPreview();
+    renderEdit();
+  }
+
+  function editTap(ll) {
+    if (drawing()) return;
+    const s = streetAt(ll), uv = warp.toPlan(ll.lat, ll.lng), f = s || !uv ? null : areaAt(uv[0], uv[1]);
+    ed.sel = s ? {street: s} : f ? {area: f} : null;
+    ed.mode = ed.sel ? 'sel' : 'idle';
+    setHighlight(ed.sel);
+    renderEdit();
+  }
+
+  /* После правки объекты пересобираются, поэтому выделение ищется заново по номеру. */
+  function reselect(want) {
+    const f = want && want.area ? merged.areas.find(x => x.id === want.area) : null;
+    const s = want && want.street ? merged.streets.find(x => x.id === want.street) : null;
+    ed.sel = f ? {area: f} : s ? {street: s} : null;
+    ed.mode = ed.sel ? 'sel' : 'idle';
+    setHighlight(ed.sel);
+    renderEdit();
+  }
+
+  function recolor(k) {
+    const a = ed.sel && ed.sel.area;
+    if (!a || a.k === k) return;
+    pushUndo();
+    const mine = edits.add.find(x => x.id === a.id);
+    let id = a.id;
+    if (mine) {
+      mine.k = k;
+    } else {
+      id = newId('u');
+      edits.del.push(a.id);
+      edits.add.push({id, k, rs: a.rings.map(r => Array.from(r, r10))});
+    }
+    editsChanged();
+    reselect({area: id});
+  }
+
+  function deleteSel() {
+    const t = ed.sel;
+    if (!t) return;
+    pushUndo();
+    const id = (t.area || t.street).id, list = t.area ? edits.add : edits.st, i = list.findIndex(x => x.id === id);
+    if (i >= 0) list.splice(i, 1);
+    else edits.del.push(id);
+    editsChanged();
+    reselect(null);
+  }
+
+  function renameSel() {
+    const s = ed.sel && ed.sel.street;
+    if (!s) return;
+    const name = editName.value.trim().slice(0, 80);
+    pushUndo();
+    const mine = edits.st.find(x => x.id === s.id);
+    let id = s.id;
+    if (mine) {
+      mine.n = name;
+    } else {
+      id = newId('s');
+      edits.del.push(s.id);
+      edits.st.push({id, n: name, p: Array.from(s.pts, r10)});
+    }
+    editsChanged();
+    reselect({street: id});
+    toast('Название сохранено.', 2000);
+  }
+
+  function toggleAuto(b) {
+    if (!edits.hideAuto && !b.classList.contains('confirm')) {
+      b.classList.add('confirm');
+      b.textContent = 'Убрать всю автоматическую? Нажмите ещё раз';
+      setTimeout(() => {
+        if (!b.isConnected) return;
+        b.classList.remove('confirm');
+        b.textContent = 'Убрать автоматическую разметку';
+      }, 4000);
+      return;
+    }
+    pushUndo();
+    edits.hideAuto = !edits.hideAuto;
+    editsChanged();
+    reselect(null);
+    toast(edits.hideAuto ? 'Автоматическая разметка убрана — можно размечать с нуля. Вернуть её можно той же кнопкой.' : 'Автоматическая разметка вернулась.', 5000);
+  }
+
+  function undoEdit() {
+    const s = ed.undo.pop();
+    if (!s) return;
+    edits = cleanEdits(JSON.parse(s), fileLayer);
+    editsChanged();
+    reselect(null);
+  }
+
+  editPanel.addEventListener('click', e => {
+    const t = e.target.closest('[data-ed]');
+    if (!t || t.disabled) return;
+    const a = t.dataset.ed;
+    if (a === 'kind') {
+      if (ed.mode === 'sel') {
+        recolor(t.dataset.k);
+      } else {
+        ed.kind = t.dataset.k;
+        store('editKind', ed.kind);
+        drawPreview();
+        renderEdit();
+      }
+    } else if (a === 'area' || a === 'street') {
+      Object.assign(ed, {mode: a, pts: [], sel: null});
+      setHighlight(null);
+      if (a === 'street') editName.value = '';
+      drawPreview();
+      renderEdit();
+      if (a === 'area' && !store('snapTip')) {
+        store('snapTip', '1');
+        toast('Рядом с уже поставленной точкой крестик притягивается к ней — так у соседних участков получается общая граница.', 7000);
+      }
+    } else if (a === 'point') {
+      addPoint();
+    } else if (a === 'back') {
+      ed.pts.length = Math.max(0, ed.pts.length - 2);
+      drawPreview();
+      renderEdit();
+    } else if (a === 'finish') {
+      finishShape();
+    } else if (a === 'cancel' && ed.pts.length) {
+      ed.pts = [];
+      drawPreview();
+      renderEdit();
+    } else if (a === 'cancel' || a === 'close') {
+      reselect(null);
+      drawPreview();
+    } else if (a === 'undo') {
+      undoEdit();
+    } else if (a === 'delete') {
+      deleteSel();
+    } else if (a === 'rename') {
+      renameSel();
+    } else if (a === 'auto') {
+      toggleAuto(t);
+    } else if (a === 'done') {
+      stopEdit();
+      openEdits();
+    }
+  });
+
+  function openEdits() {
+    const n = editsCount(edits);
+    openSheet('<h2>Ваша разметка</h2>' + (n
+      ? '<p>Участков: ' + edits.add.length + ', улиц: ' + edits.st.length + (edits.del.length ? ', удалено или перекрашено: ' + edits.del.length : '') +
+        (edits.hideAuto ? '. Автоматическая разметка убрана' : '') + '.</p>' +
+        '<p>Правки сохранены в этом браузере и видны только здесь. Чтобы они появились у всех, скопируйте их или скачайте файлом и пришлите автору карты.</p>' +
+        '<textarea id="editsText" readonly rows="5" aria-label="Правки разметки"></textarea>' +
+        '<div class="row"><button class="btn primary" type="button" data-act="ecopy">Скопировать</button>' +
+        '<button class="btn" type="button" data-act="esave">Скачать файл</button>' +
+        (navigator.share ? '<button class="btn" type="button" data-act="eshare">Поделиться</button>' : '') +
+        '<button class="btn" type="button" data-act="edit">Продолжить</button></div>' +
+        '<div class="row"><button class="btn quiet" type="button" data-act="ereset">Удалить мои правки</button></div>'
+      : '<p>Правок пока нет.</p><div class="row"><button class="btn primary" type="button" data-act="edit">Править разметку</button></div>'));
+    const ta = $('#editsText');
+    if (ta) ta.value = editsText(edits);
+  }
+
+  async function copyText(text, ta) {
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch (e) {
+      if (ta) {
+        ta.focus();
+        ta.select();
+        try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+      }
+    }
+    toast(ok ? 'Скопировано — вставьте в сообщение.' : 'Не получилось скопировать: выделите текст в поле и скопируйте вручную.', 4500);
+  }
+
+  function saveEditsFile() {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([editsText(edits)], {type: 'application/json'}));
+    a.download = 'razmetka-1739.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+
+  function resetEdits(b) {
+    if (!b.classList.contains('confirm')) {
+      b.classList.add('confirm');
+      b.textContent = 'Точно удалить? Нажмите ещё раз';
+      setTimeout(() => {
+        if (!b.isConnected) return;
+        b.classList.remove('confirm');
+        b.textContent = 'Удалить мои правки';
+      }, 4000);
+      return;
+    }
+    edits = noEdits();
+    ed.undo = [];
+    editsChanged();
+    openEdits();
+    toast('Ваши правки разметки удалены.', 4000);
   }
 
   /* «Поправить план»: пара — это место на старом плане и то же место на сегодняшней карте. */
@@ -933,7 +1460,7 @@ if (!window.L) {
   const r1 = n => Math.round(n * 10) / 10, r6 = n => Math.round(n * 1e6) / 1e6;
   const quiet = {interactive: false, keyboard: false};
   const cpIcon = (cls, text, s) => L.divIcon({className: '', html: '<i class="cp ' + cls + '">' + text + '</i>', iconSize: [s, s], iconAnchor: [s / 2, s / 2]});
-  const fitPanel = () => document.body.style.setProperty('--calibH', panel.offsetHeight + 'px');
+  const fitPanel = (el = panel) => document.body.style.setProperty('--calibH', el.offsetHeight + 'px');
 
   function rebuild() {
     warp = buildWarp(BASE_PAIRS.concat(myPairs));
@@ -975,6 +1502,7 @@ if (!window.L) {
     closeSheet();
     if (cal.on) return;
     if (!planReady) { toast('План 1739 года ещё не загрузился.', 4000); return; }
+    stopEdit();
     cal.on = true;
     cal.step = 1;
     cal.pending = null;
@@ -1103,21 +1631,33 @@ if (!window.L) {
     else if (act === 'copy') copyPairs();
     else if (act === 'share') navigator.share({title: 'Пары точек для плана 1739 года', text: pairsText(myPairs)}).catch(() => {});
     else if (act === 'reset') resetPairs(b);
+    else if (act === 'edit') startEdit();
+    else if (act === 'edits') loadLayer().then(openEdits).catch(() => toast('Не загрузилась разметка «Что было». Проверьте интернет.', 5000));
+    else if (act === 'ecopy') copyText(editsText(edits), $('#editsText'));
+    else if (act === 'esave') saveEditsFile();
+    else if (act === 'eshare') navigator.share({title: 'Разметка плана 1739 года', text: editsText(edits)}).catch(() => {});
+    else if (act === 'ereset') resetEdits(b);
   });
   $('#sheetClose').addEventListener('click', closeSheet);
   $('#btnList').addEventListener('click', openList);
   $('#btnAbout').addEventListener('click', () => openSheet(aboutHtml()));
   map.on('click', e => {
     if (sheet.classList.contains('open')) closeSheet();
+    else if (ed.on) editTap(e.latlng);
     else if (!cal.on && planReady) whatWasHere(e.latlng);
   });
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     if (sheet.classList.contains('open')) closeSheet();
     else if (cal.on) stopCalib();
+    else if (ed.on && ed.pts.length) { ed.pts = []; drawPreview(); renderEdit(); }
+    else if (ed.on) stopEdit();
     else map.closePopup();
   });
-  window.addEventListener('resize', () => { if (cal.on) fitPanel(); });
+  window.addEventListener('resize', () => {
+    if (cal.on) fitPanel();
+    if (ed.on) renderEdit();
+  });
 
   /* «Где я»: GPS работает только на странице, открытой по https. */
   const btnMe = $('#btnMe');
@@ -1172,7 +1712,11 @@ if (!window.L) {
 
   const fromHash = () => {
     const id = location.hash.slice(1);
-    if (id === 'calib') {
+    if (id === 'edit') {
+      history.replaceState(null, '', location.pathname + location.search);
+      if (planReady) startEdit();
+      else plan.once('load', () => startEdit());
+    } else if (id === 'calib') {
       history.replaceState(null, '', location.pathname + location.search);
       if (planReady) startCalib();
       else plan.once('load', () => startCalib());
