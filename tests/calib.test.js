@@ -6,7 +6,10 @@ const assert = require('assert');
 const html = fs.readFileSync(process.argv[2], 'utf8');
 const math = html.slice(html.indexOf('/* MATH-BEGIN'), html.indexOf('/* MATH-END */'));
 const EXPORTS = 'return {PLAN, BASE_PAIRS, merc, unmerc, GROUND, baseFwd, buildWarp, cleanPairs, pairsText, parsePairs, TRIS};';
-const load = (code = math) => new Function('"use strict";\n' + code + '\n' + EXPORTS)();
+// General tests run without the baked-in pairs; the last tests check those separately.
+const EMPTY = math.replace(/const BASE_PAIRS = \[[\s\S]*?\];/, 'const BASE_PAIRS = [];');
+assert(EMPTY !== math || /const BASE_PAIRS = \[\];/.test(math), 'BASE_PAIRS block not found');
+const load = (code = EMPTY) => new Function('"use strict";\n' + code + '\n' + EXPORTS)();
 const M = load();
 const {PLAN, merc, unmerc, GROUND, baseFwd, buildWarp, cleanPairs, pairsText, parsePairs} = M;
 
@@ -191,10 +194,24 @@ test('export text round-trips and ignores junk', () => {
 });
 
 test('pairs already baked into BASE_PAIRS are dropped from local storage', () => {
-  const M2 = load(math.replace('const BASE_PAIRS = [];', 'const BASE_PAIRS = [[812.4, 655, 55.76788, 37.68562]];'));
+  const M2 = load(EMPTY.replace('const BASE_PAIRS = [];', 'const BASE_PAIRS = [[812.4, 655, 55.76788, 37.68562]];'));
   assert.deepStrictEqual(M2.cleanPairs([[812.4, 655, 55.76788, 37.68562], [900, 655, 55.76788, 37.68562]]), [[900, 655, 55.76788, 37.68562]]);
   const w = M2.buildWarp(M2.BASE_PAIRS);
   assert(w.mesh.affine === false && w.before > 0);
+});
+
+test('baked-in pairs: valid, fit closely, and a browser holding the same pairs drops its copies', () => {
+  const R = load(math);
+  const base = R.BASE_PAIRS;
+  const ok = base.filter(p => p.length === 4 && p.every(Number.isFinite) && p[0] >= 0 && p[0] <= R.PLAN.w && p[1] >= 0 && p[1] <= R.PLAN.h);
+  assert.strictEqual(ok.length, base.length, 'some baked pairs are invalid');
+  const t0 = Date.now(), w = R.buildWarp(base), ms = Date.now() - t0;
+  const gaps = w.gaps.map(g => g[1]);
+  console.log(`      ${base.length} pairs: ${w.before.toFixed(0)} → ${w.after.toFixed(1)} m at the marks (worst ${Math.max(...gaps).toFixed(1)} m), λ=${w.lambda}, skipped ${w.skip.filter(Boolean).length}, ${ms} ms`);
+  assert(w.mesh.ok && !w.mesh.affine);
+  assert(w.after < 6, 'baked pairs fit too loosely');
+  assert.deepStrictEqual(R.cleanPairs(base.map(p => p.slice())), [], 'local copies of baked pairs must be dropped');
+  assert.deepStrictEqual(R.cleanPairs(R.parsePairs(R.pairsText(base)).concat([[100, 100, 55.77, 37.66]])).length, 0 + 1);
 });
 
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');

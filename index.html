@@ -228,8 +228,30 @@ const pinHtml = p => '<i class="pin ' + p.status + (p.approx ? ' approx' : '') +
 const PLAN = {w: 1775, h: 1410, south: 55.7440, west: 37.6300, north: 55.7820, east: 37.7150};
 
 /* Пары точек из «Поправить план», внесённые для всех:
-   [x, y на картинке плана в пикселях, широта, долгота]. */
-const BASE_PAIRS = [];
+   [x, y на картинке плана в пикселях, широта, долгота].
+   60 пар по Немецкой и Басманной слободам отмечены 3 декабря 2026 года. */
+const BASE_PAIRS = [
+  [882.7, 681.0, 55.764400, 37.671239], [948.8, 452.6, 55.770243, 37.675338], [993.7, 630.3, 55.765813, 37.676625],
+  [1059.6, 637.3, 55.765499, 37.679973], [1041.0, 509.0, 55.768613, 37.679522], [1031.8, 453.2, 55.769905, 37.679265],
+  [1023.9, 409.6, 55.771317, 37.678900], [1128.1, 439.4, 55.770375, 37.684672], [1141.9, 489.1, 55.768818, 37.684822],
+  [1293.3, 441.0, 55.769506, 37.692182], [1082.1, 722.5, 55.763048, 37.680101], [1194.0, 722.8, 55.762094, 37.685766],
+  [1145.5, 722.7, 55.762952, 37.681990], [947.0, 702.5, 55.763797, 37.673836], [843.8, 635.7, 55.765776, 37.670252],
+  [706.9, 669.9, 55.765052, 37.663558], [858.6, 711.0, 55.763567, 37.670810], [749.9, 729.4, 55.763241, 37.665017],
+  [646.4, 656.7, 55.764980, 37.661219], [641.0, 636.1, 55.765438, 37.660489], [796.6, 518.1, 55.768517, 37.667613],
+  [826.1, 470.0, 55.769627, 37.669759], [961.0, 432.0, 55.770544, 37.676003], [922.1, 372.2, 55.772089, 37.674329],
+  [994.6, 326.6, 55.773091, 37.678428], [565.7, 670.1, 55.764086, 37.656326], [518.5, 771.5, 55.761189, 37.654717],
+  [991.9, 655.9, 55.765016, 37.676239], [1067.7, 660.9, 55.764449, 37.680252], [1143.3, 659.3, 55.764352, 37.682118],
+  [982.8, 524.5, 55.768456, 37.676990], [988.7, 563.1, 55.766959, 37.677011], [991.4, 592.4, 55.766428, 37.676840],
+  [1046.2, 563.4, 55.766959, 37.679801], [1053.2, 600.2, 55.766368, 37.679930], [928.1, 589.1, 55.766573, 37.674673],
+  [951.4, 525.0, 55.768227, 37.675016], [908.4, 532.0, 55.767877, 37.673106], [1102.5, 868.6, 55.759040, 37.678213],
+  [948.8, 823.4, 55.760296, 37.672956], [660.5, 736.4, 55.763217, 37.660124], [579.6, 739.5, 55.762795, 37.657228],
+  [437.5, 478.4, 55.768806, 37.650125], [861.2, 413.2, 55.770907, 37.672334], [839.9, 392.1, 55.771281, 37.671690],
+  [919.3, 315.2, 55.773260, 37.674909], [454.7, 278.7, 55.774708, 37.652185], [1428.8, 734.6, 55.761334, 37.696581],
+  [1390.2, 788.7, 55.759221, 37.694070], [1067.7, 405.2, 55.771558, 37.681153], [1134.8, 314.9, 55.773731, 37.685165],
+  [1136.2, 383.7, 55.771703, 37.684736], [1167.8, 374.9, 55.771619, 37.686152], [1167.7, 413.4, 55.770810, 37.686131],
+  [1162.1, 477.7, 55.769193, 37.685659], [1145.6, 634.1, 55.765282, 37.682612], [530.2, 1206.7, 55.750092, 37.655854],
+  [841.8, 1207.6, 55.749380, 37.670231], [768.6, 1303.4, 55.746457, 37.665896], [817.7, 1305.2, 55.746469, 37.669308]
+];
 
 const R = 6378137, RAD = Math.PI / 180;
 const merc = (lat, lon) => [R * lon * RAD, R * Math.log(Math.tan(Math.PI / 4 + lat * RAD / 2))];
@@ -241,10 +263,10 @@ const NW = merc(PLAN.north, PLAN.west), SE = merc(PLAN.south, PLAN.east);
 const SX = (SE[0] - NW[0]) / PLAN.w, SY = (NW[1] - SE[1]) / PLAN.h;
 const baseFwd = (u, v) => [NW[0] + u * SX, NW[1] - v * SY];
 
-/* Поправка — плавное поле сдвигов. Возле отмеченной пары план сдвигается почти точно на неё,
-   дальше влияние затухает: местная часть — за ~300 м, общая для района — за ~1,5 км. */
-const K1 = 2 * (300 / GROUND) ** 2, K2 = 2 * (1500 / GROUND) ** 2;
-const kern = d2 => 0.5 * Math.exp(-d2 / K1) + 0.5 * Math.exp(-d2 / K2);
+/* Поправка — плавное поле сдвигов. Возле отмеченной пары план ложится почти точно на неё,
+   дальше влияние затухает в три ступени: около 120 м, 400 м и 1,5 км. */
+const K1 = 2 * (120 / GROUND) ** 2, K2 = 2 * (400 / GROUND) ** 2, K3 = 2 * (1500 / GROUND) ** 2;
+const kern = d2 => 0.4 * Math.exp(-d2 / K1) + 0.3 * Math.exp(-d2 / K2) + 0.3 * Math.exp(-d2 / K3);
 
 /* Решение A·X = B методом Гаусса (у B может быть сколько угодно столбцов); A и B портятся. */
 function solve(A, B) {
@@ -326,8 +348,8 @@ function fitField(pts, lambda) {
   };
 }
 
-/* Сетка, по которой картинку растягивают: 32 × 26 клеток (около 165 м), в каждой два треугольника. */
-const COLS = 32, ROWS = 26, NX = COLS + 1, CW = PLAN.w / COLS, CH = PLAN.h / ROWS;
+/* Сетка, по которой картинку растягивают: 96 × 78 клеток (около 55 м), в каждой два треугольника. */
+const COLS = 96, ROWS = 78, NX = COLS + 1, CW = PLAN.w / COLS, CH = PLAN.h / ROWS;
 const TRIS = [];
 for (let j = 0; j < ROWS; j++) {
   for (let i = 0; i < COLS; i++) {
@@ -346,11 +368,12 @@ function makeMesh(field) {
     m.x[k] = b[0] + d[0];
     m.y[k] = b[1] + d[1];
   }
-  /* Ни один треугольник не должен вывернуться или заметно сжаться либо растянуться. */
+  /* Ни один треугольник не должен вывернуться, сжаться или растянуться больше чем в 10 раз.
+     (Сам план местами нарисован почти вдвое шире, чем на деле, так что сильнее ограничивать нельзя.) */
   const area0 = CW * SX * CH * SY / 2;
   m.ok = TRIS.every(([a, b, c]) => {
     const r = ((m.x[c] - m.x[a]) * (m.y[b] - m.y[a]) - (m.x[b] - m.x[a]) * (m.y[c] - m.y[a])) / 2 / area0;
-    return r > 0.6 && r < 1.6;
+    return r > 0.1 && r < 10;
   });
   return m;
 }
@@ -424,8 +447,10 @@ const parsDat = n => n % 10 === 1 && n % 100 !== 11 ? 'паре' : 'парам';
 const ABOUT_HEAD = '<h2>О карте</h2>' +
   '<p>Подложка — план Москвы 1739 года, снятый под руководством архитектора Ивана Мичурина. Это первый геодезический план города: съёмку вели в 1735–1739 годах, через 10–14 лет после смерти Петра. Более точной карты, близкой к его времени, нет.</p>' +
   '<p>На карте — фрагмент плана с Басманным районом, Немецкой слободой и Лефортовом. Он совмещён с сегодняшней картой по четырём точкам, которые есть и тогда и сейчас: Сухаревой башне, Красным воротам, Лефортовскому дворцу и Андроникову монастырю' +
-  (BASE_PAIRS.length ? ', а потом уточнён ещё по ' + BASE_PAIRS.length + ' ' + parsDat(BASE_PAIRS.length) + ' точек' : '') +
-  '. Сам план 1739 года неточен, поэтому расхождение с сегодняшними улицами может доходить до 50–100 метров. Ползунок внизу растворяет 1739 год в сегодняшнем дне.</p>';
+  (BASE_PAIRS.length
+    ? ', а потом подогнан ещё по ' + BASE_PAIRS.length + ' ' + parsDat(BASE_PAIRS.length) + ' точек. Сам план 1739 года неточен и местами нарисован почти вдвое шире, чем на деле. У отмеченных точек он теперь сходится с сегодняшними улицами до нескольких метров, а между ними расхождение бывает 30–40 метров.'
+    : '. Сам план 1739 года неточен, поэтому расхождение с сегодняшними улицами может доходить до 50–100 метров.') +
+  ' Ползунок внизу растворяет 1739 год в сегодняшнем дне.</p>';
 
 const ABOUT_TAIL = '<h3>Где была слобода</h3>' +
   '<p>На правом берегу Яузы, к востоку от ручья Кукуй — отсюда второе название слободы. Западная граница шла по нынешним Доброслободской улице и Большому Демидовскому переулку, северная — по Спартаковской улице, с юга и востока слободу огибала Яуза. Кукуй разливался прудом там, где сейчас стадион «Сокол» МГТУ, и впадал в Чечеру — её в начале XX века убрали в трубу.</p>' +
@@ -523,6 +548,7 @@ if (!window.L) {
 
     setMesh(mesh) {
       this._mesh = mesh;
+      this._src = null;
       this._redraw();
       return this;
     },
@@ -541,13 +567,39 @@ if (!window.L) {
       else L.DomUtil.setPosition(this._canvas, off);
     },
 
+    /* Растянутая по сетке картинка готовится один раз после каждой правки,
+       а при движении и зуме её только переносят и масштабируют. */
+    _source() {
+      if (this._src) return this._src;
+      const m = this._mesh;
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (let k = 0; k < m.x.length; k++) {
+        x0 = Math.min(x0, m.x[k]);
+        x1 = Math.max(x1, m.x[k]);
+        y0 = Math.min(y0, m.y[k]);
+        y1 = Math.max(y1, m.y[k]);
+      }
+      if (m.affine) return (this._src = {img: this._img, x0, x1, y0, y1});
+      const k = Math.min(1.25, 4096 * SX / (x1 - x0), 4096 * SY / (y1 - y0));
+      const c = document.createElement('canvas');
+      c.width = Math.ceil((x1 - x0) / SX * k);
+      c.height = Math.ceil((y1 - y0) / SY * k);
+      const ctx = c.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      const px = m.x.map(x => (x - x0) / SX * k), py = m.y.map(y => (y1 - y) / SY * k);
+      warpInto(ctx, this._img, m, px, py);
+      return (this._src = {img: c, x0, x1: x0 + c.width * SX / k, y0: y1 - c.height * SY / k, y1});
+    },
+
     _redraw() {
-      const map = this._map, c = this._canvas, m = this._mesh;
+      const map = this._map, c = this._canvas;
       if (!map || !c || !this._ready || (map._animatingZoom && this._center)) return;
       const size = map.getSize(), pad = this.options.padding;
       const min = map.containerPointToLayerPoint(size.multiplyBy(-pad)).round();
       const w = Math.round(size.x * (1 + 2 * pad)), h = Math.round(size.y * (1 + 2 * pad));
       const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(12e6 / (w * h)));
+      const src = this._source();
       this._center = map.getCenter();
       this._zoom = map.getZoom();
       L.DomUtil.setPosition(c, min);
@@ -555,49 +607,75 @@ if (!window.L) {
       c.height = Math.round(h * dpr);
       c.style.width = w + 'px';
       c.style.height = h + 'px';
-      const ctx = this._ctx, crs = map.options.crs, s = crs.scale(this._zoom), o = map.getPixelOrigin();
-      const n = m.x.length, px = new Float64Array(n), py = new Float64Array(n);
-      for (let k = 0; k < n; k++) {
-        const p = crs.transformation.transform(L.point(m.x[k], m.y[k]), s);
-        px[k] = (p.x - o.x - min.x) * dpr;
-        py[k] = (p.y - o.y - min.y) * dpr;
-      }
+      const ctx = this._ctx, crs = map.options.crs, s = crs.scale(this._zoom), o = map.getPixelOrigin().add(min);
+      const tl = crs.transformation.transform(L.point(src.x0, src.y1), s).subtract(o);
+      const br = crs.transformation.transform(L.point(src.x1, src.y0), s).subtract(o);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      if (m.affine) {
-        ctx.drawImage(this._img, px[0], py[0], px[n - 1] - px[0], py[n - 1] - py[0]);
-        return;
-      }
-      for (const t of TRIS) this._tri(t, px, py, c.width, c.height);
-    },
-
-    /* Один треугольник сетки: обрезка по нему (чуть шире, чтобы не было швов) и аффинное преобразование. */
-    _tri([a, b, c], px, py, W, H) {
-      const m = this._mesh, ctx = this._ctx;
-      const X = [px[a], px[b], px[c]], Y = [py[a], py[b], py[c]];
-      if (Math.max(...X) < 0 || Math.min(...X) > W || Math.max(...Y) < 0 || Math.min(...Y) > H) return;
-      const U = [m.u[a], m.u[b], m.u[c]], V = [m.v[a], m.v[b], m.v[c]];
-      const den = (U[1] - U[0]) * (V[2] - V[0]) - (U[2] - U[0]) * (V[1] - V[0]);
-      const ta = ((X[1] - X[0]) * (V[2] - V[0]) - (X[2] - X[0]) * (V[1] - V[0])) / den;
-      const tb = ((Y[1] - Y[0]) * (V[2] - V[0]) - (Y[2] - Y[0]) * (V[1] - V[0])) / den;
-      const tc = ((X[2] - X[0]) * (U[1] - U[0]) - (X[1] - X[0]) * (U[2] - U[0])) / den;
-      const td = ((Y[2] - Y[0]) * (U[1] - U[0]) - (Y[1] - Y[0]) * (U[2] - U[0])) / den;
-      const cx = (X[0] + X[1] + X[2]) / 3, cy = (Y[0] + Y[1] + Y[2]) / 3;
-      ctx.save();
-      ctx.beginPath();
-      for (let k = 0; k < 3; k++) {
-        const d = Math.hypot(X[k] - cx, Y[k] - cy) || 1;
-        ctx.lineTo(X[k] + (X[k] - cx) / d, Y[k] + (Y[k] - cy) / d);
-      }
-      ctx.closePath();
-      ctx.clip();
-      ctx.setTransform(ta, tb, tc, td, X[0] - ta * U[0] - tc * V[0], Y[0] - tb * U[0] - td * V[0]);
-      const u0 = Math.max(0, Math.min(...U) - 2), v0 = Math.max(0, Math.min(...V) - 2);
-      const u1 = Math.min(PLAN.w, Math.max(...U) + 2), v1 = Math.min(PLAN.h, Math.max(...V) + 2);
-      ctx.drawImage(this._img, u0, v0, u1 - u0, v1 - v0, u0, v0, u1 - u0, v1 - v0);
-      ctx.restore();
+      ctx.drawImage(src.img, tl.x * dpr, tl.y * dpr, (br.x - tl.x) * dpr, (br.y - tl.y) * dpr);
     }
   });
+
+  /* Аффинное преобразование, переводящее пиксели плана в вершинах i, j, k сетки в точки (px, py). */
+  function affineOf(m, px, py, i, j, k) {
+    const du1 = m.u[j] - m.u[i], dv1 = m.v[j] - m.v[i], du2 = m.u[k] - m.u[i], dv2 = m.v[k] - m.v[i];
+    const dx1 = px[j] - px[i], dy1 = py[j] - py[i], dx2 = px[k] - px[i], dy2 = py[k] - py[i];
+    const den = du1 * dv2 - du2 * dv1;
+    const a = (dx1 * dv2 - dx2 * dv1) / den, b = (dy1 * dv2 - dy2 * dv1) / den;
+    const c = (dx2 * du1 - dx1 * du2) / den, d = (dy2 * du1 - dy1 * du2) / den;
+    return [a, b, c, d, px[i] - a * m.u[i] - c * m.v[i], py[i] - b * m.u[i] - d * m.v[i]];
+  }
+
+  const fits = (t, m, px, py, k) =>
+    Math.abs(t[0] * m.u[k] + t[2] * m.v[k] + t[4] - px[k]) < 0.25 && Math.abs(t[1] * m.u[k] + t[3] * m.v[k] + t[5] - py[k]) < 0.25;
+
+  /* Кусок картинки по многоугольнику из вершин сетки. Края обрезки отодвинуты наружу на 0,75 пикселя,
+     чтобы между соседними кусками не просвечивали швы. */
+  function drawPiece(ctx, img, m, px, py, ids, t) {
+    const n = ids.length, X = ids.map(k => px[k]), Y = ids.map(k => py[k]);
+    let area = 0;
+    for (let k = 0; k < n; k++) area += X[k] * Y[(k + 1) % n] - X[(k + 1) % n] * Y[k];
+    const sgn = area > 0 ? 1 : -1;
+    const normal = (k1, k2) => {
+      const ex = X[k2] - X[k1], ey = Y[k2] - Y[k1], l = Math.hypot(ex, ey) || 1;
+      return [sgn * ey / l, -sgn * ex / l];
+    };
+    ctx.save();
+    ctx.beginPath();
+    for (let k = 0; k < n; k++) {
+      const n1 = normal((k + n - 1) % n, k), n2 = normal(k, (k + 1) % n);
+      const f = 0.75 / Math.max(0.25, 1 + n1[0] * n2[0] + n1[1] * n2[1]);
+      ctx.lineTo(X[k] + (n1[0] + n2[0]) * f, Y[k] + (n1[1] + n2[1]) * f);
+    }
+    ctx.closePath();
+    ctx.clip();
+    ctx.setTransform(...t);
+    const U = ids.map(k => m.u[k]), V = ids.map(k => m.v[k]);
+    const u0 = Math.max(0, Math.min(...U) - 2), v0 = Math.max(0, Math.min(...V) - 2);
+    const u1 = Math.min(PLAN.w, Math.max(...U) + 2), v1 = Math.min(PLAN.h, Math.max(...V) + 2);
+    ctx.drawImage(img, u0, v0, u1 - u0, v1 - v0, u0, v0, u1 - u0, v1 - v0);
+    ctx.restore();
+  }
+
+  /* Растягивает картинку по сетке. Клетки, которые идут подряд почти без изгиба (до четверти пикселя),
+     рисуются одним куском, остальные — двумя треугольниками. */
+  function warpInto(ctx, img, m, px, py) {
+    for (let j = 0; j < ROWS; j++) {
+      for (let i = 0; i < COLS;) {
+        const a = j * NX + i, t = affineOf(m, px, py, a, a + 1, a + NX);
+        if (!fits(t, m, px, py, a + NX + 1)) {
+          drawPiece(ctx, img, m, px, py, [a, a + 1, a + NX + 1], affineOf(m, px, py, a, a + 1, a + NX + 1));
+          drawPiece(ctx, img, m, px, py, [a, a + NX + 1, a + NX], affineOf(m, px, py, a, a + NX + 1, a + NX));
+          i++;
+          continue;
+        }
+        let e = i + 1;
+        while (e < COLS && fits(t, m, px, py, j * NX + e + 1) && fits(t, m, px, py, (j + 1) * NX + e + 1)) e++;
+        drawPiece(ctx, img, m, px, py, [a, j * NX + e, (j + 1) * NX + e, a + NX], t);
+        i = e;
+      }
+    }
+  }
 
   /* Свои пары точек хранятся в браузере; вместе с внесёнными для всех они задают поправку. */
   const CALIB_KEY = 'calib1739v1';
