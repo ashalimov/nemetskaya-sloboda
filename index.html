@@ -103,8 +103,26 @@ body.calibrating .place .pin{opacity:.55}
 .toast .btn{display:block;min-height:38px;margin:8px 0 0;background:var(--paper);color:var(--ink);box-shadow:none}
 @media (max-width:899px){body.calibrating .leaflet-bottom{bottom:calc(env(safe-area-inset-bottom,0px) + 78px + var(--calibH,170px))}}
 @media (min-width:900px){.calib{left:16px;right:auto;width:520px;bottom:84px}}
+.lay{position:fixed;z-index:990;left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 72px);display:flex;align-items:center;gap:8px}
+.lay i{width:14px;height:14px;border-radius:4px;background:linear-gradient(135deg,#b9cc4f 0 50%,#4f8a3b 50% 100%);box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
+.lay[aria-pressed=true]{background:var(--brick);color:#fff}
+.key1739{position:fixed;z-index:990;left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 126px);display:grid;gap:5px;padding:10px 12px;font-size:13px;line-height:1.2}
+.lay[hidden],.key1739[hidden]{display:none}
+.key1739 span{display:flex;align-items:center;gap:8px}
+.key1739 i{width:14px;height:14px;border-radius:4px;flex:none;opacity:.85}
+.key1739 i.none{opacity:1;box-shadow:inset 0 0 0 1.5px var(--muted)}
+body.calibrating .lay,body.calibrating .key1739{display:none}
+@media (min-width:900px){.lay{left:16px;bottom:84px}.key1739{left:16px;bottom:140px}}
+.what .leaflet-popup-content-wrapper,.what .leaflet-popup-tip{background:var(--paper);color:var(--ink);box-shadow:var(--shade)}
+.what .leaflet-popup-content{margin:12px 28px 12px 14px;font:15px/1.4 "PT Sans",system-ui,sans-serif}
+.what small{display:block;margin-top:5px;color:var(--muted);font-size:12px}
+.what .m{color:var(--muted)}
+.leaflet-container .what a.leaflet-popup-close-button{color:var(--muted)}
+.hl1739{stroke:#1e1b18}
+@media (prefers-color-scheme:dark){.hl1739{stroke:#fff}}
 .leaflet-container{font:inherit}
 .leaflet-control-attribution{font-size:11px;max-width:70vw}
+@media (max-width:899px){.leaflet-control-attribution{max-width:calc(100vw - 150px)}}
 @media (min-width:900px){
   .top,.dock{left:16px;right:auto;width:520px}
   .dock{bottom:16px}
@@ -134,6 +152,8 @@ body.calibrating .place .pin{opacity:.55}
   </label>
   <button class="btn me" id="btnMe" type="button"><i></i>Где я</button>
 </div>
+<button class="btn lay" id="btnLayer" type="button" aria-pressed="false" hidden><i></i>Что было</button>
+<div class="panel key1739" id="layerKey" hidden></div>
 
 <div class="cross" id="cross" hidden><i></i></div>
 <section class="panel calib" id="calib" hidden aria-live="polite">
@@ -452,7 +472,9 @@ const ABOUT_HEAD = '<h2>О карте</h2>' +
     : '. Сам план 1739 года неточен, поэтому расхождение с сегодняшними улицами может доходить до 50–100 метров.') +
   ' Ползунок внизу растворяет 1739 год в сегодняшнем дне.</p>';
 
-const ABOUT_TAIL = '<h3>Где была слобода</h3>' +
+const ABOUT_TAIL = '<h3>Что было</h3>' +
+  '<p>Кнопка «Что было» раскрашивает карту по плану 1739 года: постройки, церкви, огороды, сады и луга, реки и пруды. Нажмите на любое место — покажу, что там было. Разметка сделана по цветам плана и приблизительна: краска местами выцвела или легла неровно, а реки и пруды размечены отчасти вручную.</p>' +
+  '<h3>Где была слобода</h3>' +
   '<p>На правом берегу Яузы, к востоку от ручья Кукуй — отсюда второе название слободы. Западная граница шла по нынешним Доброслободской улице и Большому Демидовскому переулку, северная — по Спартаковской улице, с юга и востока слободу огибала Яуза. Кукуй разливался прудом там, где сейчас стадион «Сокол» МГТУ, и впадал в Чечеру — её в начале XX века убрали в трубу.</p>' +
   '<h3>Что было потом</h3><ul class="time">' +
   '<li><b>1736–1737</b><span>Большие пожары. Троицкий пожар 1737 года выжег центр Москвы и Кремль; в том же году пострадал Лефортовский дворец.</span></li>' +
@@ -698,6 +720,8 @@ if (!window.L) {
   plan.on('load', () => {
     planReady = true;
     fadePanel.hidden = false;
+    btnLayer.hidden = false;
+    if (store('layer') === '1') setLayer(true);
     if (!store('seen')) {
       store('seen', '1');
       toast('Двигайте ползунок внизу: от плана 1739 года к сегодняшней Москве.', 6000);
@@ -768,6 +792,141 @@ if (!window.L) {
     (myPairs.length ? '<button class="btn" type="button" data-act="pairs">Мои пары (' + myPairs.length + ')</button>' : '') +
     '</div>' + ABOUT_TAIL;
 
+  /* «Что было»: участки, размеченные по цветам плана 1739 года (layer1739.json).
+     Их координаты — пиксели картинки плана, поэтому слой всегда ложится так же, как сам план. */
+  const KINDS = {
+    b: {key: 'Постройки', name: 'Постройки', color: '#8f2c23', text: 'Дома и другие постройки. На плане — тёмно-красные полосы вдоль улиц.'},
+    c: {key: 'Церкви', name: 'Церковь', color: '#e0442a', text: 'На плане — ярко-красный знак.'},
+    o: {key: 'Огороды', name: 'Огород', color: '#b9cc4f', text: 'На плане — салатовые участки с точками, обычно за дворами.'},
+    g: {key: 'Сады, рощи, луга', name: 'Сад, роща или луг', color: '#4f8a3b', text: 'На плане — зелёные участки: деревья нарисованы значками, луга — штрихами.'},
+    w: {key: 'Реки и пруды', name: 'Река или пруд', color: '#4f86a8', text: 'На плане — блеклый серо-зелёный цвет и волнистые линии.'}
+  };
+  const EMPTY = {name: 'Улица или незастроенное место', text: 'На плане здесь ничего не закрашено.'};
+  const btnLayer = $('#btnLayer'), layerKey = $('#layerKey');
+  const layerPane = map.createPane('layer1739');
+  layerPane.style.zIndex = 450;
+  layerPane.style.pointerEvents = 'none';
+  const layerRenderer = L.canvas({pane: 'layer1739', padding: 0.3});
+  const whatPopup = L.popup({className: 'what', maxWidth: 260, autoPanPaddingTopLeft: [16, 90], autoPanPaddingBottomRight: [16, 150]});
+  let layerData = null, layerBox = null, layerGroup = null, layerOn = false, highlight = null, layerLoad = null;
+  layerKey.innerHTML = '<b>1739 год по плану</b>' +
+    Object.values(KINDS).map(k => '<span><i style="background:' + k.color + '"></i>' + k.key + '</span>').join('') +
+    '<span><i class="none"></i>Улицы, пустыри</span>';
+
+  function loadLayer() {
+    if (!layerLoad) {
+      layerLoad = fetch('layer1739.json')
+        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(d => {
+          layerBox = d.box;
+          layerData = d.f.filter(f => KINDS[f[0]]).map(f => {
+            const rings = f.slice(1).map(r => Float32Array.from(r, x => x / 2)), o = rings[0];
+            let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+            for (let i = 0; i < o.length; i += 2) {
+              x0 = Math.min(x0, o[i]); x1 = Math.max(x1, o[i]);
+              y0 = Math.min(y0, o[i + 1]); y1 = Math.max(y1, o[i + 1]);
+            }
+            return {k: f[0], rings, box: [x0, y0, x1, y1]};
+          });
+          return layerData;
+        });
+      layerLoad.catch(() => { layerLoad = null; });
+    }
+    return layerLoad;
+  }
+
+  const ringLatLngs = r => {
+    const out = [];
+    for (let i = 0; i < r.length; i += 2) out.push(warp.toMap(r[i], r[i + 1]));
+    return out;
+  };
+
+  function drawLayer() {
+    if (layerGroup) layerGroup.remove();
+    layerGroup = L.layerGroup(layerData.map(f => L.polygon(f.rings.map(ringLatLngs), {
+      renderer: layerRenderer, interactive: false, color: KINDS[f.k].color, weight: 0.8, opacity: 0.8,
+      fillColor: KINDS[f.k].color, fillOpacity: 0.45
+    })));
+    if (layerOn) layerGroup.addTo(map);
+  }
+
+  function setLayer(on) {
+    layerOn = on;
+    btnLayer.setAttribute('aria-pressed', String(on));
+    layerKey.hidden = !on;
+    store('layer', on ? '1' : '0');
+    if (!on) {
+      if (layerGroup) layerGroup.remove();
+      return;
+    }
+    loadLayer().then(() => {
+      if (!layerOn) return;
+      if (layerGroup) layerGroup.addTo(map);
+      else drawLayer();
+      if (!store('layerTip')) {
+        store('layerTip', '1');
+        toast('Нажмите на любое место карты — покажу, что там было по плану 1739 года.', 6000);
+      }
+    }).catch(() => toast('Не загрузилась разметка «Что было». Проверьте интернет и попробуйте ещё раз.', 6000));
+  }
+  btnLayer.addEventListener('click', () => setLayer(!layerOn));
+
+  function inRing(r, x, y) {
+    let inside = false;
+    for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+      const yi = r[i + 1], yj = r[j + 1];
+      if ((yi > y) !== (yj > y) && x < (r[j] - r[i]) * (y - yi) / (yj - yi) + r[i]) inside = !inside;
+    }
+    return inside;
+  }
+  const layerAt = (x, y) => layerData.find(f => x >= f.box[0] && x <= f.box[2] && y >= f.box[1] && y <= f.box[3] &&
+    f.rings.reduce((n, r) => n + inRing(r, x, y), 0) % 2 === 1);
+
+  /* Площадь участка так, как он сейчас лежит на карте (с поправкой плана), в квадратных метрах. */
+  function areaOf(f) {
+    let sum = 0;
+    f.rings.forEach((r, i) => {
+      let a = 0, p = meshFwd(warp.mesh, r[r.length - 2], r[r.length - 1]);
+      for (let k = 0; k < r.length; k += 2) {
+        const q = meshFwd(warp.mesh, r[k], r[k + 1]);
+        a += p[0] * q[1] - q[0] * p[1];
+        p = q;
+      }
+      sum += (i ? -1 : 1) * Math.abs(a) / 2;
+    });
+    return Math.max(0, sum) * GROUND * GROUND;
+  }
+  const fmtArea = a => a >= 10000 ? (a / 10000).toFixed(1).replace('.', ',') + ' га'
+    : (Math.round(a / (a >= 1000 ? 100 : 10)) * (a >= 1000 ? 100 : 10)).toLocaleString('ru-RU') + ' м²';
+
+  function setHighlight(f) {
+    if (highlight) highlight.remove();
+    highlight = f ? L.polygon(f.rings.map(ringLatLngs), {className: 'hl1739', fill: false, weight: 3, opacity: 0.9, interactive: false}).addTo(map) : null;
+  }
+  map.on('popupclose', e => { if (e.popup === whatPopup) setHighlight(null); });
+
+  function whatWasHere(ll) {
+    loadLayer().then(() => {
+      const uv = warp.toPlan(ll.lat, ll.lng);
+      if (!uv) return;
+      const [x, y] = uv, b = layerBox;
+      let html, f = null;
+      if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) {
+        html = '<b>Здесь разметки пока нет</b><small>Слой «Что было» охватывает Немецкую и Басманную слободы и Лефортово.</small>';
+      } else {
+        f = layerAt(x, y);
+        const k = f ? KINDS[f.k] : EMPTY;
+        /* Площадь — только там, где участок явно один: соседние огороды на плане местами не разделены. */
+        let area = f && (f.k === 'o' || f.k === 'g') ? areaOf(f) : 0;
+        if (area > (f && f.k === 'o' ? 30000 : 300000)) area = 0;
+        html = '<b>' + k.name + '</b>' + (area ? ' <span class="m">· около ' + fmtArea(area) + '</span>' : '') +
+          '<br>' + k.text + '<small>По раскраске плана 1739 года</small>';
+      }
+      setHighlight(f);
+      whatPopup.setLatLng(ll).setContent(html).openOn(map);
+    }).catch(() => toast('Не загрузилась разметка «Что было». Проверьте интернет.', 5000));
+  }
+
   /* «Поправить план»: пара — это место на старом плане и то же место на сегодняшней карте. */
   const cross = $('#cross'), panel = $('#calib'), stepEl = $('#calibStep'), infoEl = $('#calibInfo');
   const btnMark = $('#calibMark'), btnUndo = $('#calibUndo');
@@ -779,6 +938,8 @@ if (!window.L) {
   function rebuild() {
     warp = buildWarp(BASE_PAIRS.concat(myPairs));
     plan.setMesh(warp.mesh);
+    if (layerGroup) drawLayer();
+    setHighlight(null);
     store(CALIB_KEY, JSON.stringify(myPairs));
   }
 
@@ -817,6 +978,7 @@ if (!window.L) {
     cal.on = true;
     cal.step = 1;
     cal.pending = null;
+    map.closePopup(whatPopup);
     document.body.classList.add('calibrating');
     cross.hidden = panel.hidden = false;
     cal.layer.addTo(map);
@@ -945,11 +1107,15 @@ if (!window.L) {
   $('#sheetClose').addEventListener('click', closeSheet);
   $('#btnList').addEventListener('click', openList);
   $('#btnAbout').addEventListener('click', () => openSheet(aboutHtml()));
-  map.on('click', closeSheet);
+  map.on('click', e => {
+    if (sheet.classList.contains('open')) closeSheet();
+    else if (!cal.on && planReady) whatWasHere(e.latlng);
+  });
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     if (sheet.classList.contains('open')) closeSheet();
-    else stopCalib();
+    else if (cal.on) stopCalib();
+    else map.closePopup();
   });
   window.addEventListener('resize', () => { if (cal.on) fitPanel(); });
 
