@@ -130,6 +130,7 @@ body.editing .place .pin{opacity:.55}
 .what .leaflet-popup-content{margin:12px 28px 12px 14px;font:15px/1.4 "PT Sans",system-ui,sans-serif}
 .what small{display:block;margin-top:5px;color:var(--muted);font-size:12px}
 .what .m{color:var(--muted)}
+.what .lnk{padding:0;border:0;background:none;color:var(--yauza);font:inherit;text-decoration:underline;cursor:pointer}
 .leaflet-container .what a.leaflet-popup-close-button{color:var(--muted)}
 .hl1739{stroke:#1e1b18}
 @media (prefers-color-scheme:dark){.hl1739{stroke:#fff}}
@@ -210,7 +211,10 @@ const SRC = {
   calend: ['Calend.ru: госпиталь 1706 года', 'https://www.calend.ru/events/4182/'],
   plan: ['mos.ru: первый геодезический план Москвы', 'https://www.mos.ru/news/item/47532073'],
   commons: ['План 1739 года на Викискладе', 'https://commons.wikimedia.org/wiki/File:Moscow_1739_(Michurin_Map).jpg'],
-  engr: ['Гравюры: Немецкая слобода и усадьба Головина', 'https://booksite.ru/enciklopedia/towns/29.htm']
+  engr: ['Гравюры: Немецкая слобода и усадьба Головина', 'https://booksite.ru/enciklopedia/towns/29.htm'],
+  aif: ['«АиФ» (на «Mail.ru»): Чечёра и Кукуй', 'https://vfokuse.mail.ru/news/64525425-chechera-i-kukuy-istorik-nazval-maloizvestnye-ischeznuvshie-reki-moskvy/'],
+  yauza: ['Wikipedia: Yauza', 'https://en.wikipedia.org/wiki/Yauza_(river)'],
+  rivers: ['Список подземных рек Москвы', 'https://znanierussia.ru/articles/%D0%A1%D0%BF%D0%B8%D1%81%D0%BE%D0%BA_%D0%BF%D0%BE%D0%B4%D0%B7%D0%B5%D0%BC%D0%BD%D1%8B%D1%85_%D1%80%D0%B5%D0%BA_%D0%9C%D0%BE%D1%81%D0%BA%D0%B2%D1%8B']
 };
 
 const STATUS = {kept: 'сохранилось', lost: 'утрачено', later: 'после Петра', name: 'осталось название'};
@@ -255,9 +259,23 @@ const PLACES = [
    years: '1706', addr: 'за Яузой, напротив слободы',
    peter: 'В 1706 году Пётр указал поставить госпиталь «за Яузою-рекой против Немецкой слободы». Это первое государственное медицинское учреждение России; при нём открылась первая медико-хирургическая школа во главе с Николаем Бидлоо.',
    after: 'Госпиталь работает и сейчас — это Главный военный клинический госпиталь имени Бурденко.',
-   src: ['calend']}
+   src: ['calend']},
+  {id: 'kukuy', n: 9, name: 'Ручей Кукуй', ll: [55.765667, 37.674742], status: 'lost', zoom: 15,
+   years: 'засыпан в конце XIX века', addr: 'вдоль Доброслободской улицы и Елизаветинского переулка',
+   peter: 'Ручей тёк по западному краю Немецкой слободы, и москвичи прозвали всё иноземное поселение его именем — Кукуем. Здесь, «на Кукуе», молодой Пётр учился морскому делу у Франца Тиммермана и Карштена Брандта и подружился с Францем Лефортом. По следу ручья шла западная граница слободы — нынешние Доброслободская улица и Большой Демидовский переулок. У нынешнего Елизаветинского переулка, на месте стадиона «Сокол» МГТУ, Кукуй разливался широким прудом, а болота вокруг Кукуя и Чечёры отделяли слободу от города.',
+   after: 'Русло засыпали в конце XIX века, а Чечёру вместе с Красным прудом ликвидировали в начале XX-го: теперь она течёт в коллекторе под Нижней Красносельской, Доброслободской улицами и Елизаветинским переулком. Названия историки делят по-разному: по Филиппу Смирнову, Кукуй — ручей длиной около километра от Нижней Красносельской улицы до Доброслободской, где он впадал в Чечёру.',
+   plan: 'Синяя линия проведена по плану вручную. Ручей выходит из Красного пруда и двойной линией спускается к нынешней Спартаковской улице. Дальше его след — пунктир вдоль Доброслободской улицы: мимо Аптекарского переулка и по Елизаветинскому переулку к протоке у Яузы. Пруда у Елизаветинского переулка на плане нет — там луг.',
+   tap: 'По нему Немецкую слободу прозвали Кукуем. Русло засыпали в конце XIX века.',
+   src: ['aif', 'wiki', 'yauza', 'rivers', 'm24'],
+   /* Русло по плану 1739 года, пиксели картинки плана: от Красного пруда к Спартаковской улице,
+      дальше пунктиром по Доброслободской улице и Елизаветинскому переулку к протоке у Яузы. */
+   course: [735, 84, 739, 102, 743, 127, 745, 152, 747, 177, 750, 192, 755, 207, 764, 224, 772, 240, 781, 256, 790, 266,
+     805, 290, 818, 318, 819, 332, 814, 346, 807, 358, 803, 370, 805, 380, 818, 387, 834, 392, 848, 400, 860, 410,
+     866, 420, 878, 440, 890, 460, 902, 480, 913, 500, 923, 518, 931, 534, 935, 556, 938, 578, 941, 600, 944, 622,
+     947, 645, 950, 668, 952, 690, 948, 706, 944, 722, 940, 740, 937, 758, 936, 775, 937, 795, 940, 812, 943, 824]}
 ];
 
+const COURSES = PLACES.filter(p => p.course);
 const PLAN_PAGE = SRC.commons[1];
 const link = k => '<a href="' + SRC[k][1] + '" target="_blank" rel="noopener">' + SRC[k][0] + '</a>';
 const pinHtml = p => '<i class="pin ' + p.status + (p.approx ? ' approx' : '') + '">' + p.n + '</i>';
@@ -571,7 +589,7 @@ const ABOUT_TAIL = '<h3>Что было</h3>' +
   '<p>Кнопка «Что было» раскрашивает карту по плану 1739 года: постройки, церкви, огороды, сады и луга, реки и пруды. Нажмите на любое место — покажу, что там было. Автоматическая разметка сделана по цветам плана и приблизительна: краска местами выцвела или легла неровно. Её можно поправить или нарисовать заново самому — участки обводятся по точкам, улицы проводятся линией.</p>' +
   '<!--edit-->' +
   '<h3>Где была слобода</h3>' +
-  '<p>На правом берегу Яузы, к востоку от ручья Кукуй — отсюда второе название слободы. Западная граница шла по нынешним Доброслободской улице и Большому Демидовскому переулку, северная — по Спартаковской улице, с юга и востока слободу огибала Яуза. Кукуй разливался прудом там, где сейчас стадион «Сокол» МГТУ, и впадал в Чечеру — её в начале XX века убрали в трубу.</p>' +
+  '<p>На правом берегу Яузы, к востоку от ручья Кукуй — отсюда второе название слободы. Западная граница шла по нынешним Доброслободской улице и Большому Демидовскому переулку, северная — по Спартаковской улице, с юга и востока слободу огибала Яуза. Кукуй разливался прудом там, где сейчас стадион «Сокол» МГТУ, и впадал в Чечеру — её в начале XX века убрали в трубу. Русло Кукуя проведено на карте по плану 1739 года — это место 9.</p>' +
   '<h3>Что было потом</h3><ul class="time">' +
   '<li><b>1736–1737</b><span>Большие пожары. Троицкий пожар 1737 года выжег центр Москвы и Кремль; в том же году пострадал Лефортовский дворец.</span></li>' +
   '<li><b>XVIII век</b><span>Слобода становится районом дворцов знати, иностранцы переселяются ближе к центру.</span></li>' +
@@ -852,6 +870,7 @@ if (!window.L) {
   };
   const closeSheet = () => {
     if (!sheet.classList.contains('open')) return;
+    showCourse(null);
     sheet.classList.remove('open');
     sheet.inert = true;
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
@@ -867,10 +886,12 @@ if (!window.L) {
       '<div class="meta"><span>' + p.addr + '</span></div>' +
       '<h3>При Петре</h3><p>' + p.peter + '</p>' +
       '<h3>Потом и сейчас</h3><p>' + p.after + '</p>' +
+      (p.plan ? '<h3>На плане 1739 года</h3><p>' + p.plan + '</p>' : '') +
       (p.approx ? '<p class="meta">' + p.approx + '</p>' : '') +
       '<div class="src">Источники: ' + p.src.map(link).join(' · ') + '</div>');
+    showCourse(p.course || null);
     if (location.hash !== '#' + p.id) history.replaceState(null, '', '#' + p.id);
-    const z = Math.max(map.getZoom(), 16);
+    const z = p.zoom || Math.max(map.getZoom(), 16);
     const wide = window.innerWidth >= 900;
     const shift = wide ? [210, 0] : [0, Math.min(sheet.offsetHeight, window.innerHeight * 0.64) / 2];
     const target = map.unproject(map.project(p.ll, z).add(shift), z);
@@ -965,6 +986,13 @@ if (!window.L) {
         L.polyline(ll, {renderer: layerRenderer, interactive: false, color: '#5b4636', weight: 7, opacity: 0.6, lineCap: 'round', lineJoin: 'round'}),
         L.polyline(ll, {renderer: layerRenderer, interactive: false, color: '#fbf6ea', weight: 4, opacity: 1, lineCap: 'round', lineJoin: 'round'}));
     });
+    /* Ручьи, проведённые по плану вручную (сейчас — Кукуй), лежат поверх улиц: русла их пересекают. */
+    COURSES.forEach(p => {
+      const ll = ringLatLngs(p.course);
+      items.push(
+        L.polyline(ll, {renderer: layerRenderer, interactive: false, color: '#fbf6ea', weight: 7, opacity: 0.85, lineCap: 'round', lineJoin: 'round'}),
+        L.polyline(ll, {renderer: layerRenderer, interactive: false, color: KINDS.w.color, weight: 4, opacity: 1, lineCap: 'round', lineJoin: 'round'}));
+    });
     layerGroup = L.layerGroup(items);
     if (layerOn || ed.on) layerGroup.addTo(map);
   }
@@ -1009,17 +1037,33 @@ if (!window.L) {
     return null;
   }
 
-  function streetAt(ll) {
+  /* Ближайшая к точке линия (не дальше 12 пикселей экрана). */
+  function lineAt(ll, list, ptsOf) {
     const p = map.latLngToContainerPoint(ll);
     let best = null, bd = 12;
-    merged.streets.forEach(s => {
-      const q = ringLatLngs(s.pts).map(x => map.latLngToContainerPoint(x));
+    list.forEach(s => {
+      const q = ringLatLngs(ptsOf(s)).map(x => map.latLngToContainerPoint(x));
       for (let i = 1; i < q.length; i++) {
         const d = L.LineUtil.pointToSegmentDistance(p, q[i - 1], q[i]);
         if (d < bd) { bd = d; best = s; }
       }
     });
     return best;
+  }
+  const streetAt = ll => lineAt(ll, merged.streets, s => s.pts);
+  const courseAt = ll => lineAt(ll, COURSES, p => p.course);
+
+  /* Русло ручья, пока открыта его карточка: видно и без слоя «Что было». */
+  let courseHl = null;
+  function showCourse(c) {
+    if (courseHl) courseHl.remove();
+    courseHl = null;
+    if (!c) return;
+    const ll = ringLatLngs(c);
+    courseHl = L.layerGroup([
+      L.polyline(ll, {className: 'hl1739', weight: 11, opacity: 0.3, lineCap: 'round', lineJoin: 'round', interactive: false}),
+      L.polyline(ll, {color: KINDS.w.color, weight: 4.5, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false})
+    ]).addTo(map);
   }
 
   /* Площадь участка так, как он сейчас лежит на карте (с поправкой плана), в квадратных метрах. */
@@ -1044,19 +1088,27 @@ if (!window.L) {
     highlight = null;
     if (t && t.area) {
       highlight = L.polygon(t.area.rings.map(ringLatLngs), {className: 'hl1739', fill: false, weight: 3, opacity: 0.9, interactive: false}).addTo(map);
-    } else if (t && t.street) {
-      highlight = L.polyline(ringLatLngs(t.street.pts), {className: 'hl1739', weight: 10, opacity: 0.45, lineCap: 'round', interactive: false}).addTo(map);
+    } else if (t && (t.street || t.course)) {
+      highlight = L.polyline(ringLatLngs(t.street ? t.street.pts : t.course), {className: 'hl1739', weight: 10, opacity: 0.45, lineCap: 'round', interactive: false}).addTo(map);
     }
   }
   map.on('popupclose', e => { if (e.popup === whatPopup && !ed.on) setHighlight(null); });
+  /* «Подробнее» в подсказке открывает карточку места. */
+  map.on('popupopen', e => {
+    const b = e.popup === whatPopup && e.popup.getElement().querySelector('[data-place]');
+    if (b) b.addEventListener('click', () => { map.closePopup(); openPlace(b.dataset.place); });
+  });
 
   function whatWasHere(ll) {
     loadLayer().then(() => {
       const uv = warp.toPlan(ll.lat, ll.lng);
       if (!uv) return;
-      const [x, y] = uv, b = fileLayer.box, s = streetAt(ll), f = s ? null : areaAt(x, y);
+      const [x, y] = uv, b = fileLayer.box, c = courseAt(ll), s = c ? null : streetAt(ll), f = c || s ? null : areaAt(x, y);
       let html;
-      if (s) {
+      if (c) {
+        html = '<b>' + c.name + '</b><br>' + c.tap + ' <button type="button" class="lnk" data-place="' + c.id + '">Подробнее</button>' +
+          '<small>Русло проведено по плану 1739 года вручную</small>';
+      } else if (s) {
         html = '<b>' + (s.n ? 'Улица «' + esc(s.n) + '»' : 'Улица') + '</b><small>Проведена по плану 1739 года вручную</small>';
       } else if (f) {
         const mine = f.id[0] !== 'a';
@@ -1070,7 +1122,7 @@ if (!window.L) {
       } else {
         html = '<b>' + EMPTY.name + '</b><br>' + EMPTY.text + '<small>По раскраске плана 1739 года</small>';
       }
-      setHighlight(s ? {street: s} : f ? {area: f} : null);
+      setHighlight(c ? {course: c.course} : s ? {street: s} : f ? {area: f} : null);
       whatPopup.setLatLng(ll).setContent(html).openOn(map);
     }).catch(() => toast('Не загрузилась разметка «Что было». Проверьте интернет.', 5000));
   }
