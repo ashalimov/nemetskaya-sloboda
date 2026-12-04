@@ -71,24 +71,89 @@ cut = lines_m & np.isin(out, [OGOROD, GREEN])
 out[cut] = NONE
 print('cut px', int(cut.sum()))
 
-# vectorise per class, in plan pixel coordinates (stored as half-pixels)
-spec = {BUILD: ('b', 10, 0.7), CHURCH: ('c', 20, 0.7), OGOROD: ('o', 40, 1.2), GREEN: ('g', 60, 1.5), WATER: ('w', 60, 1.0)}
-feats, nverts = [], 0
-for c, (code, amin, eps) in spec.items():
-    mask = (out == c).astype(np.uint8)
-    if c in (OGOROD, GREEN, WATER): mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+# Green paint is three different things, told apart by eye (the colour is the same):
+#   g — сад или роща: tree marks, often in rows, usually behind an estate;
+#   l — луг: pale wash in streaks with short grass strokes (the default);
+#   p — регулярный сад: dark bosquets cut by straight alleys (Головинский сад).
+# A green area takes the kind of the seed point inside it. CUTS re-mark part of one mixed area (the one holding
+# the first point) along a drawn edge; the cut-off parts get new ids after all others, so existing ids stay put.
+# The 'o' seeds are faded огороды that read as green.
+GREEN_SEEDS = [('g', 570, 578), ('g', 724, 407), ('g', 1325, 631), ('g', 1252, 767), ('g', 1097, 1171), ('g', 1267, 275),
+               ('g', 996, 247), ('g', 1087, 803), ('p', 1457, 883),
+               ('o', 782, 799), ('o', 497, 773), ('o', 669, 723), ('o', 464, 808)]
+GREEN_CUTS = [((1400, 600), 'g', [(1338, 400), (1470, 400), (1470, 525), (1365, 525), (1338, 455)]),   # trees above the meadows by the Yauza
+              ((1400, 600), 'p', [(1468, 580), (1530, 580), (1530, 740), (1468, 740)]),               # north corner of the Головинский сад
+              ((1464, 988), 'g', [(1080, 1000), (1175, 1000), (1200, 1030), (1215, 1060), (1190, 1092),
+                                  (1165, 1140), (1080, 1145)])]                                       # orchard west of the tree-lined road
+MIN_PART = 150                                                     # smaller cut-off bits stay with their neighbours
+
+def green_parts(reg, x0, y0):
+    """Splits one green area (reg: its pixels in a box at x0, y0) by kind; returns [(kind, mask)], biggest first."""
+    h, w = reg.shape
+    inside = lambda u, v: 0 <= u - x0 < w and 0 <= v - y0 < h and reg[v - y0, u - x0]
+    kind = np.full(reg.shape, next((k for k, u, v in GREEN_SEEDS if inside(u, v)), 'l'), '<U1')
+    for (u, v), k, poly in GREEN_CUTS:
+        if not inside(u, v): continue
+        pm = np.zeros(reg.shape, np.uint8)
+        cv2.fillPoly(pm, [np.array(poly, np.int32) - np.array([x0, y0], np.int32)], 1)
+        kind[pm > 0] = k
+    kind[~reg] = ''
+    for k in sorted(set(kind[reg])):                               # give small bits to the kind around them
+        n, lb, st, _ = cv2.connectedComponentsWithStats((kind == k).astype(np.uint8), 8)
+        for j in range(1, n):
+            if st[j, 4] >= MIN_PART: continue
+            bit = lb == j
+            ring = (cv2.dilate(bit.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & ~bit & reg & (kind != k)
+            if ring.any():
+                ks, cnt = np.unique(kind[ring], return_counts=True); kind[bit] = ks[cnt.argmax()]
+    parts = [(str(k), kind == k) for k in sorted(set(kind[reg]))]
+    return sorted(parts, key=lambda p: -p[1].sum())
+
+def shapes(mask, amin, eps, x0=0, y0=0):
+    """Outer contours of a mask with their holes, as rings in half-pixels."""
+    global nverts
     cs, hier = cv2.findContours(mask, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
-    if hier is None: continue
+    res = []
+    if hier is None: return res, cs, None
     hier = hier[0]
     for i, cnt in enumerate(cs):
         if hier[i][3] != -1 or cv2.contourArea(cnt) < amin: continue
         rings = []
         for j in [i] + [k for k in range(len(cs)) if hier[k][3] == i]:
             if j != i and cv2.contourArea(cs[j]) < 30: continue
-            ap = cv2.approxPolyDP(cs[j], eps, True).reshape(-1, 2).astype(np.float32) + 0.5
+            ap = cv2.approxPolyDP(cs[j], eps, True).reshape(-1, 2).astype(np.float32) + 0.5 + np.array([x0, y0], np.float32)
             if len(ap) < 3: continue
             rings.append([int(round(x * 2)) for p in ap for x in p]); nverts += len(ap)
-        if rings: feats.append([code] + rings)
+        if rings: res.append((i, rings))
+    return res, cs, hier
+
+def area_of(rings):
+    """Area in plan px² of an outer ring minus its holes (rings in half-pixels)."""
+    def one(r):
+        x, y = np.array(r[0::2], float), np.array(r[1::2], float)
+        return abs(np.dot(x, np.roll(y, 1)) - np.dot(y, np.roll(x, 1))) / 8
+    return one(rings[0]) - sum(one(r) for r in rings[1:])
+
+# vectorise per class, in plan pixel coordinates (stored as half-pixels)
+spec = {BUILD: ('b', 10, 0.7), CHURCH: ('c', 20, 0.7), OGOROD: ('o', 40, 1.2), GREEN: ('g', 60, 1.5), WATER: ('w', 60, 1.0)}
+feats, extra, nverts = [], [], 0
+for c, (code, amin, eps) in spec.items():
+    mask = (out == c).astype(np.uint8)
+    if c in (OGOROD, GREEN, WATER): mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    found, cs, hier = shapes(mask, amin, eps)
+    if c == GREEN: _, cc = cv2.connectedComponents(mask, connectivity=8)
+    for i, rings in found:
+        if c != GREEN: feats.append([code] + rings); continue
+        x, y, w, h = cv2.boundingRect(cs[i]); x0, y0 = x - 1, y - 1
+        u, v = cs[i][0][0]
+        reg = np.pad(cc[y:y + h, x:x + w] == cc[v, u], 1)
+        parts = green_parts(reg, x0, y0)
+        if len(parts) == 1: feats.append([parts[0][0]] + rings); continue
+        pieces = sorted(((area_of(r), k, r) for k, pm in parts for _, r in shapes(pm.astype(np.uint8), amin, eps, x0, y0)[0]),
+                        key=lambda t: -t[0])
+        feats.append([pieces[0][1]] + pieces[0][2])                # the biggest piece keeps the area's place and id
+        extra += [[k] + r for _, k, r in pieces[1:]]
+feats += extra
 import os, gzip
 old = json.load(open(sys.argv[2], encoding='utf-8')) if os.path.exists(sys.argv[2]) else {}
 keep = [f for f in old.get('f', []) if not str(f[0]).startswith('a')]   # hand-made areas (u…), streets and notes survive a rebuild

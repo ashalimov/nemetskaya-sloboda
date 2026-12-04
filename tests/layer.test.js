@@ -4,7 +4,7 @@ const fs = require('fs');
 const assert = require('assert');
 
 const d = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
-const KINDS = new Set(['b', 'c', 'o', 'g', 'w', 'm']);  // m — болото, только ручная разметка
+const KINDS = new Set(['b', 'c', 'o', 'g', 'p', 'l', 'w', 'm']);  // g сад, p регулярный сад, l луг; m — болото, только ручная разметка
 let failures = 0;
 const test = (name, fn) => {
   try { fn(); console.log('ok   ', name); }
@@ -42,7 +42,7 @@ test('structure: ids, known kinds, closed rings with at least three points, insi
     }
   }
   const count = k => d.f.filter(f => f[1] === k).length;
-  console.log(`      ${d.f.length} areas: огороды ${count('o')}, сады/луга ${count('g')}, постройки ${count('b')}, вода ${count('w')}, церкви ${count('c')}, болота ${count('m')}`);
+  console.log(`      ${d.f.length} areas: огороды ${count('o')}, сады ${count('g')}, регулярные сады ${count('p')}, луга ${count('l')}, постройки ${count('b')}, вода ${count('w')}, церкви ${count('c')}, болота ${count('m')}`);
 });
 
 test('notes point to existing areas', () => {
@@ -61,6 +61,14 @@ test('known places read as expected', () => {
     [407.5, 877.5, 'c', 'знак церкви'],
     [940.5, 527.5, null, 'улица'],
     [905.5, 465.5, 'm', 'сырая полоса вдоль Чечёры'],
+    [570.5, 578.5, 'g', 'большой сад между Басманными'],
+    [1030.5, 905.5, 'l', 'луг у Чечёры, южнее кирхи'],
+    [1457.5, 883.5, 'p', 'Головинский сад'],
+    [1500.5, 650.5, 'p', 'северный угол Головинского сада'],
+    [1400.5, 470.5, 'g', 'деревья над лугами у Яузы'],
+    [1400.5, 600.5, 'l', 'луга полосами у Яузы'],
+    [1130.5, 1070.5, 'g', 'сад рядами у обсаженной дороги'],
+    [782.5, 799.5, 'o', 'выцветший огород, не сад'],
   ];
   for (const [x, y, k, what] of cases) assert.strictEqual(kindAt(x, y), k, what);
 });
