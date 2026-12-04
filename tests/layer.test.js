@@ -20,8 +20,9 @@ function inRing(r, x, y) {
   }
   return inside;
 }
+// as on the page, the area drawn last (on top) wins
 const kindAt = (x, y) => {
-  const f = d.f.find(f => f.slice(2).reduce((n, r) => n + inRing(r, x, y), 0) % 2 === 1);
+  const f = [...d.f].reverse().find(f => f.slice(2).reduce((n, r) => n + inRing(r, x, y), 0) % 2 === 1);
   return f ? f[1] : null;
 };
 
@@ -41,7 +42,14 @@ test('structure: ids, known kinds, closed rings with at least three points, insi
     }
   }
   const count = k => d.f.filter(f => f[1] === k).length;
-  console.log(`      ${d.f.length} areas: огороды ${count('o')}, сады/луга ${count('g')}, постройки ${count('b')}, вода ${count('w')}, церкви ${count('c')}`);
+  console.log(`      ${d.f.length} areas: огороды ${count('o')}, сады/луга ${count('g')}, постройки ${count('b')}, вода ${count('w')}, церкви ${count('c')}, болота ${count('m')}`);
+});
+
+test('notes point to existing areas', () => {
+  for (const [id, t] of Object.entries(d.notes || {})) {
+    assert(d.f.some(f => String(f[0]) === id), 'note for a missing area ' + id);
+    assert(typeof t === 'string' && t.length > 0 && t.length < 200, 'bad note for ' + id);
+  }
 });
 
 test('known places read as expected', () => {
@@ -52,6 +60,7 @@ test('known places read as expected', () => {
     [1302.5, 422.5, 'w', 'Яуза выше Лефортовского дворца'],
     [407.5, 877.5, 'c', 'знак церкви'],
     [940.5, 527.5, null, 'улица'],
+    [905.5, 465.5, 'm', 'сырая полоса вдоль Чечёры'],
   ];
   for (const [x, y, k, what] of cases) assert.strictEqual(kindAt(x, y), k, what);
 });

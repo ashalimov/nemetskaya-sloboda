@@ -565,9 +565,11 @@ function ringBox(r) {
 
 function parseLayerFile(d) {
   const q = d.q || 2;
+  /* notes — пояснения к отдельным участкам: {id: 'откуда взят участок'}, их видно в подсказке. */
+  const notes = d.notes && typeof d.notes === 'object' && !Array.isArray(d.notes) ? d.notes : {};
   const areas = (d.f || []).filter(f => KIND_CODES.includes(f[1])).map(f => {
-    const rings = f.slice(2).map(r => Float64Array.from(r, x => x / q));
-    return {id: String(f[0]), k: f[1], rings, box: ringBox(rings[0])};
+    const rings = f.slice(2).map(r => Float64Array.from(r, x => x / q)), id = String(f[0]);
+    return {id, k: f[1], rings, box: ringBox(rings[0]), note: typeof notes[id] === 'string' ? notes[id] : ''};
   });
   const streets = (d.s || []).map(s => ({id: String(s[0]), n: String(s[1] || ''), pts: Float64Array.from(s[2], x => x / q)}));
   return {box: d.box, areas, streets};
@@ -1168,7 +1170,7 @@ if (!window.L) {
         let area = mine || f.k === 'o' || f.k === 'g' ? areaOf(f) : 0;
         if (!mine && area > (f.k === 'o' ? 30000 : 300000)) area = 0;
         html = '<b>' + KINDS[f.k].name + '</b>' + (area ? ' <span class="m">· около ' + fmtArea(area) + '</span>' : '') +
-          '<br>' + KINDS[f.k].text + '<small>' + (mine ? 'Размечено по плану 1739 года вручную' : 'По раскраске плана 1739 года') + '</small>';
+          '<br>' + KINDS[f.k].text + '<small>' + esc(f.note || (mine ? 'Размечено по плану 1739 года вручную' : 'По раскраске плана 1739 года')) + '</small>';
       } else if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) {
         html = '<b>Здесь разметки пока нет</b><small>Слой «Что было» охватывает Немецкую и Басманную слободы и Лефортово.</small>';
       } else {
