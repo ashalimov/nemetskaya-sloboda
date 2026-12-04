@@ -4,7 +4,7 @@ const fs = require('fs');
 const assert = require('assert');
 
 const d = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
-const KINDS = new Set(['b', 'c', 'o', 'g', 'w']);
+const KINDS = new Set(['b', 'c', 'o', 'g', 'w', 'm']);  // m — болото, только ручная разметка
 let failures = 0;
 const test = (name, fn) => {
   try { fn(); console.log('ok   ', name); }
