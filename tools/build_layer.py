@@ -1,4 +1,4 @@
-"""Builds layer1739.json — areas of the 1739 plan by colour: постройки, церкви, огороды, сады/рощи/луга, реки/пруды.
+"""Builds layer1739.json — areas of the 1739 plan by colour: постройки, церкви, поселения, сады/рощи, регулярные сады, луга, реки/пруды.
 
 Usage: python3 tools/build_layer.py plan1739-basmanny.jpg layer1739.json   (needs numpy and opencv-python)
 Format v2: f = [id, kind, ring, hole…] with ids a0, a1… (hand-made u… areas, streets s and notes {id: text} from an existing file are kept); s = streets [id, name, points]. Coordinates are plan-image pixels ×q (q = 2), so the page projects them through the same correction as the plan.
@@ -16,15 +16,15 @@ lab = cv2.cvtColor(paint, cv2.COLOR_BGR2LAB).astype(np.float32); lab[..., 1:] -=
 L, A, B = lab[..., 0], lab[..., 1], lab[..., 2]
 reg = cv2.GaussianBlur(lab, (0, 0), 5); Lr, Ar, Br = reg[..., 0], reg[..., 1], reg[..., 2]
 dots = cv2.blur(ink.astype(np.float32), (13, 13)); dens = cv2.blur(ink.astype(np.float32), (11, 11))
-NONE, BUILD, CHURCH, OGOROD, GREEN, WATER = 0, 1, 2, 3, 4, 5
+NONE, BUILD, CHURCH, YARD, GREEN, WATER = 0, 1, 2, 3, 4, 5   # YARD: yellow paint with dots — поселения, жилые дворы
 lbl = np.zeros((H, W), np.uint8)
 green = Ar < -5.5
 lbl[green] = GREEN
-lbl[~green & ((Br > 21) | ((Br > 17.5) & (dots > 0.05)))] = OGOROD
+lbl[~green & ((Br > 21) | ((Br > 17.5) & (dots > 0.05)))] = YARD
 def mode_filter(lb, classes, k):
     votes = np.stack([cv2.blur((lb == c).astype(np.float32), (k, k)) for c in classes])
     return np.array(classes, np.uint8)[votes.argmax(0)]
-lbl = mode_filter(lbl, [NONE, OGOROD, GREEN], 9)
+lbl = mode_filter(lbl, [NONE, YARD, GREEN], 9)
 white = (L > 186) & (np.hypot(A, B) < 17) & (B < 21)
 lbl[cv2.morphologyEx(white.astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8)) > 0] = NONE
 # water: colour/texture detection, kept only inside corridors traced along the waterways
@@ -60,14 +60,14 @@ for (u, v) in [(383, 820), (407, 877), (519, 915), (811, 1282)]:   # church symb
     k = lb[v, u] or lb[v - 3:v + 4, u - 3:u + 4].max()
     if k: lbl[cv2.dilate((lb == k).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0] = CHURCH
 out = np.zeros_like(lbl); out[V0:V1, U0:U1] = lbl[V0:V1, U0:U1]
-# cut огороды and green areas along drawn lines (block and plot boundaries), so each block is its own shape.
+# cut поселения (yards) and green areas along drawn lines (block and plot boundaries), so each block is its own shape.
 # A line pixel is clearly darker than its surroundings; isolated dots (stippling, tree marks) are dropped by size.
 gray = cv2.cvtColor(plan, cv2.COLOR_BGR2GRAY).astype(np.float32)
 dark = (gray < cv2.GaussianBlur(gray, (0, 0), 4) - 22).astype(np.uint8)
 n3, lb3, st3, _ = cv2.connectedComponentsWithStats(dark, 8)
 elong = [k for k in range(1, n3) if st3[k, 4] >= 25 and max(st3[k, 2], st3[k, 3]) >= 12]
 lines_m = cv2.dilate(np.isin(lb3, elong).astype(np.uint8), np.ones((2, 2), np.uint8)) > 0
-cut = lines_m & np.isin(out, [OGOROD, GREEN])
+cut = lines_m & np.isin(out, [YARD, GREEN])
 out[cut] = NONE
 print('cut px', int(cut.sum()))
 
@@ -77,10 +77,10 @@ print('cut px', int(cut.sum()))
 #   p — регулярный сад: dark bosquets cut by straight alleys (Головинский сад).
 # A green area takes the kind of the seed point inside it. CUTS re-mark part of one mixed area (the one holding
 # the first point) along a drawn edge; the cut-off parts get new ids after all others, so existing ids stay put.
-# The 'o' seeds are faded огороды that read as green.
+# The 'v' seeds are faded поселения (yellow) that read as green.
 GREEN_SEEDS = [('g', 570, 578), ('g', 724, 407), ('g', 1325, 631), ('g', 1252, 767), ('g', 1097, 1171), ('g', 1267, 275),
                ('g', 996, 247), ('g', 1087, 803), ('p', 1457, 883),
-               ('o', 782, 799), ('o', 497, 773), ('o', 669, 723), ('o', 464, 808)]
+               ('v', 782, 799), ('v', 497, 773), ('v', 669, 723), ('v', 464, 808)]
 GREEN_CUTS = [((1400, 600), 'g', [(1338, 400), (1470, 400), (1470, 525), (1365, 525), (1338, 455)]),   # trees above the meadows by the Yauza
               ((1400, 600), 'p', [(1468, 580), (1530, 580), (1530, 740), (1468, 740)]),               # north corner of the Головинский сад
               ((1464, 988), 'g', [(1080, 1000), (1175, 1000), (1200, 1030), (1215, 1060), (1190, 1092),
@@ -135,11 +135,11 @@ def area_of(rings):
     return one(rings[0]) - sum(one(r) for r in rings[1:])
 
 # vectorise per class, in plan pixel coordinates (stored as half-pixels)
-spec = {BUILD: ('b', 10, 0.7), CHURCH: ('c', 20, 0.7), OGOROD: ('o', 40, 1.2), GREEN: ('g', 60, 1.5), WATER: ('w', 60, 1.0)}
+spec = {BUILD: ('b', 10, 0.7), CHURCH: ('c', 20, 0.7), YARD: ('v', 40, 1.2), GREEN: ('g', 60, 1.5), WATER: ('w', 60, 1.0)}
 feats, extra, nverts = [], [], 0
 for c, (code, amin, eps) in spec.items():
     mask = (out == c).astype(np.uint8)
-    if c in (OGOROD, GREEN, WATER): mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    if c in (YARD, GREEN, WATER): mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     found, cs, hier = shapes(mask, amin, eps)
     if c == GREEN: _, cc = cv2.connectedComponents(mask, connectivity=8)
     for i, rings in found:

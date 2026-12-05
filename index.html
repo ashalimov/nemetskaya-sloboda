@@ -104,7 +104,7 @@ body.calibrating .place .pin{opacity:.55}
 @media (max-width:899px){body.calibrating .leaflet-bottom{bottom:calc(env(safe-area-inset-bottom,0px) + 78px + var(--calibH,170px))}}
 @media (min-width:900px){.calib{left:16px;right:auto;width:520px;bottom:84px}}
 .lay{position:fixed;z-index:990;left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 72px);display:flex;align-items:center;gap:8px}
-.lay i{width:14px;height:14px;border-radius:4px;background:linear-gradient(135deg,#b9cc4f 0 50%,#4f8a3b 50% 100%);box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
+.lay i{width:14px;height:14px;border-radius:4px;background:linear-gradient(135deg,#e8bf55 0 50%,#3f8a3e 50% 100%);box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
 .lay[aria-pressed=true]{background:var(--brick);color:#fff}
 .key1739{position:fixed;z-index:990;left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 126px);display:grid;gap:5px;padding:10px 12px;font-size:13px;line-height:1.2}
 .lay[hidden],.key1739[hidden]{display:none}
@@ -552,7 +552,7 @@ const parsePairs = text => cleanPairs(String(text).split(/\r?\n/).map(s => s.tri
 
 /* LAYER-BEGIN — разметка «Что было»: файл с участками и ваши правки к нему. Без Leaflet и страницы,
    поэтому этот кусок тоже проверяется отдельно. Координаты — пиксели картинки плана. */
-const KIND_CODES = ['o', 'g', 'p', 'l', 'b', 'c', 'w', 'm'];
+const KIND_CODES = ['v', 'o', 'g', 'p', 'l', 'b', 'c', 'w', 'm'];
 
 function ringBox(r) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -639,7 +639,7 @@ const ABOUT_HEAD = '<h2>О карте</h2>' +
   ' Ползунок внизу растворяет 1739 год в сегодняшнем дне.</p>';
 
 const ABOUT_TAIL = '<h3>Что было</h3>' +
-  '<p>Кнопка «Что было» раскрашивает карту по плану 1739 года: постройки, церкви, огороды, сады и рощи, регулярные сады, луга, болота, реки и пруды. Нажмите на любое место — покажу, что там было. Автоматическая разметка сделана по цветам плана и приблизительна: краска местами выцвела или легла неровно. Её можно поправить или нарисовать заново самому — участки обводятся по точкам, улицы проводятся линией.</p>' +
+  '<p>Кнопка «Что было» раскрашивает карту по плану 1739 года: постройки, церкви, поселения, сады и рощи, регулярные сады, луга, болота, реки и пруды. Нажмите на любое место — покажу, что там было. Автоматическая разметка сделана по цветам плана и приблизительна: краска местами выцвела или легла неровно. Её можно поправить или нарисовать заново самому — участки обводятся по точкам, улицы проводятся линией.</p>' +
   '<!--edit-->' +
   '<h3>Где была слобода</h3>' +
   '<p>На правом берегу Яузы. Западная граница шла по нынешним Доброслободской улице и Большому Демидовскому переулку — вдоль речки Чечёры, северная — по Спартаковской улице, с юга и востока слободу огибала Яуза. Через саму слободу тёк ручей Кукуй, левый приток Чечёры, — отсюда второе название слободы. Речки есть на карте: Чечёра (место 10) — по плану 1739 года, Кукуй (место 9) — по карте XIX века, Черногрязка (место 11) — по карте начала XX века. Кукуй засыпали в конце XIX века, Чечёру и Черногрязку убрали в трубы.</p>' +
@@ -968,7 +968,8 @@ if (!window.L) {
   const KINDS = {
     b: {key: 'Постройки', chip: 'Постройки', name: 'Постройки', color: '#8f2c23', text: 'Дома и другие постройки. На плане — тёмно-красные полосы вдоль улиц.'},
     c: {key: 'Церкви', chip: 'Церковь', name: 'Церковь', color: '#e0442a', text: 'На плане — ярко-красный знак.'},
-    o: {key: 'Огороды', chip: 'Огород', name: 'Огород', color: '#b9cc4f', text: 'На плане — салатовые участки с точками, обычно за дворами.'},
+    v: {key: 'Поселения', chip: 'Поселение', name: 'Поселение', color: '#e8bf55', text: 'На плане — жёлтые участки с точками: жилые дворы, где жили крестьяне и слобожане.'},
+    o: {key: 'Огороды', chip: 'Огород', name: 'Огород', color: '#8eae37', text: 'Грядки при дворе или за слободой. Такие места размечают вручную.'},
     g: {key: 'Сады и рощи', chip: 'Сад', name: 'Сад или роща', color: '#3f8a3e', text: 'На плане — зелёные участки с деревьями-значками, часто рядами: сады при дворах и усадьбах. Рощу план рисует так же.'},
     p: {key: 'Регулярные сады', chip: 'Парк', name: 'Регулярный сад', color: '#1f5b3a', text: 'Парадный сад: тёмно-зелёные куртины деревьев между прямыми аллеями. Таким был Головинский сад — теперь Лефортовский парк.'},
     l: {key: 'Луга', chip: 'Луг', name: 'Луг', color: '#a4e0c3', text: 'На плане — бледно-зелёные полосы с короткими штрихами травы. Луга тянулись по берегам Яузы и речек.'},
@@ -985,11 +986,15 @@ if (!window.L) {
   const layerRenderer = L.canvas({pane: 'layer1739', padding: 0.3});
   const whatPopup = L.popup({className: 'what', maxWidth: 260, autoPanPaddingTopLeft: [16, 90], autoPanPaddingBottomRight: [16, 150]});
   let fileLayer = null, edits = noEdits(), merged = null, layerGroup = null, layerOn = false, highlight = null, layerLoad = null, snapPts = [];
-  const ed = {on: false, mode: 'idle', kind: KIND_CODES.includes(store('editKind')) ? store('editKind') : 'o', pts: [], sel: null, undo: [], aimY: 0,
+  const ed = {on: false, mode: 'idle', kind: KIND_CODES.includes(store('editKind')) ? store('editKind') : 'v', pts: [], sel: null, undo: [], aimY: 0,
     preview: L.layerGroup(), rubber: null, snapMark: null};
-  layerKey.innerHTML = '<b>1739 год по плану</b>' +
-    Object.values(KINDS).map(k => '<span><i style="background:' + k.color + '"></i>' + k.key + '</span>').join('') +
-    '<span><i class="none"></i>Улицы, пустыри</span>';
+  /* В легенде — только то, что есть на карте сейчас (вместе с вашей разметкой). */
+  function drawKey(areas) {
+    const has = new Set(areas.map(f => f.k));
+    layerKey.innerHTML = '<b>1739 год по плану</b>' +
+      Object.entries(KINDS).filter(([c]) => has.has(c)).map(([, k]) => '<span><i style="background:' + k.color + '"></i>' + k.key + '</span>').join('') +
+      '<span><i class="none"></i>Улицы, пустыри</span>';
+  }
 
   function loadLayer() {
     if (!layerLoad) {
@@ -1023,6 +1028,7 @@ if (!window.L) {
 
   function drawLayer() {
     if (layerGroup) layerGroup.remove();
+    drawKey(merged.areas);
     snapPts = [];
     const addSnaps = r => {
       for (let i = 0; i < r.length; i += 2) snapPts.push({u: r[i], v: r[i + 1], ll: L.latLng(warp.toMap(r[i], r[i + 1]))});
@@ -1051,7 +1057,7 @@ if (!window.L) {
   function setLayer(on) {
     layerOn = on;
     btnLayer.setAttribute('aria-pressed', String(on));
-    layerKey.hidden = !on;
+    if (!on) layerKey.hidden = true;                       /* включается, когда разметка нарисована и легенда собрана */
     store('layer', on ? '1' : '0');
     if (!on) {
       if (layerGroup && !ed.on) layerGroup.remove();
@@ -1061,6 +1067,7 @@ if (!window.L) {
       if (!layerOn) return;
       if (layerGroup) layerGroup.addTo(map);
       else drawLayer();
+      layerKey.hidden = false;
       if (!store('layerTip')) {
         store('layerTip', '1');
         toast('Нажмите на любое место карты — покажу, что там было по плану 1739 года.', 6000);
@@ -1181,9 +1188,9 @@ if (!window.L) {
         html = '<b>' + (s.n ? 'Улица «' + esc(s.n) + '»' : 'Улица') + '</b><small>Проведена по плану 1739 года вручную</small>';
       } else if (f) {
         const mine = f.id[0] !== 'a';
-        /* Площадь — только там, где участок явно один: соседние огороды на плане местами не разделены. */
-        let area = mine || ['o', 'g', 'p', 'l'].includes(f.k) ? areaOf(f) : 0;
-        if (!mine && area > (f.k === 'o' ? 30000 : 300000)) area = 0;
+        /* Площадь — только там, где участок явно один: соседние дворы на плане местами не разделены. */
+        let area = mine || ['v', 'g', 'p', 'l'].includes(f.k) ? areaOf(f) : 0;
+        if (!mine && area > (f.k === 'v' ? 30000 : 300000)) area = 0;
         html = '<b>' + KINDS[f.k].name + '</b>' + (area ? ' <span class="m">· около ' + fmtArea(area) + '</span>' : '') +
           '<br>' + KINDS[f.k].text + '<small>' + esc(f.note || (mine ? 'Размечено по плану 1739 года вручную' : 'По раскраске плана 1739 года')) + '</small>';
       } else if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) {
