@@ -613,7 +613,54 @@ function mergeLayer(file, e) {
     }));
   const streets = file.streets.filter(s => !del.has(s.id))
     .concat(e.st.map(s => ({id: s.id, n: s.n, pts: Float64Array.from(s.p)})));
-  return {areas, streets};
+  return {areas: nestAreas(areas), streets};
+}
+
+function ringArea(r) {
+  let a = 0;
+  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) a += r[j] * r[i + 1] - r[i] * r[j + 1];
+  return Math.abs(a) / 2;
+}
+
+function insideRings(rings, x, y) {
+  let n = 0;
+  for (const r of rings) {
+    for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+      const yi = r[i + 1], yj = r[j + 1];
+      if ((yi > y) !== (yj > y) && x < (r[j] - r[i]) * (y - yi) / (yj - yi) + r[i]) n++;
+    }
+  }
+  return n % 2 === 1;
+}
+
+/* Вложенные участки. Участок, целиком лежащий внутри другого (огород внутри квартала), рисуется поверх него
+   независимо от того, какой обведён раньше, а во внешнем для него вырезается дыра: у каждого свой цвет,
+   и площадь внешнего считается без внутреннего. В автоматической разметке такие дыры уже есть,
+   поэтому пара «автоматический внутри автоматического» не трогается. */
+function nestAreas(areas) {
+  const size = areas.map(f => ringArea(f.rings[0]) - f.rings.slice(1).reduce((s, r) => s + ringArea(r), 0));
+  const within = (c, o) => {
+    const r = c.rings[0];
+    for (let i = 0; i < r.length; i += 2) if (!insideRings(o.rings, r[i], r[i + 1])) return false;
+    return true;
+  };
+  const parent = areas.map((c, ci) => {
+    let best = -1;
+    areas.forEach((o, oi) => {
+      if (oi === ci || (o.id[0] === 'a' && c.id[0] === 'a') || size[oi] <= size[ci]) return;
+      if (c.box[0] < o.box[0] || c.box[1] < o.box[1] || c.box[2] > o.box[2] || c.box[3] > o.box[3]) return;
+      if ((best < 0 || size[oi] < size[best]) && within(c, o)) best = oi;
+    });
+    return best;
+  });
+  const depth = i => {
+    let d = 0;
+    for (let p = parent[i]; p >= 0; p = parent[p]) d++;
+    return d;
+  };
+  const out = areas.map((f, i) => ({...f, cut: [], parent: parent[i] >= 0 ? areas[parent[i]].id : null, depth: depth(i)}));
+  out.forEach((f, i) => { if (parent[i] >= 0) out[parent[i]].cut.push(f.rings[0]); });
+  return out.map((f, i) => [f, i]).sort((x, y) => x[0].depth - y[0].depth || x[1] - y[1]).map(x => x[0]);
 }
 
 const editsCount = e => e.add.length + e.st.length + e.del.length + (e.hideAuto ? 1 : 0);
@@ -1045,7 +1092,7 @@ if (!window.L) {
     const items = merged.areas.map(f => {
       const mine = f.id[0] !== 'a';
       if (mine) f.rings.forEach(addSnaps);
-      return L.polygon(f.rings.map(ringLatLngs), {
+      return L.polygon(f.rings.concat(f.cut).map(ringLatLngs), {
         renderer: layerRenderer, interactive: false, color: KINDS[f.k].color, weight: mine ? 1.6 : f.proj ? 1.6 : 0.8, opacity: mine || f.proj ? 1 : 0.8,
         dashArray: f.proj ? '5 4' : null, fillColor: KINDS[f.k].color, fillOpacity: f.proj ? 0.25 : 0.45
       });
@@ -1143,7 +1190,7 @@ if (!window.L) {
   /* Площадь участка так, как он сейчас лежит на карте (с поправкой плана), в квадратных метрах. */
   function areaOf(f) {
     let sum = 0;
-    f.rings.forEach((r, i) => {
+    f.rings.concat(f.cut || []).forEach((r, i) => {
       let a = 0, p = meshFwd(warp.mesh, r[r.length - 2], r[r.length - 1]);
       for (let k = 0; k < r.length; k += 2) {
         const q = meshFwd(warp.mesh, r[k], r[k + 1]);
@@ -1385,6 +1432,12 @@ if (!window.L) {
     editsChanged();
     drawPreview();
     renderEdit();
+    const last = edits.add[edits.add.length - 1], f = last && merged.areas.find(x => x.id === last.id);
+    const outer = f && f.parent && merged.areas.find(x => x.id === f.parent);
+    if (outer && !store('nestTip')) {
+      store('nestTip', '1');
+      toast('Участок лёг внутрь участка «' + KINDS[outer.k].name + '»: он рисуется сверху, а во внешнем для него сделан вырез.', 7000);
+    }
   }
 
   function editTap(ll) {

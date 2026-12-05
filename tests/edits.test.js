@@ -44,6 +44,21 @@ test('merge: deleted area gone, new area on top, hiding auto keeps only yours', 
   assert.strictEqual(hidden.streets[0].n, 'Немецкая');
 });
 
+test('nesting: an area inside another goes on top and cuts a hole in it, whatever the drawing order', () => {
+  const big = {id: 'u7', k: 'v', rs: [square(100, 100, 60)]}, small = {id: 'u8', k: 'o', rs: [square(110, 110, 20)]};
+  for (const add of [[big, small], [small, big]]) {
+    const m = L.mergeLayer(file, {...L.noEdits(), add});
+    const ids = m.areas.map(a => a.id), outer = m.areas.find(a => a.id === 'u7'), inner = m.areas.find(a => a.id === 'u8');
+    assert(ids.indexOf('u8') > ids.indexOf('u7'), 'inner area is drawn above the outer one');
+    assert.strictEqual(inner.parent, 'u7');
+    assert.strictEqual(outer.cut.length, 1);
+    assert.strictEqual(outer.cut[0], inner.rings[0]);
+  }
+  const apart = L.mergeLayer(file, {...L.noEdits(), add: [big, {id: 'u9', k: 'o', rs: [square(150, 150, 20)]}]});   // sticks out: not nested
+  assert.strictEqual(apart.areas.find(a => a.id === 'u9').parent, null);
+  assert(L.mergeLayer(file, L.noEdits()).areas.every(a => a.id[0] !== 'a' || !a.parent || a.parent[0] !== 'a'), 'automatic areas are already cut out of each other');
+});
+
 test('export text round-trips, even with chat text around it', () => {
   const e = L.cleanEdits(sample, file);
   const back = L.parseEditsText('Вот мои правки:\n' + L.editsText(e) + '\nспасибо');
