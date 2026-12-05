@@ -21,8 +21,9 @@ function inRing(r, x, y) {
   return inside;
 }
 // as on the page, the area drawn last (on top) wins
+const areaAt = (x, y) => [...d.f].reverse().find(f => f.slice(2).reduce((n, r) => n + inRing(r, x, y), 0) % 2 === 1);
 const kindAt = (x, y) => {
-  const f = [...d.f].reverse().find(f => f.slice(2).reduce((n, r) => n + inRing(r, x, y), 0) % 2 === 1);
+  const f = areaAt(x, y);
   return f ? f[1] : null;
 };
 
@@ -43,6 +44,29 @@ test('structure: ids, known kinds, closed rings with at least three points, insi
   }
   const count = k => d.f.filter(f => f[1] === k).length;
   console.log(`      ${d.f.length} areas: поселения ${count('v')}, огороды ${count('o')}, сады ${count('g')}, регулярные сады ${count('p')}, луга ${count('l')}, постройки ${count('b')}, вода ${count('w')}, церкви ${count('c')}, болота ${count('m')}`);
+});
+
+test('projected parts (Sytin): listed areas exist; the Basmannye rows and yard-gardens are projected, Немецкая and the right side of Старая Басманная are not', () => {
+  const proj = new Set((d.proj || []).map(String));
+  for (const id of proj) assert(d.f.some(f => String(f[0]) === id), 'proj for a missing area ' + id);
+  const cases = [
+    [489.5, 495.5, true, 'ряд домов по Новой Басманной'],
+    [847.5, 423.5, true, 'ряд у Разгуляя'],
+    [570.5, 578.5, true, 'дворы-сады внутри треугольника Басманных'],
+    [724.5, 407.5, true, 'дворы-сады за северным рядом Новой Басманной'],
+    [890.5, 402.5, true, 'ряд по Спартаковской'],
+    [948.5, 322.5, true, 'ряд по Бакунинской'],
+    [1006.5, 330.5, true, 'угол Бакунинской у Елоховской площади'],
+    [841.5, 375.5, true, 'ряд по Нижней Красносельской'],
+    [1019.5, 371.5, false, 'Немецкая улица'],
+    [654.5, 646.5, false, 'правая сторона Старой Басманной'],
+    [1000.5, 758.5, false, 'луг у Чечоры'],
+  ];
+  for (const [x, y, want, what] of cases) {
+    const f = areaAt(x, y);
+    assert(f, 'no area at ' + what);
+    assert.strictEqual(proj.has(String(f[0])), want, what);
+  }
 });
 
 test('notes point to existing areas', () => {

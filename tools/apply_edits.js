@@ -7,6 +7,7 @@ function applyEdits(d, e) {
   const del = new Set(e.del || []);
   d.f = d.f.filter(f => !del.has(f[0]) && !(e.hideAuto && String(f[0])[0] === 'a'));
   if (d.notes) for (const id of Object.keys(d.notes)) if (!d.f.some(f => f[0] === id)) delete d.notes[id];
+  if (d.proj) d.proj = d.proj.filter(id => d.f.some(f => f[0] === id));
   for (const a of e.add || []) {
     if (!d.f.some(f => f[0] === a.id)) d.f.push([a.id, a.k, ...a.rs.map(r => r.map(x => Math.round(x * q)))]);
   }

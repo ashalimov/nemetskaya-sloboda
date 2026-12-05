@@ -1,7 +1,7 @@
 """Builds layer1739.json — areas of the 1739 plan by colour: постройки, церкви, поселения, сады/рощи, регулярные сады, луга, реки/пруды.
 
 Usage: python3 tools/build_layer.py plan1739-basmanny.jpg layer1739.json   (needs numpy and opencv-python)
-Format v2: f = [id, kind, ring, hole…] with ids a0, a1… (hand-made u… areas, streets s and notes {id: text} from an existing file are kept); s = streets [id, name, points]. Coordinates are plan-image pixels ×q (q = 2), so the page projects them through the same correction as the plan.
+Format v2: f = [id, kind, ring, hole…] with ids a0, a1… (hand-made u… areas, streets s and notes {id: text} from an existing file are kept); s = streets [id, name, points]; proj = ids of areas the plan draws as a project, not as surveyed (PROJECT_ZONES); notes = {id: text} (AREA_NOTES). Coordinates are plan-image pixels ×q (q = 2), so the page projects them through the same correction as the plan.
 Colour key follows the plan's hand colouring as read for this project; water corridors and church symbols were checked by eye.
 """
 import sys
@@ -154,12 +154,73 @@ for c, (code, amin, eps) in spec.items():
         feats.append([pieces[0][1]] + pieces[0][2])                # the biggest piece keeps the area's place and id
         extra += [[k] + r for _, k, r in pieces[1:]]
 feats += extra
+
+# Drawn as a project, not as surveyed. П. В. Сытин («История планировки и застройки Москвы», т. 1, 1950) reads these
+# parts of the plan as a new layout: rows of identical joined houses with long yard-gardens behind them, from Басманный
+# переулок to Разгуляй on both sides of Новая Басманная and on the left side of Старая Басманная (zone 1), and the same
+# rows without yards along Спартаковская, Елоховская (Бауманская) площадь, Бакунинская and Нижняя Красносельская
+# (zone 2). Areas of the listed kinds mostly inside a zone are marked 'proj'; one half in, half out is cut along the
+# zone edge (the cut-off part gets a new id after all others).
+PROJECT_ZONES = [('bg', [(428, 466), (575, 466), (575, 400), (636, 378), (838, 378), (868, 404), (868, 470), (835, 545),
+                         (800, 520), (780, 528), (747, 564), (703, 597), (650, 640), (605, 646), (598, 640), (575, 632),
+                         (530, 583), (497, 520), (428, 520)]),
+                 ('b', [(790, 226), (1155, 226), (1155, 276), (1110, 284), (1060, 302), (1020, 330), (995, 350),
+                        (973, 350), (973, 382), (930, 432), (860, 435), (850, 392), (790, 392)])]
+# Notes shown with an area, found by a point inside it.
+AREA_NOTES = [((1024, 759), 'Сытин (1950) пишет, что квартал между Чечорой и улицей Радио нарисован занятым садами. '
+                            'По рисунку — штрихи травы, как на лугах, — здесь луг.')]
+KIND_SPEC = {'b': (10, 0.7), 'c': (20, 0.7), 'v': (40, 1.2), 'g': (60, 1.5), 'l': (60, 1.5), 'p': (60, 1.5), 'w': (60, 1.0)}
+
+def fill(rings, x0, y0, h, w):
+    """Mask of an area (rings in half-pixels) in a box at x0, y0."""
+    m = np.zeros((h, w), np.uint8)
+    for j, r in enumerate(rings):
+        pts = (np.array(r, np.float32).reshape(-1, 2) / 2 - 0.5 - np.array([x0, y0], np.float32)).round().astype(np.int32)
+        cv2.fillPoly(m, [pts], 0 if j else 1)
+    return m
+
+zone = {}
+for kinds, poly in PROJECT_ZONES:
+    zm = np.zeros((H, W), np.uint8); cv2.fillPoly(zm, [np.array(poly, np.int32)], 1)
+    for k in kinds: zone[k] = zone.get(k, np.zeros((H, W), np.uint8)) | zm
+proj, extra = set(), []
+for n, f in enumerate(feats):
+    if f[0] not in zone: continue
+    xs = [x / 2 for r in f[1:] for x in r[0::2]]; ys = [y / 2 for r in f[1:] for y in r[1::2]]
+    x0, y0 = int(min(xs)) - 2, int(min(ys)) - 2; w, h = int(max(xs)) + 3 - x0, int(max(ys)) + 3 - y0
+    m = fill(f[1:], x0, y0, h, w); z = zone[f[0]][y0:y0 + h, x0:x0 + w]
+    share = (m & z).sum() / max(1, m.sum())
+    if share >= 0.9: proj.add(n); continue
+    if share <= 0.1: continue
+    amin, eps = KIND_SPEC[f[0]]
+    inside = m & z
+    for side in (1, 0):                                            # bits smaller than MIN_PART go to the other side
+        part = (inside == side) & (m > 0)
+        n_, lb, st, _ = cv2.connectedComponentsWithStats(part.astype(np.uint8), 8)
+        for j in range(1, n_):
+            if st[j, 4] < MIN_PART: inside[lb == j] = 1 - side
+    pieces = sorted(((area_of(r), p, r) for p, pm in ((True, inside & m), (False, m & (1 - inside)))
+                     for _, r in shapes(pm.astype(np.uint8), amin, eps, x0, y0)[0]), key=lambda t: -t[0])
+    feats[n] = [f[0]] + pieces[0][2]                               # the biggest piece keeps the area's place and id
+    if pieces[0][1]: proj.add(n)
+    for _, p, r in pieces[1:]:
+        if p: proj.add(len(feats) + len(extra))
+        extra.append([f[0]] + r)
+feats += extra
+
 import os, gzip
 old = json.load(open(sys.argv[2], encoding='utf-8')) if os.path.exists(sys.argv[2]) else {}
 keep = [f for f in old.get('f', []) if not str(f[0]).startswith('a')]   # hand-made areas (u…), streets and notes survive a rebuild
 out = {'v': 2, 'img': 'plan1739-basmanny.jpg', 'box': [U0, V0, U1, V1], 'q': 2,
        'f': [['a%d' % i] + f for i, f in enumerate(feats)] + keep, 's': old.get('s', [])}
-notes = {k: v for k, v in old.get('notes', {}).items() if any(str(f[0]) == k for f in keep)}
+if proj: out['proj'] = ['a%d' % n for n in sorted(proj)]
+notes = {}
+for (u, v), text in AREA_NOTES:
+    for i, f in enumerate(feats):
+        rs = [np.array(r, np.float32).reshape(-1, 2) / 2 for r in f[1:]]
+        if cv2.pointPolygonTest(rs[0], (u, v), False) > 0 and not any(cv2.pointPolygonTest(r, (u, v), False) > 0 for r in rs[1:]):
+            notes['a%d' % i] = text
+notes.update({k: v for k, v in old.get('notes', {}).items() if any(str(f[0]) == k for f in keep)})
 if notes: out['notes'] = notes
 json.dump(out, open(sys.argv[2], 'w', encoding='utf-8'), separators=(',', ':'), ensure_ascii=False)
 raw = open(sys.argv[2], 'rb').read()

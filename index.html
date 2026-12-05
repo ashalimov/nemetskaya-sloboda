@@ -111,6 +111,7 @@ body.calibrating .place .pin{opacity:.55}
 .key1739 span{display:flex;align-items:center;gap:8px}
 .key1739 i{width:14px;height:14px;border-radius:4px;flex:none;opacity:.85}
 .key1739 i.none{opacity:1;box-shadow:inset 0 0 0 1.5px var(--muted)}
+.key1739 i.proj{opacity:1;background:none;border:1.5px dashed var(--muted);box-sizing:border-box}
 body.calibrating .lay,body.calibrating .key1739,body.editing .lay,body.editing .key1739{display:none}
 body.whatopen .key1739{visibility:hidden}
 body.editing .place{pointer-events:none!important}
@@ -569,9 +570,11 @@ function parseLayerFile(d) {
   const q = d.q || 2;
   /* notes — пояснения к отдельным участкам: {id: 'откуда взят участок'}, их видно в подсказке. */
   const notes = d.notes && typeof d.notes === 'object' && !Array.isArray(d.notes) ? d.notes : {};
+  /* proj — участки, которые план рисует по проекту, а не с натуры (по П. В. Сытину). */
+  const proj = new Set(Array.isArray(d.proj) ? d.proj.map(String) : []);
   const areas = (d.f || []).filter(f => KIND_CODES.includes(f[1])).map(f => {
     const rings = f.slice(2).map(r => Float64Array.from(r, x => x / q)), id = String(f[0]);
-    return {id, k: f[1], rings, box: ringBox(rings[0]), note: typeof notes[id] === 'string' ? notes[id] : ''};
+    return {id, k: f[1], rings, box: ringBox(rings[0]), note: typeof notes[id] === 'string' ? notes[id] : '', proj: proj.has(id)};
   });
   const streets = (d.s || []).map(s => ({id: String(s[0]), n: String(s[1] || ''), pts: Float64Array.from(s[2], x => x / q)}));
   return {box: d.box, areas, streets};
@@ -639,7 +642,7 @@ const ABOUT_HEAD = '<h2>О карте</h2>' +
   ' Ползунок внизу растворяет 1739 год в сегодняшнем дне.</p>';
 
 const ABOUT_TAIL = '<h3>Что было</h3>' +
-  '<p>Кнопка «Что было» раскрашивает карту по плану 1739 года: постройки, церкви, поселения, сады и рощи, регулярные сады, луга, болота, реки и пруды. Нажмите на любое место — покажу, что там было. Автоматическая разметка сделана по цветам плана и приблизительна: краска местами выцвела или легла неровно. Её можно поправить или нарисовать заново самому — участки обводятся по точкам, улицы проводятся линией.</p>' +
+  '<p>Кнопка «Что было» раскрашивает карту по плану 1739 года: постройки, церкви, поселения, сады и рощи, регулярные сады, луга, болота, реки и пруды. Нажмите на любое место — покажу, что там было. Часть кварталов у Басманных улиц и Елохова план рисует не с натуры, а по проекту: так их читает историк П. В. Сытин («История планировки и застройки Москвы», 1950). Такие участки обведены пунктиром. Автоматическая разметка сделана по цветам плана и приблизительна: краска местами выцвела или легла неровно. Её можно поправить или нарисовать заново самому — участки обводятся по точкам, улицы проводятся линией.</p>' +
   '<!--edit-->' +
   '<h3>Где была слобода</h3>' +
   '<p>На правом берегу Яузы. Западная граница шла по нынешним Доброслободской улице и Большому Демидовскому переулку — вдоль речки Чечёры, северная — по Спартаковской улице, с юга и востока слободу огибала Яуза. Через саму слободу тёк ручей Кукуй, левый приток Чечёры, — отсюда второе название слободы. Речки есть на карте: Чечёра (место 10) — по плану 1739 года, Кукуй (место 9) — по карте XIX века, Черногрязка (место 11) — по карте начала XX века. Кукуй засыпали в конце XIX века, Чечёру и Черногрязку убрали в трубы.</p>' +
@@ -968,7 +971,7 @@ if (!window.L) {
   const KINDS = {
     b: {key: 'Постройки', chip: 'Постройки', name: 'Постройки', color: '#8f2c23', text: 'Дома и другие постройки. На плане — тёмно-красные полосы вдоль улиц.'},
     c: {key: 'Церкви', chip: 'Церковь', name: 'Церковь', color: '#e0442a', text: 'На плане — ярко-красный знак.'},
-    v: {key: 'Поселения', chip: 'Поселение', name: 'Поселение', color: '#e8bf55', text: 'На плане — жёлтые участки с точками: жилые дворы, где жили крестьяне и слобожане.'},
+    v: {key: 'Поселения', chip: 'Поселение', name: 'Поселение', color: '#e8bf55', text: 'На плане — жёлтые участки с точками: застроенные кварталы, жилые дворы слобожан. Отдельных домов в них план не рисует.'},
     o: {key: 'Огороды', chip: 'Огород', name: 'Огород', color: '#8eae37', text: 'Грядки при дворе или за слободой. Такие места размечают вручную.'},
     g: {key: 'Сады и рощи', chip: 'Сад', name: 'Сад или роща', color: '#3f8a3e', text: 'На плане — зелёные участки с деревьями-значками, часто рядами: сады при дворах и усадьбах. Рощу план рисует так же.'},
     p: {key: 'Регулярные сады', chip: 'Парк', name: 'Регулярный сад', color: '#1f5b3a', text: 'Парадный сад: тёмно-зелёные куртины деревьев между прямыми аллеями. Таким был Головинский сад — теперь Лефортовский парк.'},
@@ -977,6 +980,11 @@ if (!window.L) {
     w: {key: 'Реки и пруды', chip: 'Вода', name: 'Река или пруд', color: '#4f86a8', text: 'На плане — блеклый серо-зелёный цвет и волнистые линии.'}
   };
   const EMPTY = {name: 'Улица или незастроенное место', text: 'На плане здесь ничего не закрашено.'};
+  /* Где план рисует задуманное, а не существующее — по П. В. Сытину, «История планировки и застройки Москвы», т. 1 (1950). */
+  const PROJ_NOTE = {
+    b: 'По П. В. Сытину (1950), здесь на плане не та застройка, что была, а задуманная: ряды одинаковых домов вдоль улиц.',
+    g: 'По П. В. Сытину (1950), здесь на плане задуманная планировка: вытянутые дворы-сады за рядами одинаковых домов.'
+  };
   const EDIT_KEY = 'layer1739edits';
   const esc = t => String(t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
   const btnLayer = $('#btnLayer'), layerKey = $('#layerKey');
@@ -993,6 +1001,7 @@ if (!window.L) {
     const has = new Set(areas.map(f => f.k));
     layerKey.innerHTML = '<b>1739 год по плану</b>' +
       Object.entries(KINDS).filter(([c]) => has.has(c)).map(([, k]) => '<span><i style="background:' + k.color + '"></i>' + k.key + '</span>').join('') +
+      (areas.some(f => f.proj) ? '<span><i class="proj"></i>Нарисовано по проекту</span>' : '') +
       '<span><i class="none"></i>Улицы, пустыри</span>';
   }
 
@@ -1037,8 +1046,8 @@ if (!window.L) {
       const mine = f.id[0] !== 'a';
       if (mine) f.rings.forEach(addSnaps);
       return L.polygon(f.rings.map(ringLatLngs), {
-        renderer: layerRenderer, interactive: false, color: KINDS[f.k].color, weight: mine ? 1.6 : 0.8, opacity: mine ? 1 : 0.8,
-        fillColor: KINDS[f.k].color, fillOpacity: 0.45
+        renderer: layerRenderer, interactive: false, color: KINDS[f.k].color, weight: mine ? 1.6 : f.proj ? 1.6 : 0.8, opacity: mine || f.proj ? 1 : 0.8,
+        dashArray: f.proj ? '5 4' : null, fillColor: KINDS[f.k].color, fillOpacity: f.proj ? 0.25 : 0.45
       });
     });
     merged.streets.forEach(s => {
@@ -1191,8 +1200,8 @@ if (!window.L) {
         /* Площадь — только там, где участок явно один: соседние дворы на плане местами не разделены. */
         let area = mine || ['v', 'g', 'p', 'l'].includes(f.k) ? areaOf(f) : 0;
         if (!mine && area > (f.k === 'v' ? 30000 : 300000)) area = 0;
-        html = '<b>' + KINDS[f.k].name + '</b>' + (area ? ' <span class="m">· около ' + fmtArea(area) + '</span>' : '') +
-          '<br>' + KINDS[f.k].text + '<small>' + esc(f.note || (mine ? 'Размечено по плану 1739 года вручную' : 'По раскраске плана 1739 года')) + '</small>';
+        html = '<b>' + KINDS[f.k].name + '</b>' + (f.proj ? ' <span class="m">· по проекту</span>' : area ? ' <span class="m">· около ' + fmtArea(area) + '</span>' : '') +
+          '<br>' + KINDS[f.k].text + '<small>' + esc(f.note || (f.proj ? PROJ_NOTE[f.k] || PROJ_NOTE.b : mine ? 'Размечено по плану 1739 года вручную' : 'По раскраске плана 1739 года')) + '</small>';
       } else if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) {
         html = '<b>Здесь разметки пока нет</b><small>Слой «Что было» охватывает Немецкую и Басманную слободы и Лефортово.</small>';
       } else {
