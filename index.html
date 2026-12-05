@@ -112,6 +112,7 @@ body.calibrating .place .pin{opacity:.55}
 .key1739 i{width:14px;height:14px;border-radius:4px;flex:none;opacity:.85}
 .key1739 i.none{opacity:1;box-shadow:inset 0 0 0 1.5px var(--muted)}
 .key1739 i.proj{opacity:1;background:none;border:1.5px dashed var(--muted);box-sizing:border-box}
+.key1739 i.vp{opacity:1;width:12px;height:12px;margin:0 1px;border-radius:50%;background:#1d1a16;box-shadow:0 0 0 2px #fffbe9,0 0 0 3px #1d1a16}
 body.calibrating .lay,body.calibrating .key1739,body.editing .lay,body.editing .key1739{display:none}
 body.whatopen .key1739{visibility:hidden}
 body.editing .place{pointer-events:none!important}
@@ -119,6 +120,24 @@ body.editing .place .pin{opacity:.55}
 @media (max-width:899px){body.editing .leaflet-bottom{bottom:calc(env(safe-area-inset-bottom,0px) + 78px + var(--calibH,170px))}}
 .kinds{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
 .kinds[hidden]{display:none}
+.kinds.house{gap:4px 6px}
+.v3d{position:fixed;inset:0;z-index:1500;background:#cfe0ea}
+.v3d[hidden]{display:none}
+.v3d canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.v3d canvas.drag{cursor:grabbing}
+body.v3dopen .toast{z-index:1600;top:calc(env(safe-area-inset-top,0px) + 84px)}
+.v3d-bar{position:absolute;top:calc(env(safe-area-inset-top,0px) + 10px);left:10px;right:10px;display:flex;gap:8px;align-items:flex-start}
+.v3d-title{flex:1;min-width:0;padding:7px 12px;border-radius:14px;background:rgba(255,251,233,.9);color:#1d1a16;font:700 15px/1.25 "PT Sans",system-ui,sans-serif}
+.v3d-title b,.v3d-title span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v3d-title span{font-weight:400;font-size:13px;color:#5a5349}
+.v3d-walk{position:absolute;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 64px);display:flex;flex-direction:column;gap:8px}
+.v3d-walk .btn{width:48px;height:48px;padding:0;font-size:18px}
+.v3d-foot{position:absolute;left:12px;right:76px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.v3d-note{margin:0;padding:6px 10px;border-radius:10px;background:rgba(255,251,233,.85);color:#3b352d;font:12px/1.3 "PT Sans",system-ui,sans-serif}
+.v3d-load{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;padding:10px 16px;border-radius:12px;background:rgba(29,26,22,.85);color:#fff;font:15px "PT Sans",system-ui,sans-serif}
+.v3d-load[hidden]{display:none}
+
+.kinds.house b{width:100%;margin:4px 0 0;color:var(--muted);font:700 12px/1.2 "PT Sans",system-ui,sans-serif}
 .chip{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 10px;border:0;border-radius:999px;background:var(--line);color:var(--ink);font:700 13px/1 "PT Sans",system-ui,sans-serif;cursor:pointer}
 .chip i{width:12px;height:12px;border-radius:3px}
 .chip[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink)}
@@ -175,6 +194,7 @@ body.editing .place .pin{opacity:.55}
 <div class="cross" id="cross" hidden><i></i></div>
 <section class="panel calib edit" id="edit" hidden aria-live="polite">
   <div class="kinds" id="editKinds" hidden></div>
+  <div class="kinds house" id="editHouse" hidden></div>
   <p id="editText"></p>
   <input id="editName" type="text" maxlength="80" placeholder="Название улицы, если известно" hidden>
   <div class="row" id="editBtns"></div>
@@ -194,6 +214,19 @@ body.editing .place .pin{opacity:.55}
   <div id="sheetBody"></div>
 </section>
 
+<section class="v3d" id="v3d" hidden aria-label="Вид в 3D">
+  <canvas id="v3dCanvas"></canvas>
+  <div class="v3d-bar">
+    <div class="v3d-title"><b id="v3dTitle">Точка обзора</b><span id="v3dDir"></span></div>
+    <button class="btn primary" type="button" data-v3="close">Закрыть</button>
+  </div>
+  <div class="v3d-walk"><button class="btn" type="button" data-v3="fwd" aria-label="Шаг вперёд">▲</button><button class="btn" type="button" data-v3="back" aria-label="Шаг назад">▼</button></div>
+  <div class="v3d-foot">
+    <button class="btn" type="button" data-v3="save">Сохранить кадр</button>
+    <p class="v3d-note">Макет по разметке плана 1739 года. Дома, которых нет в разметке, — условные; полупрозрачные — задуманные по проекту.</p>
+  </div>
+  <p class="v3d-load" id="v3dLoad">Строю макет…</p>
+</section>
 <div class="toast" id="toast" role="status"></div>
 <noscript><p class="fallback">Для карты нужен JavaScript.</p></noscript>
 
@@ -553,7 +586,17 @@ const parsePairs = text => cleanPairs(String(text).split(/\r?\n/).map(s => s.tri
 
 /* LAYER-BEGIN — разметка «Что было»: файл с участками и ваши правки к нему. Без Leaflet и страницы,
    поэтому этот кусок тоже проверяется отдельно. Координаты — пиксели картинки плана. */
-const KIND_CODES = ['v', 'o', 'g', 'p', 'l', 'b', 'c', 'w', 'm'];
+const KIND_CODES = ['v', 'o', 'g', 'p', 'l', 'h', 'b', 'c', 'w', 'm'];
+/* Дом (вид 'h'): тип, этажей, крыша и откуда известно. */
+const HOUSE = {t: ['izba', 'euro', 'stone', 'barn'], fl: [1, 2, 3], rf: ['gable', 'hip'], src: ['plan', 'doc', 'guess']};
+const houseDefaults = () => ({t: 'izba', fl: 1, rf: 'gable', src: 'guess'});
+function cleanHouse(h) {
+  const d = houseDefaults(), o = h && typeof h === 'object' ? h : {};
+  return {t: HOUSE.t.includes(o.t) ? o.t : d.t, fl: HOUSE.fl.includes(o.fl) ? o.fl : d.fl,
+    rf: HOUSE.rf.includes(o.rf) ? o.rf : d.rf, src: HOUSE.src.includes(o.src) ? o.src : d.src};
+}
+/* Азимут взгляда: градусы от севера по часовой стрелке. */
+const normAz = a => Math.round(((Number(a) % 360) + 360) % 360);
 
 function ringBox(r) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -572,15 +615,20 @@ function parseLayerFile(d) {
   const notes = d.notes && typeof d.notes === 'object' && !Array.isArray(d.notes) ? d.notes : {};
   /* proj — участки, которые план рисует по проекту, а не с натуры (по П. В. Сытину). */
   const proj = new Set(Array.isArray(d.proj) ? d.proj.map(String) : []);
+  /* houses — свойства домов: {id: {t, fl, rf, src}}; vp — точки обзора: [id, название, [u, v], азимут]. */
+  const houses = d.houses && typeof d.houses === 'object' && !Array.isArray(d.houses) ? d.houses : {};
   const areas = (d.f || []).filter(f => KIND_CODES.includes(f[1])).map(f => {
     const rings = f.slice(2).map(r => Float64Array.from(r, x => x / q)), id = String(f[0]);
-    return {id, k: f[1], rings, box: ringBox(rings[0]), note: typeof notes[id] === 'string' ? notes[id] : '', proj: proj.has(id)};
+    return {id, k: f[1], rings, box: ringBox(rings[0]), note: typeof notes[id] === 'string' ? notes[id] : '', proj: proj.has(id),
+      h: f[1] === 'h' ? cleanHouse(houses[id]) : null};
   });
   const streets = (d.s || []).map(s => ({id: String(s[0]), n: String(s[1] || ''), pts: Float64Array.from(s[2], x => x / q)}));
-  return {box: d.box, areas, streets};
+  const views = (Array.isArray(d.vp) ? d.vp : []).filter(v => Array.isArray(v) && Array.isArray(v[2]) && okRing(v[2].map(x => x / q), 1))
+    .map(v => ({id: String(v[0]), n: String(v[1] || ''), p: [v[2][0] / q, v[2][1] / q], az: normAz(v[3])}));
+  return {box: d.box, areas, streets, views};
 }
 
-const noEdits = () => ({hideAuto: false, del: [], add: [], st: []});
+const noEdits = () => ({hideAuto: false, del: [], add: [], st: [], vp: []});
 const r10 = x => Math.round(x * 10) / 10;
 const okRing = (r, min) => Array.isArray(r) && r.length >= 2 * min && r.length % 2 === 0 &&
   r.every((x, i) => Number.isFinite(x) && x >= 0 && x <= (i % 2 ? PLAN.h : PLAN.w));
@@ -589,15 +637,18 @@ const okRing = (r, min) => Array.isArray(r) && r.length >= 2 * min && r.length %
 function cleanEdits(e, file) {
   const out = noEdits();
   if (!e || typeof e !== 'object') return out;
-  const inFile = new Set(file.areas.map(a => a.id).concat(file.streets.map(s => s.id)));
+  const inFile = new Set(file.areas.map(a => a.id).concat(file.streets.map(s => s.id), (file.views || []).map(v => v.id)));
   const fresh = x => x && typeof x.id === 'string' && !inFile.has(x.id);
   out.hideAuto = e.hideAuto === true;
   out.add = (Array.isArray(e.add) ? e.add : [])
     .filter(a => fresh(a) && KIND_CODES.includes(a.k) && Array.isArray(a.rs) && a.rs.length > 0 && a.rs.every(r => okRing(r, 3)))
-    .map(a => ({id: a.id, k: a.k, rs: a.rs.map(r => r.map(r10))}));
+    .map(a => a.k === 'h' ? {id: a.id, k: a.k, rs: a.rs.map(r => r.map(r10)), h: cleanHouse(a.h)} : {id: a.id, k: a.k, rs: a.rs.map(r => r.map(r10))});
   out.st = (Array.isArray(e.st) ? e.st : [])
     .filter(s => fresh(s) && okRing(s.p, 2))
     .map(s => ({id: s.id, n: String(s.n || '').slice(0, 80), p: s.p.map(r10)}));
+  out.vp = (Array.isArray(e.vp) ? e.vp : [])
+    .filter(v => fresh(v) && okRing(v.p, 1) && v.p.length === 2 && Number.isFinite(Number(v.az)))
+    .map(v => ({id: v.id, n: String(v.n || '').slice(0, 60), p: v.p.map(r10), az: normAz(v.az)}));
   out.del = [...new Set((Array.isArray(e.del) ? e.del : []).filter(id => inFile.has(id)))];
   return out;
 }
@@ -609,11 +660,12 @@ function mergeLayer(file, e) {
   const areas = file.areas.filter(a => !del.has(a.id) && !(e.hideAuto && a.id[0] === 'a'))
     .concat(e.add.map(a => {
       const rings = a.rs.map(r => Float64Array.from(r));
-      return {id: a.id, k: a.k, rings, box: ringBox(rings[0])};
+      return {id: a.id, k: a.k, rings, box: ringBox(rings[0]), h: a.k === 'h' ? cleanHouse(a.h) : null};
     }));
   const streets = file.streets.filter(s => !del.has(s.id))
     .concat(e.st.map(s => ({id: s.id, n: s.n, pts: Float64Array.from(s.p)})));
-  return {areas: nestAreas(areas), streets};
+  const views = (file.views || []).filter(v => !del.has(v.id)).concat((e.vp || []).map(v => ({id: v.id, n: v.n, p: v.p.slice(), az: v.az})));
+  return {areas: nestAreas(areas), streets, views};
 }
 
 function ringArea(r) {
@@ -663,8 +715,8 @@ function nestAreas(areas) {
   return out.map((f, i) => [f, i]).sort((x, y) => x[0].depth - y[0].depth || x[1] - y[1]).map(x => x[0]);
 }
 
-const editsCount = e => e.add.length + e.st.length + e.del.length + (e.hideAuto ? 1 : 0);
-const editsText = e => JSON.stringify({layer1739edits: 1, hideAuto: e.hideAuto, del: e.del, add: e.add, st: e.st});
+const editsCount = e => e.add.length + e.st.length + (e.vp || []).length + e.del.length + (e.hideAuto ? 1 : 0);
+const editsText = e => JSON.stringify({layer1739edits: 1, hideAuto: e.hideAuto, del: e.del, add: e.add, st: e.st, vp: e.vp || []});
 
 function parseEditsText(text) {
   const t = String(text), a = t.indexOf('{'), b = t.lastIndexOf('}');
@@ -1022,6 +1074,7 @@ if (!window.L) {
     o: {key: 'Огороды', chip: 'Огород', name: 'Огород', color: '#8eae37', text: 'Грядки при дворе или за слободой. Такие места размечают вручную.'},
     g: {key: 'Сады и рощи', chip: 'Сад', name: 'Сад или роща', color: '#3f8a3e', text: 'На плане — зелёные участки с деревьями-значками, часто рядами: сады при дворах и усадьбах. Рощу план рисует так же.'},
     p: {key: 'Регулярные сады', chip: 'Парк', name: 'Регулярный сад', color: '#1f5b3a', text: 'Парадный сад: тёмно-зелёные куртины деревьев между прямыми аллеями. Таким был Головинский сад — теперь Лефортовский парк.'},
+    h: {key: 'Дома', chip: 'Дом', name: 'Дом', color: '#5b3a29', text: 'Дом, нарисованный вручную.'},
     l: {key: 'Луга', chip: 'Луг', name: 'Луг', color: '#a4e0c3', text: 'На плане — бледно-зелёные полосы с короткими штрихами травы. Луга тянулись по берегам Яузы и речек.'},
     m: {key: 'Болота', chip: 'Болото', name: 'Болото', color: '#ab925e', text: 'Топкая, болотистая земля: заросший пруд, сырой луг у речки. Такие места размечают вручную — по плану и старым картам.'},
     w: {key: 'Реки и пруды', chip: 'Вода', name: 'Река или пруд', color: '#4f86a8', text: 'На плане — блеклый серо-зелёный цвет и волнистые линии.'}
@@ -1032,6 +1085,16 @@ if (!window.L) {
     b: 'По П. В. Сытину (1950), здесь на плане не та застройка, что была, а задуманная: ряды одинаковых домов вдоль улиц.',
     g: 'По П. В. Сытину (1950), здесь на плане задуманная планировка: вытянутые дворы-сады за рядами одинаковых домов.'
   };
+  /* Дома: подписи для подсказки и редактора. */
+  const HOUSE_T = {izba: 'Изба', euro: 'Дом в европейском духе', stone: 'Каменные палаты', barn: 'Хозяйственная постройка'};
+  const HOUSE_CHIP = {t: {izba: 'Изба', euro: 'Европейский', stone: 'Каменный', barn: 'Сарай, амбар'}, fl: {1: '1', 2: '2', 3: '3'},
+    rf: {gable: 'Двускатная', hip: 'Вальмовая'}, src: {plan: 'По плану', doc: 'По источнику', guess: 'Предположение'}};
+  const HOUSE_TEXT = {izba: 'Бревенчатый дом', euro: 'Дом в духе немецких и голландских городов', stone: 'Каменный дом', barn: 'Амбар, сарай, конюшня или баня'};
+  const HOUSE_SRC = {plan: 'Нарисован по плану 1739 года', doc: 'По письменному или изобразительному источнику', guess: 'Предположение: так могло быть'};
+  const ROOF_TEXT = {gable: 'двускатная крыша', hip: 'вальмовая крыша'};
+  const floorsText = n => n + ' ' + (n === 1 ? 'этаж' : 'этажа');
+  const COMPASS = ['север', 'северо-восток', 'восток', 'юго-восток', 'юг', 'юго-запад', 'запад', 'северо-запад'];
+  const compass = az => COMPASS[Math.round(az / 45) % 8];
   const EDIT_KEY = 'layer1739edits';
   const esc = t => String(t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
   const btnLayer = $('#btnLayer'), layerKey = $('#layerKey');
@@ -1041,14 +1104,16 @@ if (!window.L) {
   const layerRenderer = L.canvas({pane: 'layer1739', padding: 0.3});
   const whatPopup = L.popup({className: 'what', maxWidth: 260, autoPanPaddingTopLeft: [16, 90], autoPanPaddingBottomRight: [16, 150]});
   let fileLayer = null, edits = noEdits(), merged = null, layerGroup = null, layerOn = false, highlight = null, layerLoad = null, snapPts = [];
-  const ed = {on: false, mode: 'idle', kind: KIND_CODES.includes(store('editKind')) ? store('editKind') : 'v', pts: [], sel: null, undo: [], aimY: 0,
-    preview: L.layerGroup(), rubber: null, snapMark: null};
+  const ed = {on: false, mode: 'idle', kind: KIND_CODES.includes(store('editKind')) && store('editKind') !== 'h' ? store('editKind') : 'v', pts: [], sel: null, undo: [], aimY: 0,
+    preview: L.layerGroup(), rubber: null, snapMark: null, house: houseDefaults()};
+  try { ed.house = cleanHouse(JSON.parse(store('editHouse') || 'null')); } catch (e) { ed.house = houseDefaults(); }
   /* В легенде — только то, что есть на карте сейчас (вместе с вашей разметкой). */
-  function drawKey(areas) {
+  function drawKey(areas, views) {
     const has = new Set(areas.map(f => f.k));
     layerKey.innerHTML = '<b>1739 год по плану</b>' +
       Object.entries(KINDS).filter(([c]) => has.has(c)).map(([, k]) => '<span><i style="background:' + k.color + '"></i>' + k.key + '</span>').join('') +
       (areas.some(f => f.proj) ? '<span><i class="proj"></i>Нарисовано по проекту</span>' : '') +
+      (views ? '<span><i class="vp"></i>Точки обзора — смотреть в 3D</span>' : '') +
       '<span><i class="none"></i>Улицы, пустыри</span>';
   }
 
@@ -1084,7 +1149,7 @@ if (!window.L) {
 
   function drawLayer() {
     if (layerGroup) layerGroup.remove();
-    drawKey(merged.areas);
+    drawKey(merged.areas, merged.views.length);
     snapPts = [];
     const addSnaps = r => {
       for (let i = 0; i < r.length; i += 2) snapPts.push({u: r[i], v: r[i + 1], ll: L.latLng(warp.toMap(r[i], r[i + 1]))});
@@ -1094,9 +1159,11 @@ if (!window.L) {
       if (mine) f.rings.forEach(addSnaps);
       return L.polygon(f.rings.concat(f.cut).map(ringLatLngs), {
         renderer: layerRenderer, interactive: false, color: KINDS[f.k].color, weight: mine ? 1.6 : f.proj ? 1.6 : 0.8, opacity: mine || f.proj ? 1 : 0.8,
-        dashArray: f.proj ? '5 4' : null, fillColor: KINDS[f.k].color, fillOpacity: f.proj ? 0.25 : 0.45
+        dashArray: f.proj ? '5 4' : null, fillColor: KINDS[f.k].color, fillOpacity: f.k === 'h' ? 0.85 : f.proj ? 0.25 : 0.45
       });
     });
+    /* Точки обзора: человечек и сектор, куда он смотрит. */
+    merged.views.forEach(v => items.push(...viewMarks(v.p, v.az, {renderer: layerRenderer})));
     merged.streets.forEach(s => {
       const ll = ringLatLngs(s.pts);
       addSnaps(s.pts);
@@ -1139,6 +1206,31 @@ if (!window.L) {
       if ((yi > y) !== (yj > y) && x < (r[j] - r[i]) * (y - yi) / (yj - yi) + r[i]) inside = !inside;
     }
     return inside;
+  }
+
+  /* Точка в метрах от данной: на d метров по азимуту az. */
+  function offsetLatLng(ll, az, d) {
+    const a = az * Math.PI / 180, lat = ll[0] + d * Math.cos(a) / 110574;
+    return [lat, ll[1] + d * Math.sin(a) / (111320 * Math.cos(ll[0] * Math.PI / 180))];
+  }
+  const VIEW_FOV = 60, VIEW_LEN = 70;
+  function viewMarks(p, az, o) {
+    const ll = warp.toMap(p[0], p[1]), fan = [ll];
+    for (let a = az - VIEW_FOV / 2; a <= az + VIEW_FOV / 2 + 0.01; a += 5) fan.push(offsetLatLng(ll, a, VIEW_LEN));
+    return [
+      L.polygon(fan, Object.assign({interactive: false, color: '#1d1a16', weight: 1.2, opacity: 0.8, dashArray: '3 3', fillColor: '#fffbe9', fillOpacity: 0.35}, o)),
+      L.circleMarker(ll, Object.assign({interactive: false, radius: 7, color: '#fffbe9', weight: 2.5, fillColor: '#1d1a16', fillOpacity: 1}, o)),
+      L.polyline([ll, offsetLatLng(ll, az, 14)], Object.assign({interactive: false, color: '#1d1a16', weight: 3, opacity: 1, lineCap: 'round'}, o))];
+  }
+  /* Точка обзора под пальцем (не дальше 18 пикселей). */
+  function viewAt(ll) {
+    const p = map.latLngToContainerPoint(ll);
+    let best = null, bd = 18;
+    (merged ? merged.views : []).forEach(v => {
+      const d = map.latLngToContainerPoint(warp.toMap(v.p[0], v.p[1])).distanceTo(p);
+      if (d < bd) { bd = d; best = v; }
+    });
+    return best;
   }
 
   /* Сверху — то, что нарисовано позже: ваши участки перекрывают автоматические. */
@@ -1209,6 +1301,8 @@ if (!window.L) {
     highlight = null;
     if (t && t.area) {
       highlight = L.polygon(t.area.rings.map(ringLatLngs), {className: 'hl1739', fill: false, weight: 3, opacity: 0.9, interactive: false}).addTo(map);
+    } else if (t && t.view) {
+      highlight = L.circleMarker(warp.toMap(t.view.p[0], t.view.p[1]), {className: 'hl1739', radius: 15, weight: 4, fill: false, interactive: false}).addTo(map);
     } else if (t && (t.street || t.course)) {
       highlight = L.polyline(t.street ? ringLatLngs(t.street.pts) : segLatLngs(t.course.s), {className: 'hl1739', weight: 10, opacity: 0.45, lineCap: 'round', interactive: false}).addTo(map);
     }
@@ -1229,15 +1323,28 @@ if (!window.L) {
     if (e.popup === whatPopup) keyUnderPopup();
     const b = e.popup === whatPopup && e.popup.getElement().querySelector('[data-place]');
     if (b) b.addEventListener('click', () => { map.closePopup(); openPlace(b.dataset.place); });
+    const look = e.popup === whatPopup && e.popup.getElement().querySelector('[data-view]');
+    if (look) look.addEventListener('click', () => {
+      const v = merged.views.find(x => x.id === look.dataset.view);
+      map.closePopup();
+      if (v) open3D(v);
+    });
   });
 
   function whatWasHere(ll) {
     loadLayer().then(() => {
       const uv = warp.toPlan(ll.lat, ll.lng);
       if (!uv) return;
-      const [x, y] = uv, b = fileLayer.box, c = courseAt(ll), s = c ? null : streetAt(ll), f = c || s ? null : areaAt(x, y);
+      const [x, y] = uv, b = fileLayer.box, vw = viewAt(ll), c = vw ? null : courseAt(ll), s = vw || c ? null : streetAt(ll), f = vw || c || s ? null : areaAt(x, y);
       let html;
-      if (c) {
+      if (vw) {
+        html = '<b>Точка обзора' + (vw.n ? ' «' + esc(vw.n) + '»' : '') + '</b> <span class="m">· смотрит на ' + compass(vw.az) + '</span>' +
+          '<br><button type="button" class="lnk" data-view="' + esc(vw.id) + '">Посмотреть в 3D</button>' +
+          '<small>Вид с высоты человеческого роста — макет по разметке</small>';
+      } else if (f && f.k === 'h') {
+        html = '<b>' + HOUSE_T[f.h.t] + '</b> <span class="m">· ' + floorsText(f.h.fl) + ' · ' + fmtArea(areaOf(f)) + '</span>' +
+          '<br>' + HOUSE_TEXT[f.h.t] + ', ' + ROOF_TEXT[f.h.rf] + '.<small>' + HOUSE_SRC[f.h.src] + '</small>';
+      } else if (c) {
         html = '<b>' + c.p.name + '</b><br>' + c.p.tap + ' <button type="button" class="lnk" data-place="' + c.p.id + '">Подробнее</button>' +
           '<small>' + c.s.note + '</small>';
       } else if (s) {
@@ -1254,24 +1361,733 @@ if (!window.L) {
       } else {
         html = '<b>' + EMPTY.name + '</b><br>' + EMPTY.text + '<small>По раскраске плана 1739 года</small>';
       }
-      setHighlight(c ? {course: c} : s ? {street: s} : f ? {area: f} : null);
+      setHighlight(vw ? {view: vw} : c ? {course: c} : s ? {street: s} : f ? {area: f} : null);
       whatPopup.setLatLng(ll).setContent(html).openOn(map);
     }).catch(() => toast('Не загрузилась разметка «Что было». Проверьте интернет.', 5000));
   }
 
+  /* 3D: вид с высоты человеческого роста из точки обзора. Сцена строится из разметки: земля по видам участков,
+     ваши дома, ряды построек, условные дома во дворах, заборы, деревья, вода и речки. three.js грузится при первом открытии. */
+  const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
+  const v3 = {el: $('#v3d'), view: null, ctx: null};
+  let threeLoad = null;
+  /* Немецкая слобода на плане (пиксели, примерно): условные дома внутри неё — в европейском духе, снаружи — избы. */
+  const SLOBODA = [930, 415, 1020, 365, 1170, 370, 1210, 490, 1215, 720, 1080, 725, 945, 700, 925, 530];
+  const STYLE = {
+    izba: {wall: '#86643f', roof: '#6b6156', floor: 2.8, pitch: 38},
+    euro: {wall: '#e2d6bb', roof: '#a0523a', floor: 3.2, pitch: 48},
+    stone: {wall: '#eee8dc', roof: '#55645a', floor: 3.6, pitch: 40},
+    barn: {wall: '#755638', roof: '#6f665b', floor: 2.6, pitch: 32}
+  };
+  const EURO_TINTS = [[1, 1, 1], [1.04, 0.98, 0.86], [0.95, 0.98, 1.03], [1.03, 0.93, 0.9]];
+  const GROUND3 = {v: '#949c68', o: '#6e5a3e', g: '#6c8a4a', p: '#5e8046', l: '#90aa60', h: '#8b7d62', b: '#9a8e70', c: '#b5ae9c', m: '#6a7450'};
+  const STREET3 = '#a89a77', HORIZON = '#dfe7e4', ZENITH = '#7ea6c8';
+  const RIVER_W = {chechera: 5, kukuy: 3, chernogryazka: 3};
+
+  /* Повторяемый случайный ряд: один и тот же участок всегда застроен одинаково. */
+  function rng(seed) {
+    let h = 2166136261;
+    for (const ch of String(seed)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+    return () => {
+      h += 0x6D2B79F5;
+      let t = h;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function canvasTex(T, size, draw, metres) {
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    draw(c.getContext('2d'), size);
+    const t = new T.CanvasTexture(c);
+    t.wrapS = t.wrapT = T.RepeatWrapping;
+    t.colorSpace = T.SRGBColorSpace;
+    t.anisotropy = 4;
+    t.userData.m = metres;                       /* сколько метров на земле или стене занимает одна плитка */
+    return t;
+  }
+
+  /* Текстуры рисуются здесь же: шум для земли, грядки, брёвна, штукатурка с окнами, доски, кровля. */
+  function makeTextures(T) {
+    const noise = (g, s, a, b, seed) => {
+      const r = rng('noise' + seed);
+      for (let i = 0; i < s * s / 5; i++) {
+        const v = Math.floor(a + r() * (b - a));
+        g.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')';
+        g.fillRect(r() * s, r() * s, 1 + r() * 3, 1 + r() * 3);
+      }
+    };
+    const win = (g, s, frame, glass) => {
+      g.fillStyle = frame;
+      g.fillRect(s * 0.34, s * 0.3, s * 0.32, s * 0.42);
+      g.fillStyle = glass;
+      g.fillRect(s * 0.38, s * 0.34, s * 0.24, s * 0.34);
+      g.fillStyle = frame;
+      g.fillRect(s * 0.49, s * 0.34, s * 0.02, s * 0.34);
+      g.fillRect(s * 0.38, s * 0.5, s * 0.24, s * 0.02);
+    };
+    return {
+      ground: canvasTex(T, 256, (g, s) => {                  /* утоптанная земля: мелкий шум, редкие травинки */
+        g.fillStyle = '#e4e4e4';
+        g.fillRect(0, 0, s, s);
+        noise(g, s, 205, 255, 1);
+        const r = rng('tufts');
+        for (let i = 0; i < 90; i++) {
+          g.fillStyle = r() < 0.5 ? '#d2e0b8' : '#c4d4a8';
+          g.fillRect(r() * s, r() * s, 2 + r() * 6, 1 + r() * 3);
+        }
+      }, 6),
+      grass: canvasTex(T, 256, (g, s) => {                   /* трава: короткие штрихи разной яркости */
+        g.fillStyle = '#e6e6e6';
+        g.fillRect(0, 0, s, s);
+        const r = rng('grass');
+        for (let i = 0; i < 2600; i++) {
+          const v = Math.floor(185 + r() * 70);
+          g.fillStyle = 'rgb(' + v + ',' + Math.min(255, v + 12) + ',' + (v - 10) + ')';
+          g.fillRect(r() * s, r() * s, 1, 2 + r() * 4);
+        }
+      }, 4),
+      picket: canvasTex(T, 64, (g, s) => {                   /* частокол: три кола с остриями и две жерди, между ними — просвет */
+        g.clearRect(0, 0, s, s);
+        g.fillStyle = '#d9d9d9';
+        g.fillRect(0, s * 0.3, s, s * 0.06);
+        g.fillRect(0, s * 0.74, s, s * 0.06);
+        for (let i = 0; i < 3; i++) {
+          const x = (i + 0.2) * s / 3, w = s / 3 * 0.6;
+          g.fillStyle = i === 1 ? '#f2f2f2' : '#ffffff';
+          g.beginPath();
+          g.moveTo(x, s);
+          g.lineTo(x, s * 0.09);
+          g.lineTo(x + w / 2, 0);
+          g.lineTo(x + w, s * 0.09);
+          g.lineTo(x + w, s);
+          g.fill();
+          g.fillStyle = '#c8c8c8';
+          g.fillRect(x + w * 0.72, s * 0.09, w * 0.28, s * 0.91);
+        }
+      }, 0.75),
+      beds: canvasTex(T, 128, (g, s) => {
+        g.fillStyle = '#e6e6e6';
+        g.fillRect(0, 0, s, s);
+        for (let y = 0; y < s; y += s / 8) {
+          g.fillStyle = '#9c9c9c';
+          g.fillRect(0, y, s, s / 20);
+          g.fillStyle = '#c3dcae';
+          g.fillRect(0, y + s / 14, s, s / 28);
+        }
+      }, 4),
+      log: canvasTex(T, 128, (g, s) => {
+        g.fillStyle = '#ffffff';
+        g.fillRect(0, 0, s, s);
+        for (let y = 0; y < s; y += s / 10) { g.fillStyle = '#b29a84'; g.fillRect(0, y, s, 2); }
+        win(g, s, '#efe7d5', '#262626');
+      }, 3),
+      plaster: canvasTex(T, 128, (g, s) => {
+        g.fillStyle = '#ffffff';
+        g.fillRect(0, 0, s, s);
+        noise(g, s, 228, 255, 2);
+        win(g, s, '#f8f4ec', '#283038');
+      }, 3),
+      stone: canvasTex(T, 128, (g, s) => {
+        g.fillStyle = '#ffffff';
+        g.fillRect(0, 0, s, s);
+        noise(g, s, 218, 255, 3);
+        g.fillStyle = '#2a2f33';
+        g.beginPath();
+        g.moveTo(s * 0.38, s * 0.72);
+        g.lineTo(s * 0.38, s * 0.44);
+        g.arc(s * 0.5, s * 0.44, s * 0.12, Math.PI, 0);
+        g.lineTo(s * 0.62, s * 0.72);
+        g.fill();
+      }, 3.6),
+      plank: canvasTex(T, 128, (g, s) => {
+        g.fillStyle = '#ffffff';
+        g.fillRect(0, 0, s, s);
+        for (let x = 0; x < s; x += s / 8) { g.fillStyle = '#a28b74'; g.fillRect(x, 0, 2, s); }
+      }, 2),
+      roof: canvasTex(T, 128, (g, s) => {
+        g.fillStyle = '#ffffff';
+        g.fillRect(0, 0, s, s);
+        noise(g, s, 205, 255, 4);
+        for (let y = 0; y < s; y += s / 6) { g.fillStyle = '#b8b8b8'; g.fillRect(0, y, s, 3); }
+      }, 1.5)
+    };
+  }
+
+  /* Сборщик геометрии: все стены одного вида — один меш, все крыши — другой. Так сотни домов рисуются быстро.
+     У каждого дома свой оттенок — через цвет вершин. */
+  function batcher() {
+    const parts = {};
+    let tint = [1, 1, 1];
+    const tri = (key, a, b, c, ua, ub, uc) => {
+      const g = parts[key] = parts[key] || {p: [], n: [], uv: [], c: []};
+      const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+      const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+      const l = Math.hypot(n[0], n[1], n[2]) || 1;
+      for (let i = 0; i < 3; i++) {
+        g.n.push(n[0] / l, n[1] / l, n[2] / l);
+        g.c.push(tint[0], tint[1], tint[2]);
+      }
+      g.p.push(...a, ...b, ...c);
+      g.uv.push(...ua, ...ub, ...uc);
+    };
+    const quad = (key, a, b, c, d, ua, ub, uc, ud) => {
+      tri(key, a, b, c, ua, ub, uc);
+      tri(key, a, c, d, ua, uc, ud);
+    };
+    return {parts, tri, quad, setTint: t => { tint = t; }};
+  }
+
+  /* Дом по контуру (метры: x — на восток, z — на юг). На прямоугольнике — двускатная или вальмовая крыша со свесами,
+     иначе — шатровая. k — случайное число дома: от него оттенок стен и крыши. Возвращает высоту конька. */
+  function addHouse(B, pts, style, floors, roof, ghost, k, pitch) {
+    const st = STYLE[style], key = (ghost ? 'ghost:' : '') + style, H = 0.4 + floors * st.floor;
+    const wt = style === 'euro' ? EURO_TINTS[Math.floor(k * 4) % 4].map(x => x * (0.94 + 0.1 * k)) : [0.86 + 0.24 * k, 0.86 + 0.24 * k, 0.86 + 0.24 * k];
+    const rk = (k * 7.31) % 1, rt = [0.84 + 0.3 * rk, 0.84 + 0.3 * rk, 0.84 + 0.3 * rk];
+    let ring = pts.slice(), s2 = 0;
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i], q = ring[(i + 1) % ring.length];
+      s2 += p[0] * q[1] - q[0] * p[1];
+    }
+    if (s2 > 0) ring = ring.reverse();                                              /* стены — лицом наружу */
+    B.setTint(wt);
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i], q = ring[(i + 1) % ring.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      B.quad(key + ':wall', [p[0], 0, p[1]], [q[0], 0, q[1]], [q[0], H, q[1]], [p[0], H, p[1]], [0, 0], [len, 0], [len, H], [0, H]);
+    }
+    const tan = Math.tan((pitch || st.pitch) * Math.PI / 180), v3p = (p, y) => [p[0], y, p[1]];
+    if (ring.length !== 4) {                                                        /* не прямоугольник — шатёр */
+      const c = ring.reduce((a, p) => [a[0] + p[0] / ring.length, a[1] + p[1] / ring.length], [0, 0]);
+      const r = Math.min(...ring.map(p => Math.hypot(p[0] - c[0], p[1] - c[1]))), top = [c[0], H + r * tan, c[1]];
+      B.setTint(rt);
+      ring.forEach((p, i) => {
+        const q = ring[(i + 1) % ring.length];
+        B.tri(key + ':roof', v3p(p, H), v3p(q, H), top, [0, 0], [Math.hypot(q[0] - p[0], q[1] - p[1]), 0], [0, r]);
+      });
+      return H + r * tan;
+    }
+    /* прямоугольник: конёк вдоль длинной стороны */
+    let [a, b, c, d] = ring;
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) < Math.hypot(c[0] - b[0], c[1] - b[1])) [a, b, c, d] = [b, c, d, a];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), W = Math.hypot(d[0] - a[0], d[1] - a[1]), o = 0.45;
+    const t = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = [(d[0] - a[0]) / W, (d[1] - a[1]) / W];
+    const at = (s, w) => [a[0] + t[0] * s + n[0] * w, a[1] + t[1] * s + n[1] * w];
+    const rh = W / 2 * tan, eave = H - o * tan, hip = roof === 'hip', top = H + rh;
+    const A = at(-o, -o), Bq = at(L + o, -o), C = at(L + o, W + o), D = at(-o, W + o);
+    const R1 = hip ? at(W / 2, W / 2) : at(-o, W / 2), R2 = hip ? at(L - W / 2, W / 2) : at(L + o, W / 2);
+    const sl = Math.hypot(W / 2 + o, rh + o * tan), i1 = hip ? W / 2 + o : 0;
+    B.setTint(rt);
+    B.quad(key + ':roof', v3p(A, eave), v3p(Bq, eave), v3p(R2, top), v3p(R1, top), [0, 0], [L + 2 * o, 0], [L + 2 * o - i1, sl], [i1, sl]);
+    B.quad(key + ':roof', v3p(C, eave), v3p(D, eave), v3p(R1, top), v3p(R2, top), [0, 0], [L + 2 * o, 0], [L + 2 * o - i1, sl], [i1, sl]);
+    if (hip) {
+      B.tri(key + ':roof', v3p(D, eave), v3p(A, eave), v3p(R1, top), [0, 0], [W + 2 * o, 0], [W / 2 + o, sl]);
+      B.tri(key + ':roof', v3p(Bq, eave), v3p(C, eave), v3p(R2, top), [0, 0], [W + 2 * o, 0], [W / 2 + o, sl]);
+    } else {                                                                        /* фронтоны — продолжение стен */
+      B.setTint(wt);
+      const g1 = at(0, 0), g2 = at(0, W), g3 = at(L, 0), g4 = at(L, W), m1 = at(0, W / 2), m2 = at(L, W / 2);
+      B.tri(key + ':wall', v3p(g2, H), v3p(g1, H), v3p(m1, top), [W, H], [0, H], [W / 2, top]);
+      B.tri(key + ':wall', v3p(g3, H), v3p(g4, H), v3p(m2, top), [0, H], [W, H], [W / 2, top]);
+    }
+    return top;
+  }
+
+  function inPoly(r, x, z) {
+    let inside = false;
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      if ((r[i][1] > z) !== (r[j][1] > z) && x < (r[j][0] - r[i][0]) * (z - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) inside = !inside;
+    }
+    return inside;
+  }
+
+  function build3D(T, view) {
+    const [lat0, lon0] = warp.toMap(view.p[0], view.p[1]);
+    const kx = 111320 * Math.cos(lat0 * Math.PI / 180), kz = 110574;
+    const local = (lat, lon) => [(lon - lon0) * kx, -(lat - lat0) * kz];
+    const P = (u, v) => { const q = warp.toMap(u, v); return local(q[0], q[1]); };
+    const ringXZ = r => { const out = []; for (let i = 0; i < r.length; i += 2) out.push(P(r[i], r[i + 1])); return out; };
+    const R = 900, NEAR = 380;                     /* земля — до 900 м, дома и деревья — до 380 м */
+    const boxDist = pts => {
+      let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+      pts.forEach(p => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); });
+      return Math.hypot(Math.max(x0, 0, -x1), Math.max(z0, 0, -z1));
+    };
+    const segDist = (p, q) => {
+      const dx = q[0] - p[0], dz = q[1] - p[1], l2 = dx * dx + dz * dz, t = l2 ? Math.max(0, Math.min(1, -(p[0] * dx + p[1] * dz) / l2)) : 0;
+      return Math.hypot(p[0] + dx * t, p[1] + dz * t);
+    };
+    const scene = new T.Scene(), tex = makeTextures(T), disposables = Object.values(tex);
+    scene.background = new T.Color(HORIZON);
+    scene.fog = new T.Fog(HORIZON, 60, 650);
+    const mat = (o, t, Kind) => {
+      const m = new (Kind || T.MeshLambertMaterial)(o);
+      if (t) {
+        const c = t.clone();
+        c.needsUpdate = true;
+        c.repeat.set(1 / t.userData.m, 1 / t.userData.m);       /* uv в метрах → одна плитка на userData.m метров */
+        m.map = c;
+        disposables.push(c);
+      }
+      disposables.push(m);
+      return m;
+    };
+    const geo = g => { disposables.push(g); return g; };
+
+    /* небо: купол от белёсого горизонта к голубому зениту, ходит вместе с камерой */
+    const skyGeo = geo(new T.SphereGeometry(2000, 32, 16)), hor = new T.Color(HORIZON), zen = new T.Color(ZENITH), col = new T.Color(), sc = [];
+    for (let i = 0, pos = skyGeo.attributes.position; i < pos.count; i++) {
+      col.copy(hor).lerp(zen, Math.pow(Math.max(0, pos.getY(i) / 2000), 0.55));
+      sc.push(col.r, col.g, col.b);
+    }
+    skyGeo.setAttribute('color', new T.Float32BufferAttribute(sc, 3));
+    const sky = new T.Mesh(skyGeo, mat({vertexColors: true, side: T.BackSide, fog: false, depthWrite: false}, null, T.MeshBasicMaterial));
+    sky.renderOrder = -3000;
+    scene.add(sky);
+
+    /* Земля плоская и рисуется первой, слоями по порядку, без записи глубины: так слои не мерцают друг сквозь друга. */
+    const flat = (g, m, order, y) => {
+      const mesh = new T.Mesh(g, m);
+      mesh.renderOrder = order;
+      mesh.position.y = y || 0;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      return mesh;
+    };
+    const base = flat(geo(new T.CircleGeometry(3000, 64).rotateX(-Math.PI / 2)), mat({color: STREET3, depthWrite: false}, tex.ground), -2000);
+    base.material.map.repeat.set(1000, 1000);                    /* у круга uv от 0 до 1: 6000 м / 1000 = 6 м на плитку */
+    const water = mat({color: '#6890a6', specular: '#f4f8fa', shininess: 120, depthWrite: false, side: T.DoubleSide}, null, T.MeshPhongMaterial);
+
+    const areas = merged.areas.map(f => ({f, rings: f.rings.map(ringXZ), cut: (f.cut || []).map(ringXZ)})).filter(a => boxDist(a.rings[0]) < R);
+    const houses = [], mine = [];                                  /* занятые места: [x, z, радиус]; mine — ваши дома */
+    const free = (x, z, r) => !houses.some(h => Math.hypot(h[0] - x, h[1] - z) < (h[2] + r) * 0.85);
+    const insideArea = (a, x, z) => inPoly(a.rings[0], x, z) && !a.rings.slice(1).concat(a.cut).some(h => inPoly(h, x, z));
+    const B = batcher(), trees = [], fences = [];
+
+    areas.forEach((a, i) => {
+      const f = a.f, shape = new T.Shape(a.rings[0].map(p => new T.Vector2(p[0], -p[1])));
+      shape.holes = a.rings.slice(1).concat(a.cut).map(h => new T.Path(h.map(p => new T.Vector2(p[0], -p[1]))));
+      const m = f.k === 'w' ? water : mat({color: GROUND3[f.k] || STREET3, depthWrite: false}, f.k === 'o' ? tex.beds : 'vglplm'.includes(f.k) ? tex.grass : tex.ground);
+      flat(geo(new T.ShapeGeometry(shape).rotateX(-Math.PI / 2)), m, -1900 + i);
+    });
+
+    /* ваши дома — первыми, чтобы условные не встали на их место */
+    areas.filter(a => a.f.k === 'h' && boxDist(a.rings[0]) < NEAR).forEach(a => {
+      const h = a.f.h, ring = a.rings[0], c = ring.reduce((s, p) => [s[0] + p[0] / ring.length, s[1] + p[1] / ring.length], [0, 0]);
+      addHouse(B, ring, h.t, h.fl, h.rf, false, rng(a.f.id)());
+      const r = Math.max(...ring.map(p => Math.hypot(p[0] - c[0], p[1] - c[1])));
+      houses.push([c[0], c[1], r]);
+      mine.push([c[0], c[1], r]);
+    });
+
+    /* Условные дома вдоль сторон участка: фасадом к стороне, с отступом внутрь. Во дворах рядом с вашим домом их нет. */
+    const placeAlong = (a, o) => {
+      const r = rng(a.f.id), ring = a.rings[0];
+      let s2 = 0;
+      ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length]; s2 += p[0] * q[1] - q[0] * p[1]; });
+      const sign = s2 > 0 ? 1 : -1, box = a.f.box;
+      const style = insideRings([SLOBODA], (box[0] + box[2]) / 2, (box[1] + box[3]) / 2) ? 'euro' : 'izba';
+      const ok = (cs, x, z, rad) => cs.every(c => insideArea(a, c[0], c[1])) && free(x, z, rad) && !mine.some(h => Math.hypot(h[0] - x, h[1] - z) < h[2] + rad + o.clear);
+      const rect = (p, t, n, s, w, d0, d) => {
+        const cx = p[0] + t[0] * (s + w / 2) + n[0] * (d0 + d / 2), cz = p[1] + t[1] * (s + w / 2) + n[1] * (d0 + d / 2);
+        return {x: cx, z: cz, rad: Math.hypot(w, d) / 2,
+          cs: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [cx + t[0] * u * w / 2 + n[0] * v * d / 2, cz + t[1] * u * w / 2 + n[1] * v * d / 2])};
+      };
+      for (let i = 0; i < ring.length; i++) {
+        const p = ring[i], q = ring[(i + 1) % ring.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (len < o.w[0] + 1 || segDist(p, q) > NEAR) continue;
+        const t = [(q[0] - p[0]) / len, (q[1] - p[1]) / len], n = [-t[1] * sign, t[0] * sign];
+        let s = 0.5 + r() * 3;
+        while (s + o.w[0] < len - 0.5) {
+          const w = o.w[0] + r() * (o.w[1] - o.w[0]), k = r();
+          let placed = false;
+          for (let d = o.d[1]; d >= o.d[0] && !placed; d -= 1.5) {
+            const h = rect(p, t, n, s, w, o.set, d);
+            if (!ok(h.cs, h.x, h.z, h.rad)) continue;
+            addHouse(B, h.cs, style, o.fl[Math.floor(k * o.fl.length)], k < 0.25 ? 'hip' : 'gable', !!a.f.proj, k);
+            houses.push([h.x, h.z, h.rad]);
+            placed = true;
+            if (o.barns && r() < 0.6) {                                         /* в глубине двора — сарай */
+              const bw = 4 + r() * 3, bh = rect(p, t, n, s + (w - bw) * r(), bw, o.set + d + 4 + r() * 6, 3 + r() * 2);
+              if (ok(bh.cs, bh.x, bh.z, bh.rad)) {
+                addHouse(B, bh.cs, 'barn', 1, 'gable', !!a.f.proj, r());
+                houses.push([bh.x, bh.z, bh.rad]);
+              }
+            }
+          }
+          s += placed ? w + o.gap[0] + r() * (o.gap[1] - o.gap[0]) : 2;
+        }
+      }
+    };
+    areas.filter(a => a.f.k === 'b' && boxDist(a.rings[0]) < NEAR)
+      .forEach(a => placeAlong(a, {w: [8, 12], d: [5, 10], gap: [0.5, 2], set: 0.3, fl: [1, 1, 2], clear: 0}));
+    areas.filter(a => a.f.k === 'v' && boxDist(a.rings[0]) < NEAR)
+      .forEach(a => placeAlong(a, {w: [7, 11], d: [6, 8], gap: [14, 28], set: 3, fl: [1, 1, 2], barns: true, clear: 12}));
+
+    /* Церкви. Маленький контур — это само здание, его и строим. Крупный — знак церкви на плане или церковный двор:
+       в середине ставим церковь обычного размера, алтарём на восток: четверик с куполом, трапезная, колокольня с шатром. */
+    const domes = [];
+    const box = (x, z, w, d) => [[x - w / 2, z - d / 2], [x + w / 2, z - d / 2], [x + w / 2, z + d / 2], [x - w / 2, z + d / 2]];
+    areas.filter(a => a.f.k === 'c' && boxDist(a.rings[0]) < NEAR).forEach(a => {
+      const ring = a.rings[0], c = ring.reduce((s, p) => [s[0] + p[0] / ring.length, s[1] + p[1] / ring.length], [0, 0]);
+      let size = 0;
+      ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length]; size += (p[0] * q[1] - q[0] * p[1]) / 2; });
+      size = Math.abs(size);
+      if (size < 700) {
+        domes.push([c[0], c[1], addHouse(B, ring, 'stone', 3, 'hip', false, 0.6), 1]);
+        houses.push([c[0], c[1], Math.sqrt(size) / 1.4]);
+        return;
+      }
+      const s = Math.min(1, Math.sqrt(size) / 40), x = c[0] + 6 * s;
+      domes.push([x, c[1], addHouse(B, box(x, c[1], 12 * s, 12 * s), 'stone', 3, 'hip', false, 0.62), 1]);
+      addHouse(B, box(x - 11 * s, c[1], 10 * s, 9 * s), 'stone', 2, 'gable', false, 0.62);
+      domes.push([x - 19 * s, c[1], addHouse(B, box(x - 19 * s, c[1], 6 * s, 6 * s), 'stone', 5, 'hip', false, 0.62, 72), 0.5]);
+      houses.push([c[0], c[1], 22 * s]);
+    });
+
+    /* Деревья: сады — рядами, регулярные сады — гуще, на лугах, болотах и во дворах — редко. */
+    const sow = (a, step, chance, size, jitter) => {
+      const r = rng('t' + a.f.id), ring = a.rings[0];
+      let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+      ring.forEach(p => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); });
+      x0 = Math.max(x0, -NEAR); z0 = Math.max(z0, -NEAR); x1 = Math.min(x1, NEAR); z1 = Math.min(z1, NEAR);
+      for (let x = x0; x < x1; x += step) {
+        for (let z = z0; z < z1; z += step) {
+          if (r() > chance || trees.length > 7000) continue;
+          const tx = x + (r() - 0.5) * jitter, tz = z + (r() - 0.5) * jitter;
+          if (Math.hypot(tx, tz) < 3 || !insideArea(a, tx, tz) || !free(tx, tz, 1.5)) continue;
+          trees.push([tx, tz, size[0] + r() * (size[1] - size[0]), r()]);
+        }
+      }
+    };
+    const SOW = {g: [6, 0.9, [1.8, 2.8], 1.5], p: [4.5, 0.97, [2.2, 3], 0.4], l: [28, 0.25, [1.8, 3.4], 20], v: [14, 0.35, [1.6, 2.4], 8], m: [18, 0.3, [1.2, 2.2], 10]};
+    areas.forEach(a => { const o = SOW[a.f.k]; if (o && boxDist(a.rings[0]) < NEAR) sow(a, ...o); });
+
+    /* заборы по границам дворов и огородов */
+    areas.filter(a => 'voc'.includes(a.f.k) && boxDist(a.rings[0]) < NEAR).forEach(a => {
+      const ring = a.rings[0], hgt = a.f.k === 'v' ? 1.8 : a.f.k === 'c' ? 1.5 : 1.2;
+      ring.forEach((p, i) => {
+        const q = ring[(i + 1) % ring.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (len > 0.5 && segDist(p, q) < NEAR) fences.push([p, q, len, hgt]);
+      });
+    });
+
+    /* речки — лентой воды, по берегам ивы; улицы из разметки — лентой утоптанной земли */
+    const ribbon = (pts, w, m, order) => {
+      const pos = [];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p = pts[i], q = pts[i + 1], len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+        const n = [-(q[1] - p[1]) / len * w / 2, (q[0] - p[0]) / len * w / 2];
+        const a1 = [p[0] + n[0], 0, p[1] + n[1]], a2 = [p[0] - n[0], 0, p[1] - n[1]], b1 = [q[0] + n[0], 0, q[1] + n[1]], b2 = [q[0] - n[0], 0, q[1] - n[1]];
+        pos.push(...a1, ...b1, ...b2, ...a1, ...b2, ...a2);
+      }
+      const g = geo(new T.BufferGeometry());
+      g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+      g.setAttribute('normal', new T.Float32BufferAttribute(pos.map((x, i) => i % 3 === 1 ? 1 : 0), 3));
+      flat(g, m, order);
+    };
+    const road = mat({color: '#8f7f60', depthWrite: false, side: T.DoubleSide});
+    merged.streets.forEach(st => {
+      const pts = ringXZ(st.pts);
+      if (boxDist(pts) < R) ribbon(pts, 7, road, -1000);
+    });
+    SEGS.forEach(({p, s}) => {
+      const pts = s.ll ? s.ll.map(x => local(x[0], x[1])) : ringXZ(s.plan);
+      if (boxDist(pts) > R) return;
+      const w = RIVER_W[p.id] || 3, r = rng('w' + p.id + pts.length);
+      ribbon(pts, w, water, -900);
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], b = pts[i + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        for (let d = 0; d < len; d += 8) {
+          if (r() < 0.4) continue;
+          const side = r() < 0.5 ? -1 : 1, x = a[0] + (b[0] - a[0]) * d / len, z = a[1] + (b[1] - a[1]) * d / len;
+          const off = w / 2 + 1.5 + r() * 2.5, tx = x - (b[1] - a[1]) / len * off * side, tz = z + (b[0] - a[0]) / len * off * side;
+          if (Math.hypot(tx, tz) < NEAR && free(tx, tz, 1.5)) trees.push([tx, tz, 2.2 + r() * 1.6, 0.3 + r() * 0.4]);
+        }
+      }
+    });
+
+    /* дома одним махом: по мешу на вид дома и часть (стены, крыши) */
+    const wallTex = {izba: tex.log, euro: tex.plaster, stone: tex.stone, barn: tex.plank};
+    Object.entries(B.parts).forEach(([key, g]) => {
+      const ghost = key.startsWith('ghost:'), [style, part] = (ghost ? key.slice(6) : key).split(':');
+      const bg = geo(new T.BufferGeometry());
+      bg.setAttribute('position', new T.Float32BufferAttribute(g.p, 3));
+      bg.setAttribute('normal', new T.Float32BufferAttribute(g.n, 3));
+      bg.setAttribute('uv', new T.Float32BufferAttribute(g.uv, 2));
+      bg.setAttribute('color', new T.Float32BufferAttribute(g.c, 3));
+      const m = mat({color: STYLE[style][part], vertexColors: true, side: T.DoubleSide, transparent: ghost, opacity: ghost ? 0.38 : 1, depthWrite: !ghost},
+        part === 'wall' ? wallTex[style] : tex.roof);
+      const mesh = new T.Mesh(bg, m);
+      mesh.castShadow = !ghost;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+    });
+    /* главы: барабан, луковица и крест; на шатре колокольни — только маленькая главка с крестом */
+    const drumG = geo(new T.CylinderGeometry(1.7, 1.7, 3.6, 16)), domeG = geo(new T.SphereGeometry(2.1, 16, 12)), crossG = geo(new T.BoxGeometry(0.16, 2.4, 0.16));
+    const drumM = mat({color: '#efe9df'}), domeM = mat({color: '#335a46'}), crossM = mat({color: '#c9a44c'});
+    domes.forEach(([x, z, top, k]) => {
+      const add = (g, m, y, sy) => {
+        const mesh = new T.Mesh(g, m);
+        mesh.position.set(x, top + y * k, z);
+        mesh.scale.set(k, k * (sy || 1), k);
+        mesh.castShadow = true;
+        scene.add(mesh);
+      };
+      if (k === 1) add(drumG, drumM, 1.6);
+      add(domeG, domeM, k === 1 ? 4.1 : 0.9, 1.35);
+      add(crossG, crossM, k === 1 ? 7.4 : 4.4);
+    });
+
+    /* деревья и заборы — по одному мешу на всех (instancing) */
+    const dummy = new T.Object3D(), c = new T.Color();
+    if (trees.length) {
+      const trunk = new T.InstancedMesh(geo(new T.CylinderGeometry(0.13, 0.2, 1, 6)), mat({color: '#5a4431'}), trees.length);
+      const crown = new T.InstancedMesh(geo(new T.IcosahedronGeometry(1, 1)), mat({color: '#ffffff'}), trees.length);
+      trees.forEach(([x, z, r, k], i) => {
+        const th = 1.3 + r * 0.6;
+        dummy.position.set(x, th / 2, z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, th, 1);
+        dummy.updateMatrix();
+        trunk.setMatrixAt(i, dummy.matrix);
+        dummy.position.set(x, th + r * 0.85, z);
+        dummy.rotation.set(0, k * 6, 0);
+        dummy.scale.set(r, r * 1.15, r);
+        dummy.updateMatrix();
+        crown.setMatrixAt(i, dummy.matrix);
+        crown.setColorAt(i, c.setHSL(0.22 + k * 0.08, 0.36 + k * 0.16, 0.22 + k * 0.1, T.SRGBColorSpace));
+      });
+      [trunk, crown].forEach(m => { m.castShadow = true; m.receiveShadow = true; scene.add(m); });
+    }
+    if (fences.length) {
+      const F = batcher(), fr = rng('fences');
+      fences.forEach(([p, q, len, h]) => {
+        const k = 0.8 + fr() * 0.3;
+        F.setTint([k, k, k]);
+        F.quad('fence', [p[0], 0, p[1]], [q[0], 0, q[1]], [q[0], h, q[1]], [p[0], h, p[1]], [0, 0], [len, 0], [len, 1], [0, 1]);
+      });
+      const g = F.parts.fence, fg = geo(new T.BufferGeometry());
+      fg.setAttribute('position', new T.Float32BufferAttribute(g.p, 3));
+      fg.setAttribute('normal', new T.Float32BufferAttribute(g.n, 3));
+      fg.setAttribute('uv', new T.Float32BufferAttribute(g.uv, 2));
+      fg.setAttribute('color', new T.Float32BufferAttribute(g.c, 3));
+      const fm = mat({color: '#7d6446', vertexColors: true, side: T.DoubleSide, alphaTest: 0.45}, tex.picket);
+      fm.map.repeat.set(1 / 0.75, 1);                           /* кол — каждые 25 см, по высоте — один раз */
+      const mesh = new T.Mesh(fg, fm);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+    }
+
+    /* свет: небо и послеполуденное солнце с юго-запада */
+    scene.add(new T.HemisphereLight('#e6eef3', '#7a7052', 1.2));
+    const sun = new T.DirectionalLight('#fff0d4', 2.2);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, {left: -140, right: 140, top: 140, bottom: -140, near: 10, far: 700});
+    sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.02;
+    scene.add(sun, sun.target);
+    const follow = (x, z) => {
+      sky.position.set(x, 0, z);
+      sun.position.set(x - 170, 200, z + 150);
+      sun.target.position.set(x, 0, z);
+    };
+    follow(0, 0);
+    return {scene, disposables, follow, stats: {houses: houses.length, mine: mine.length, trees: trees.length, fences: fences.length, areas: areas.length}};
+  }
+
+  function open3D(view) {
+    if (v3.ctx) close3D();
+    v3.view = view;
+    v3.el.hidden = false;
+    document.body.classList.add('v3dopen');
+    $('#v3dLoad').hidden = false;
+    $('#v3dTitle').textContent = view.n ? '«' + view.n + '»' : 'Точка обзора';
+    $('#v3dDir').textContent = 'Смотрит на ' + compass(view.az);
+    threeLoad = threeLoad || import(THREE_URL);
+    Promise.all([threeLoad, loadLayer()]).then(([T]) => {
+      if (v3.view !== view) return;
+      setTimeout(() => { if (v3.view === view && !v3.ctx) start3D(T, view); }, 30);    /* сначала показать «Строю макет…» */
+    }).catch(() => {
+      threeLoad = null;
+      close3D();
+      toast('Не загрузился 3D-движок. Проверьте интернет и попробуйте ещё раз.', 5000);
+    });
+  }
+
+  function start3D(T, view) {
+    const canvas = $('#v3dCanvas');
+    if (!v3.renderer) {
+      try {
+        v3.renderer = new T.WebGLRenderer({canvas, antialias: true, preserveDrawingBuffer: true});
+      } catch (e) {
+        close3D();
+        toast('Этот браузер не умеет показывать 3D (нет WebGL).', 5000);
+        return;
+      }
+      v3.renderer.shadowMap.enabled = true;
+      v3.renderer.shadowMap.type = T.PCFSoftShadowMap;
+    }
+    const renderer = v3.renderer;
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    const {scene, disposables, follow, stats} = build3D(T, view);
+    const camera = new T.PerspectiveCamera(60, 1, 0.3, 2500);
+    camera.rotation.order = 'YXZ';
+    /* yaw — поворот камеры: 0 смотрит на север (−z), азимут растёт по часовой стрелке */
+    const st = {yaw: -view.az * Math.PI / 180, pitch: -0.02, x: 0, z: 0, keys: {}, dirty: true, raf: 0, drag: null};
+    const size = () => {
+      const w = v3.el.clientWidth, h = v3.el.clientHeight;
+      if (!w || !h) return;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      /* по горизонтали — около 60°, как сектор на карте; на телефоне стоя по вертикали не больше 80° */
+      camera.fov = Math.max(45, Math.min(80, 2 * Math.atan(Math.tan(Math.PI / 6) / camera.aspect) * 180 / Math.PI));
+      camera.updateProjectionMatrix();
+      st.dirty = true;
+    };
+    const dirText = () => {
+      const az = normAz(-st.yaw * 180 / Math.PI);
+      $('#v3dDir').textContent = 'Смотрит на ' + compass(az) + ' · ' + az + '°' + (st.x || st.z ? ' · ' + Math.round(Math.hypot(st.x, st.z)) + ' м от точки' : '');
+    };
+    const draw = () => {
+      camera.position.set(st.x, 1.6, st.z);
+      camera.rotation.set(st.pitch, st.yaw, 0);
+      follow(st.x, st.z);
+      renderer.render(scene, camera);
+    };
+    const walk = m => {
+      st.x -= Math.sin(st.yaw) * m;
+      st.z -= Math.cos(st.yaw) * m;
+      st.dirty = true;
+    };
+    const frame = () => {
+      const k = st.keys;
+      if (k.ArrowLeft || k.KeyA) { st.yaw += 0.025; st.dirty = true; }
+      if (k.ArrowRight || k.KeyD) { st.yaw -= 0.025; st.dirty = true; }
+      const fwd = (k.ArrowUp || k.KeyW ? 1 : 0) - (k.ArrowDown || k.KeyS ? 1 : 0);
+      if (fwd) walk(0.3 * fwd);
+      if (st.dirty) {
+        st.dirty = false;
+        draw();
+        dirText();
+      }
+      st.raf = requestAnimationFrame(frame);
+    };
+    const down = e => {
+      st.drag = [e.clientX, e.clientY];
+      canvas.setPointerCapture(e.pointerId);
+      canvas.classList.add('drag');
+    };
+    const move = e => {
+      if (!st.drag) return;
+      const k = 1.2 / (v3.el.clientHeight || 600);   /* полэкрана движения — примерно треть оборота */
+      st.yaw += (e.clientX - st.drag[0]) * k * 1.4;
+      st.pitch = Math.max(-1.2, Math.min(1.2, st.pitch + (e.clientY - st.drag[1]) * k));
+      st.drag = [e.clientX, e.clientY];
+      st.dirty = true;
+    };
+    const up = () => {
+      st.drag = null;
+      canvas.classList.remove('drag');
+    };
+    const key = e => {
+      if (/^(Arrow|Key[WASD]$)/.test(e.code)) {
+        st.keys[e.code] = e.type === 'keydown';
+        e.preventDefault();
+      }
+    };
+    canvas.addEventListener('pointerdown', down);
+    canvas.addEventListener('pointermove', move);
+    canvas.addEventListener('pointerup', up);
+    canvas.addEventListener('pointercancel', up);
+    window.addEventListener('keydown', key);
+    window.addEventListener('keyup', key);
+    window.addEventListener('resize', size);
+    v3.ctx = {
+      stats, walk,
+      look: (az, pitch) => { st.yaw = -az * Math.PI / 180; if (pitch !== undefined) st.pitch = pitch; st.dirty = true; },
+      shot: () => { draw(); return canvas; },
+      stop: () => {
+        cancelAnimationFrame(st.raf);
+        canvas.removeEventListener('pointerdown', down);
+        canvas.removeEventListener('pointermove', move);
+        canvas.removeEventListener('pointerup', up);
+        canvas.removeEventListener('pointercancel', up);
+        window.removeEventListener('keydown', key);
+        window.removeEventListener('keyup', key);
+        window.removeEventListener('resize', size);
+        disposables.forEach(d => d.dispose && d.dispose());
+        renderer.renderLists.dispose();
+      }
+    };
+    size();
+    $('#v3dLoad').hidden = true;
+    frame();
+    if (!store('v3dTip')) {
+      store('v3dTip', '1');
+      toast('Ведите пальцем или мышью, чтобы осмотреться. Стрелки справа — шаг вперёд и назад.', 6000);
+    }
+  }
+
+  function close3D() {
+    if (v3.ctx) v3.ctx.stop();
+    v3.ctx = v3.view = null;
+    v3.el.hidden = true;
+    document.body.classList.remove('v3dopen');
+  }
+
+  v3.el.addEventListener('click', e => {
+    const b = e.target.closest('[data-v3]');
+    if (!b) return;
+    const a = b.dataset.v3, view = v3.view;
+    if (a === 'close') {
+      close3D();
+    } else if ((a === 'fwd' || a === 'back') && v3.ctx) {
+      v3.ctx.walk(a === 'fwd' ? 5 : -5);
+    } else if (a === 'save' && v3.ctx) {
+      v3.ctx.shot().toBlob(blob => {
+        if (!blob) return;
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'vid-1739-' + (view && view.n ? view.n.replace(/[^\wа-яё-]+/gi, '-').replace(/^-+|-+$/g, '') || view.id : view ? view.id : 'kadr') + '.png';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+      }, 'image/png');
+    }
+  });
+
   /* «Править разметку»: участки обводятся по точкам крестиком, улицы проводятся линией.
      Всё хранится в браузере; кнопкой «Скопировать» правки отдаются текстом. */
-  const editPanel = $('#edit'), editKinds = $('#editKinds'), editText = $('#editText'), editName = $('#editName'), editBtns = $('#editBtns');
+  const editPanel = $('#edit'), editKinds = $('#editKinds'), editHouse = $('#editHouse'), editText = $('#editText'), editName = $('#editName'), editBtns = $('#editBtns');
   const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const pushUndo = () => {
     ed.undo.push(JSON.stringify(edits));
     if (ed.undo.length > 60) ed.undo.shift();
   };
-  const drawing = () => ed.mode === 'area' || ed.mode === 'street';
+  const drawing = () => ['area', 'house', 'view', 'street'].includes(ed.mode);
+  /* Азимут от точки a к точке b ([широта, долгота]), градусы от севера по часовой стрелке. */
+  const bearing = (a, b) => Math.atan2((b[1] - a[1]) * Math.cos(a[0] * Math.PI / 180), b[0] - a[0]) * 180 / Math.PI;
+  /* Дом по трём точкам: A и B — углы вдоль фасада, C задаёт глубину. Прямоугольник строится в метрах
+     на сегодняшней карте (план 1739 года местами растянут) и переводится обратно в пиксели плана. */
+  function houseRect(pts) {
+    const ll = [0, 2, 4].map(i => warp.toMap(pts[i], pts[i + 1])), k = 111320 * Math.cos(ll[0][0] * Math.PI / 180);
+    const [a, b, c] = ll.map(q => [(q[1] - ll[0][1]) * k, (q[0] - ll[0][0]) * 110574]);
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len < 1) return null;
+    const n = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len], d = (c[0] - a[0]) * n[0] + (c[1] - a[1]) * n[1];
+    if (Math.abs(d) < 1) return null;
+    const back = q => warp.toPlan(ll[0][0] + q[1] / 110574, ll[0][1] + q[0] / k);
+    const c2 = back([b[0] + n[0] * d, b[1] + n[1] * d]), d2 = back([a[0] + n[0] * d, a[1] + n[1] * d]);
+    return c2 && d2 ? [pts[0], pts[1], pts[2], pts[3], r10(c2[0]), r10(c2[1]), r10(d2[0]), r10(d2[1])] : null;
+  }
   const savedEdits = () => {
     try {
       const e = JSON.parse(store(EDIT_KEY) || 'null');
-      return e ? (e.add || []).length + (e.st || []).length + (e.del || []).length + (e.hideAuto ? 1 : 0) : 0;
+      return e ? (e.add || []).length + (e.st || []).length + (e.vp || []).length + (e.del || []).length + (e.hideAuto ? 1 : 0) : 0;
     } catch (x) {
       return 0;
     }
@@ -1287,31 +2103,48 @@ if (!window.L) {
 
   function renderEdit() {
     const m = ed.mode, n = ed.pts.length / 2, sa = m === 'sel' && ed.sel && ed.sel.area, ss = m === 'sel' && ed.sel && ed.sel.street;
+    const sv = m === 'sel' && ed.sel && ed.sel.view, sh = sa && sa.k === 'h';
     const curK = sa ? sa.k : ed.kind;
-    editKinds.hidden = !(m === 'area' || sa);
-    editKinds.innerHTML = KIND_CODES.map(k => '<button type="button" class="chip" data-ed="kind" data-k="' + k + '" aria-pressed="' + (k === curK) + '">' +
+    editKinds.hidden = !(m === 'area' || (sa && !sh));
+    editKinds.innerHTML = KIND_CODES.filter(k => k !== 'h').map(k => '<button type="button" class="chip" data-ed="kind" data-k="' + k + '" aria-pressed="' + (k === curK) + '">' +
       '<i style="background:' + KINDS[k].color + '"></i>' + KINDS[k].chip + '</button>').join('');
-    editName.hidden = !(m === 'street' || ss);
+    /* Свойства дома: для нового — те, что выбраны сейчас, для выбранного — его собственные. */
+    const hh = sh ? sa.h : m === 'house' ? ed.house : null;
+    editHouse.hidden = !hh;
+    if (hh) editHouse.innerHTML = Object.entries({t: 'Тип', fl: 'Этажей', rf: 'Крыша', src: 'Откуда известно'}).map(([key, label]) => '<b>' + label + '</b>' +
+      HOUSE[key].map(val => '<button type="button" class="chip" data-ed="hattr" data-key="' + key + '" data-val="' + val + '" aria-pressed="' + (hh[key] === val) + '">' +
+        HOUSE_CHIP[key][val] + '</button>').join('')).join('');
+    editName.hidden = !(m === 'street' || ss || m === 'view');
+    editName.placeholder = m === 'view' ? 'Название точки, например «У кирхи»' : 'Название улицы, если известно';
     if (ss && document.activeElement !== editName) editName.value = ss.n;
     const btn = (act, label, cls, off) => '<button class="btn ' + (cls || 'quiet') + '" type="button" data-ed="' + act + '"' + (off ? ' disabled' : '') + '>' + label + '</button>';
     const count = editsCount(edits);
     if (drawing()) {
-      editText.innerHTML = m === 'area'
-        ? '<b>Участок, точек: ' + n + '.</b> Наводите крестик на углы по порядку и нажимайте «Точка». Чтобы замкнуть, наведите на первую точку.'
-        : '<b>Улица, точек: ' + n + '.</b> Ставьте точки по середине улицы, на каждом изгибе.';
+      editText.innerHTML = m === 'view'
+        ? (n ? '<b>Куда смотрит человек?</b> Наведите крестик в сторону взгляда и нажмите «Точка».'
+          : '<b>Точка обзора.</b> Наведите крестик туда, где стоит человек, и нажмите «Точка».')
+        : m === 'house'
+          ? '<b>Дом, точек: ' + n + ' из 3.</b> Первые две — углы вдоль фасада, третья — глубина дома.'
+          : m === 'area'
+            ? '<b>Участок, точек: ' + n + '.</b> Наводите крестик на углы по порядку и нажимайте «Точка». Чтобы замкнуть, наведите на первую точку.'
+            : '<b>Улица, точек: ' + n + '.</b> Ставьте точки по середине улицы, на каждом изгибе.';
       editBtns.innerHTML = btn('point', 'Точка', 'primary') + btn('back', 'Убрать точку', '', !n) +
-        btn('finish', 'Готово', '', n < (m === 'area' ? 3 : 2)) + btn('cancel', n ? 'Отмена' : 'Закрыть');
+        (m === 'area' || m === 'street' ? btn('finish', 'Готово', '', n < (m === 'area' ? 3 : 2)) : '') + btn('cancel', n ? 'Отмена' : 'Закрыть');
+    } else if (sv) {
+      editText.innerHTML = '<b>Точка обзора' + (sv.n ? ' «' + esc(sv.n) + '»' : '') + '</b> — смотрит на ' + compass(sv.az) + '.';
+      editBtns.innerHTML = btn('look3d', 'Посмотреть в 3D', 'primary') + btn('delete', 'Удалить') + btn('close', 'Закрыть');
     } else if (sa) {
-      editText.innerHTML = '<b>' + KINDS[sa.k].name + '</b> — ' + (sa.id[0] === 'a' ? 'автоматическая разметка' : 'ваша разметка') +
-        '.<small>Нажмите другой цвет, чтобы перекрасить.</small>';
+      editText.innerHTML = '<b>' + (sh ? HOUSE_T[sa.h.t] : KINDS[sa.k].name) + '</b> — ' + (sa.id[0] === 'a' ? 'автоматическая разметка' : 'ваша разметка') +
+        '.<small>' + (sh ? 'Тип, этажи, крышу и источник можно поменять.' : 'Нажмите другой цвет, чтобы перекрасить.') + '</small>';
       editBtns.innerHTML = btn('delete', 'Удалить') + btn('close', 'Закрыть');
     } else if (ss) {
       editText.innerHTML = '<b>Улица' + (ss.n ? ' «' + esc(ss.n) + '»' : '') + '.</b><small>Название можно поменять.</small>';
       editBtns.innerHTML = btn('rename', 'Сохранить название', 'primary') + btn('delete', 'Удалить') + btn('close', 'Закрыть');
     } else {
-      editText.innerHTML = 'Нажмите на участок или улицу, чтобы перекрасить или удалить. Или начните новые.<small>' +
+      editText.innerHTML = 'Нажмите на участок, дом или улицу, чтобы поправить или удалить. Или начните новые: «Обзор» ставит человечка, который смотрит в 3D.<small>' +
         (count ? 'Ваших правок: ' + count + '. ' : '') + (edits.hideAuto ? 'Автоматическая разметка убрана.' : 'Правки сохраняются в этом браузере.') + '</small>';
-      editBtns.innerHTML = btn('area', 'Участок', 'primary') + btn('street', 'Улица') + (ed.undo.length ? btn('undo', 'Отменить') : '') + btn('done', 'Готово') +
+      editBtns.innerHTML = btn('area', 'Участок', 'primary') + btn('house', 'Дом') + btn('view', 'Обзор') + btn('street', 'Улица') +
+        (ed.undo.length ? btn('undo', 'Отменить') : '') + btn('done', 'Готово') +
         '<span class="break"></span>' + btn('auto', edits.hideAuto ? 'Вернуть автоматическую разметку' : 'Убрать автоматическую разметку');
     }
     fitPanel(editPanel);
@@ -1355,8 +2188,10 @@ if (!window.L) {
     ed.preview.clearLayers();
     ed.rubber = ed.snapMark = null;
     if (!ed.on || !drawing()) return;
-    const ll = ringLatLngs(ed.pts), col = ed.mode === 'area' ? KINDS[ed.kind].color : '#5b4636';
-    if (ed.mode === 'area' && ll.length >= 3) {
+    const ll = ringLatLngs(ed.pts), col = ed.mode === 'area' ? KINDS[ed.kind].color : ed.mode === 'house' ? KINDS.h.color : ed.mode === 'view' ? '#1d1a16' : '#5b4636';
+    if (ed.mode === 'view' && ll.length) {
+      viewMarks([ed.pts[0], ed.pts[1]], 0, {}).slice(1, 2).forEach(x => x.addTo(ed.preview));
+    } else if (ed.mode === 'area' && ll.length >= 3) {
       L.polygon(ll, {color: col, weight: 2, dashArray: '6 5', fillColor: col, fillOpacity: 0.25, interactive: false}).addTo(ed.preview);
     } else if (ll.length >= 2) {
       L.polyline(ll, {color: col, weight: ed.mode === 'street' ? 5 : 2, dashArray: ed.mode === 'street' ? null : '6 5', interactive: false}).addTo(ed.preview);
@@ -1389,10 +2224,19 @@ if (!window.L) {
 
   function drawRubber() {
     if (!ed.on || !drawing() || !ed.rubber) return;
-    const t = snapTarget(), n = ed.pts.length;
+    const t = snapTarget(), n = ed.pts.length, aim = t ? t.ll : aimLatLng();
     if (t) ed.snapMark.setLatLng(t.ll).addTo(ed.preview);
     else ed.snapMark.remove();
-    ed.rubber.setLatLngs(n ? [warp.toMap(ed.pts[n - 2], ed.pts[n - 1]), t ? t.ll : aimLatLng()] : []);
+    if (ed.mode === 'house' && n === 4) {                  /* дом: прямоугольник до крестика */
+      const uv = t ? [t.u, t.v] : warp.toPlan(aim.lat, aim.lng), r = uv && houseRect(ed.pts.concat(uv));
+      ed.rubber.setLatLngs(r ? ringLatLngs(r.concat(r.slice(0, 2))) : []);
+    } else if (ed.mode === 'view' && n === 2) {            /* человечек: сектор взгляда к крестику */
+      const p = warp.toMap(ed.pts[0], ed.pts[1]), az = bearing(p, [aim.lat, aim.lng]), fan = [p];
+      for (let a = az - VIEW_FOV / 2; a <= az + VIEW_FOV / 2 + 0.01; a += 5) fan.push(offsetLatLng(p, a, VIEW_LEN));
+      ed.rubber.setLatLngs(fan.concat([p]));
+    } else {
+      ed.rubber.setLatLngs(n ? [warp.toMap(ed.pts[n - 2], ed.pts[n - 1]), aim] : []);
+    }
   }
 
   function addPoint() {
@@ -1410,6 +2254,45 @@ if (!window.L) {
       v = r10(uv[1]);
     }
     ed.pts.push(u, v);
+    if (ed.mode === 'house' && ed.pts.length === 6) { finishHouse(); return; }
+    if (ed.mode === 'view' && ed.pts.length === 4) { finishView(); return; }
+    drawPreview();
+    renderEdit();
+  }
+
+  function finishHouse() {
+    const r = houseRect(ed.pts);
+    if (!r) {
+      ed.pts.length = 4;
+      toast('Дом получился слишком узким: третью точку поставьте дальше от фасада.', 4000);
+    } else {
+      pushUndo();
+      edits.add.push({id: newId('u'), k: 'h', rs: [r], h: Object.assign({}, ed.house)});
+      ed.pts = [];
+      editsChanged();
+      toast('Дом сохранён. Можно ставить следующий.', 2500);
+    }
+    drawPreview();
+    renderEdit();
+  }
+
+  function finishView() {
+    const a = warp.toMap(ed.pts[0], ed.pts[1]), b = warp.toMap(ed.pts[2], ed.pts[3]);
+    if (L.latLng(a).distanceTo(b) < 2) {
+      ed.pts.length = 2;
+      toast('Направление не понять: отведите крестик подальше от человечка.', 4000);
+    } else {
+      pushUndo();
+      const id = newId('v');
+      edits.vp.push({id, n: editName.value.trim().slice(0, 60), p: [ed.pts[0], ed.pts[1]], az: normAz(bearing(a, b))});
+      editName.value = '';
+      ed.pts = [];
+      editsChanged();
+      reselect({view: id});
+      drawPreview();
+      toast('Точка обзора сохранена. «Посмотреть в 3D» — вид её глазами.', 4000);
+      return;
+    }
     drawPreview();
     renderEdit();
   }
@@ -1442,8 +2325,8 @@ if (!window.L) {
 
   function editTap(ll) {
     if (drawing()) return;
-    const s = streetAt(ll), uv = warp.toPlan(ll.lat, ll.lng), f = s || !uv ? null : areaAt(uv[0], uv[1]);
-    ed.sel = s ? {street: s} : f ? {area: f} : null;
+    const vw = viewAt(ll), s = vw ? null : streetAt(ll), uv = warp.toPlan(ll.lat, ll.lng), f = vw || s || !uv ? null : areaAt(uv[0], uv[1]);
+    ed.sel = vw ? {view: vw} : s ? {street: s} : f ? {area: f} : null;
     ed.mode = ed.sel ? 'sel' : 'idle';
     setHighlight(ed.sel);
     renderEdit();
@@ -1453,7 +2336,8 @@ if (!window.L) {
   function reselect(want) {
     const f = want && want.area ? merged.areas.find(x => x.id === want.area) : null;
     const s = want && want.street ? merged.streets.find(x => x.id === want.street) : null;
-    ed.sel = f ? {area: f} : s ? {street: s} : null;
+    const v = want && want.view ? merged.views.find(x => x.id === want.view) : null;
+    ed.sel = f ? {area: f} : s ? {street: s} : v ? {view: v} : null;
     ed.mode = ed.sel ? 'sel' : 'idle';
     setHighlight(ed.sel);
     renderEdit();
@@ -1480,7 +2364,7 @@ if (!window.L) {
     const t = ed.sel;
     if (!t) return;
     pushUndo();
-    const id = (t.area || t.street).id, list = t.area ? edits.add : edits.st, i = list.findIndex(x => x.id === id);
+    const id = (t.area || t.street || t.view).id, list = t.area ? edits.add : t.street ? edits.st : edits.vp, i = list.findIndex(x => x.id === id);
     if (i >= 0) list.splice(i, 1);
     else edits.del.push(id);
     editsChanged();
@@ -1504,6 +2388,29 @@ if (!window.L) {
     editsChanged();
     reselect({street: id});
     toast('Название сохранено.', 2000);
+  }
+
+  function setHouseAttr(key, raw) {
+    const val = key === 'fl' ? Number(raw) : raw, a = ed.sel && ed.sel.area;
+    if (!(a && a.k === 'h')) {
+      ed.house = Object.assign({}, ed.house, {[key]: val});
+      store('editHouse', JSON.stringify(ed.house));
+      renderEdit();
+      return;
+    }
+    if (a.h[key] === val) return;
+    pushUndo();
+    const mine = edits.add.find(x => x.id === a.id);
+    let id = a.id;
+    if (mine) {
+      mine.h = Object.assign({}, mine.h, {[key]: val});
+    } else {
+      id = newId('u');
+      edits.del.push(a.id);
+      edits.add.push({id, k: 'h', rs: a.rings.map(r => Array.from(r, r10)), h: Object.assign({}, a.h, {[key]: val})});
+    }
+    editsChanged();
+    reselect({area: id});
   }
 
   function toggleAuto(b) {
@@ -1545,10 +2452,14 @@ if (!window.L) {
         drawPreview();
         renderEdit();
       }
-    } else if (a === 'area' || a === 'street') {
+    } else if (a === 'hattr') {
+      setHouseAttr(t.dataset.key, t.dataset.val);
+    } else if (a === 'look3d') {
+      if (ed.sel && ed.sel.view) open3D(ed.sel.view);
+    } else if (a === 'area' || a === 'street' || a === 'house' || a === 'view') {
       Object.assign(ed, {mode: a, pts: [], sel: null});
       setHighlight(null);
-      if (a === 'street') editName.value = '';
+      if (a === 'street' || a === 'view') editName.value = '';
       drawPreview();
       renderEdit();
       if (a === 'area' && !store('snapTip')) {
@@ -1587,7 +2498,8 @@ if (!window.L) {
   function openEdits() {
     const n = editsCount(edits);
     openSheet('<h2>Ваша разметка</h2>' + (n
-      ? '<p>Участков: ' + edits.add.length + ', улиц: ' + edits.st.length + (edits.del.length ? ', удалено или перекрашено: ' + edits.del.length : '') +
+      ? '<p>Участков: ' + edits.add.filter(a => a.k !== 'h').length + ', домов: ' + edits.add.filter(a => a.k === 'h').length + ', улиц: ' + edits.st.length +
+        ', точек обзора: ' + edits.vp.length + (edits.del.length ? ', удалено или изменено: ' + edits.del.length : '') +
         (edits.hideAuto ? '. Автоматическая разметка убрана' : '') + '.</p>' +
         '<p>Правки сохранены в этом браузере и видны только здесь. Чтобы они появились у всех, скопируйте их или скачайте файлом и пришлите автору карты.</p>' +
         '<textarea id="editsText" readonly rows="5" aria-label="Правки разметки"></textarea>' +
@@ -1838,7 +2750,8 @@ if (!window.L) {
   });
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
-    if (sheet.classList.contains('open')) closeSheet();
+    if (v3.view) close3D();
+    else if (sheet.classList.contains('open')) closeSheet();
     else if (cal.on) stopCalib();
     else if (ed.on && ed.pts.length) { ed.pts = []; drawPreview(); renderEdit(); }
     else if (ed.on) stopEdit();

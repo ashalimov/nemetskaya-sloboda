@@ -8,9 +8,17 @@ function applyEdits(d, e) {
   d.f = d.f.filter(f => !del.has(f[0]) && !(e.hideAuto && String(f[0])[0] === 'a'));
   if (d.notes) for (const id of Object.keys(d.notes)) if (!d.f.some(f => f[0] === id)) delete d.notes[id];
   if (d.proj) d.proj = d.proj.filter(id => d.f.some(f => f[0] === id));
+  if (d.houses) for (const id of Object.keys(d.houses)) if (!d.f.some(f => f[0] === id)) delete d.houses[id];
   for (const a of e.add || []) {
-    if (!d.f.some(f => f[0] === a.id)) d.f.push([a.id, a.k, ...a.rs.map(r => r.map(x => Math.round(x * q)))]);
+    if (d.f.some(f => f[0] === a.id)) continue;
+    d.f.push([a.id, a.k, ...a.rs.map(r => r.map(x => Math.round(x * q)))]);
+    if (a.k === 'h') (d.houses = d.houses || {})[a.id] = a.h;      // дом: тип, этажи, крыша, источник
   }
+  d.vp = (d.vp || []).filter(v => !del.has(v[0]));                 // точки обзора: [id, название, [u, v], азимут]
+  for (const v of e.vp || []) {
+    if (!d.vp.some(x => x[0] === v.id)) d.vp.push([v.id, v.n || '', v.p.map(x => Math.round(x * q)), v.az]);
+  }
+  if (!d.vp.length) delete d.vp;
   d.s = (d.s || []).filter(s => !del.has(s[0]));
   for (const s of e.st || []) {
     if (!d.s.some(x => x[0] === s.id)) d.s.push([s.id, s.n || '', s.p.map(x => Math.round(x * q))]);
@@ -24,8 +32,8 @@ if (require.main === module) {
   const t = fs.readFileSync(editsPath, 'utf8');
   const e = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
   if (!e.layer1739edits) throw new Error('not an edits file');
-  const before = [d.f.length, (d.s || []).length];
+  const before = [d.f.length, (d.s || []).length, (d.vp || []).length];
   fs.writeFileSync(layerPath, JSON.stringify(applyEdits(d, e)));
-  console.log(`areas ${before[0]} → ${d.f.length}, streets ${before[1]} → ${d.s.length}`);
+  console.log(`areas ${before[0]} → ${d.f.length}, streets ${before[1]} → ${d.s.length}, views ${before[2]} → ${(d.vp || []).length}`);
 }
 module.exports = {applyEdits};

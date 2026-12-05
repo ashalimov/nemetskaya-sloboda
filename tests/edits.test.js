@@ -78,5 +78,34 @@ test('baking into the file, then the same edits in a browser are recognised as d
   assert.strictEqual(m.areas[m.areas.length - 1].rings[0][0], 900);
 });
 
+test('houses keep their kind (type, floors, roof, source); viewpoints keep place and direction; both bake into the file', () => {
+  const e = L.cleanEdits({layer1739edits: 1, del: [], st: [],
+    add: [{id: 'u5', k: 'h', rs: [square(950, 650, 6)], h: {t: 'euro', fl: 2, rf: 'hip', src: 'doc'}},
+          {id: 'u6', k: 'h', rs: [square(970, 650, 6)], h: {t: 'castle', fl: 9}}],
+    vp: [{id: 'v1', n: 'У кирхи', p: [960, 700], az: -45}, {id: 'v2', p: [1, 2, 3, 4], az: 0}, {id: 'v3', p: [960, 700], az: 'север'}]}, file);
+  assert.deepStrictEqual(e.add[0].h, {t: 'euro', fl: 2, rf: 'hip', src: 'doc'});
+  assert.deepStrictEqual(e.add[1].h, {t: 'izba', fl: 1, rf: 'gable', src: 'guess'});     // unknown values fall back to defaults
+  assert.deepStrictEqual(e.vp, [{id: 'v1', n: 'У кирхи', p: [960, 700], az: 315}]);
+  assert.strictEqual(L.editsCount(e), 3);
+  assert.deepStrictEqual(L.cleanEdits(L.parseEditsText(L.editsText(e)), file), e);
+  const m = L.mergeLayer(file, e);
+  assert.deepStrictEqual(m.areas.find(a => a.id === 'u5').h.t, 'euro');
+  assert.deepStrictEqual(m.views.map(v => [v.id, v.az]), [['v1', 315]]);
+  const baked = applyEdits(JSON.parse(JSON.stringify(raw)), e);
+  assert.deepStrictEqual(baked.houses.u5, {t: 'euro', fl: 2, rf: 'hip', src: 'doc'});
+  assert.deepStrictEqual(baked.vp, [['v1', 'У кирхи', [1920, 1400], 315]]);
+  const file2 = L.parseLayerFile(baked);
+  assert.strictEqual(L.editsCount(L.cleanEdits(e, file2)), 0);                            // all of it is in the file now
+  const m2 = L.mergeLayer(file2, L.noEdits());
+  assert.deepStrictEqual(m2.areas.find(a => a.id === 'u5').h, {t: 'euro', fl: 2, rf: 'hip', src: 'doc'});
+  assert.deepStrictEqual(m2.views, [{id: 'v1', n: 'У кирхи', p: [960, 700], az: 315}]);
+  const m3 = L.mergeLayer(file2, L.cleanEdits({layer1739edits: 1, del: ['v1', 'u5']}, file2));  // deleting from the file
+  assert.strictEqual(m3.views.length, 0);
+  assert(!m3.areas.some(a => a.id === 'u5'));
+  const again = applyEdits(JSON.parse(JSON.stringify(baked)), {del: ['v1', 'u5']});
+  assert.strictEqual(again.vp, undefined);
+  assert.strictEqual(again.houses.u5, undefined);
+});
+
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
 process.exit(failures ? 1 : 0);

@@ -1,7 +1,7 @@
 """Builds layer1739.json — areas of the 1739 plan by colour: постройки, церкви, поселения, сады/рощи, регулярные сады, луга, реки/пруды.
 
 Usage: python3 tools/build_layer.py plan1739-basmanny.jpg layer1739.json   (needs numpy and opencv-python)
-Format v2: f = [id, kind, ring, hole…] with ids a0, a1… (hand-made u… areas, streets s and notes {id: text} from an existing file are kept); s = streets [id, name, points]; proj = ids of areas the plan draws as a project, not as surveyed (PROJECT_ZONES); notes = {id: text} (AREA_NOTES). Coordinates are plan-image pixels ×q (q = 2), so the page projects them through the same correction as the plan.
+Format v2: f = [id, kind, ring, hole…] with ids a0, a1… (hand-made u… areas, streets s and notes {id: text} from an existing file are kept); s = streets [id, name, points]; proj = ids of areas the plan draws as a project, not as surveyed (PROJECT_ZONES); notes = {id: text} (AREA_NOTES); houses = {id: {t, fl, rf, src}} for hand-drawn houses (kind h); vp = viewpoints [id, name, [u, v], azimuth]. Coordinates are plan-image pixels ×q (q = 2), so the page projects them through the same correction as the plan.
 Colour key follows the plan's hand colouring as read for this project; water corridors and church symbols were checked by eye.
 """
 import sys
@@ -222,6 +222,9 @@ for (u, v), text in AREA_NOTES:
             notes['a%d' % i] = text
 notes.update({k: v for k, v in old.get('notes', {}).items() if any(str(f[0]) == k for f in keep)})
 if notes: out['notes'] = notes
+houses = {k: v for k, v in old.get('houses', {}).items() if any(str(f[0]) == k for f in keep)}   # hand-drawn houses keep their kind
+if houses: out['houses'] = houses
+if old.get('vp'): out['vp'] = old['vp']                                                        # viewpoints are hand-made too
 json.dump(out, open(sys.argv[2], 'w', encoding='utf-8'), separators=(',', ':'), ensure_ascii=False)
 raw = open(sys.argv[2], 'rb').read()
 print('features', len(feats), 'vertices', nverts, 'size', len(raw), 'gzip', len(gzip.compress(raw)))
