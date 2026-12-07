@@ -85,7 +85,7 @@ test('houses keep their kind (type, floors, roof, source); viewpoints keep place
     vp: [{id: 'v1', n: 'У кирхи', p: [960, 700], az: -45}, {id: 'v2', p: [1, 2, 3, 4], az: 0}, {id: 'v3', p: [960, 700], az: 'север'}]}, file);
   assert.deepStrictEqual(e.add[0].h, {t: 'euro', fl: 2, rf: 'hip', src: 'doc'});
   assert.deepStrictEqual(e.add[1].h, {t: 'izba', fl: 1, rf: 'gable', src: 'guess'});     // unknown values fall back to defaults
-  assert.deepStrictEqual(e.vp, [{id: 'v1', n: 'У кирхи', p: [960, 700], az: 315}]);
+  assert.deepStrictEqual(e.vp, [{id: 'v1', n: 'У кирхи', p: [960, 700], az: 315, pt: 0}]);
   assert.strictEqual(L.editsCount(e), 3);
   assert.deepStrictEqual(L.cleanEdits(L.parseEditsText(L.editsText(e)), file), e);
   const m = L.mergeLayer(file, e);
@@ -98,13 +98,28 @@ test('houses keep their kind (type, floors, roof, source); viewpoints keep place
   assert.strictEqual(L.editsCount(L.cleanEdits(e, file2)), 0);                            // all of it is in the file now
   const m2 = L.mergeLayer(file2, L.noEdits());
   assert.deepStrictEqual(m2.areas.find(a => a.id === 'u5').h, {t: 'euro', fl: 2, rf: 'hip', src: 'doc'});
-  assert.deepStrictEqual(m2.views, [{id: 'v1', n: 'У кирхи', p: [960, 700], az: 315}]);
+  assert.deepStrictEqual(m2.views, [{id: 'v1', n: 'У кирхи', p: [960, 700], az: 315, pt: 0}]);
   const m3 = L.mergeLayer(file2, L.cleanEdits({layer1739edits: 1, del: ['v1', 'u5']}, file2));  // deleting from the file
   assert.strictEqual(m3.views.length, 0);
   assert(!m3.areas.some(a => a.id === 'u5'));
   const again = applyEdits(JSON.parse(JSON.stringify(baked)), {del: ['v1', 'u5']});
   assert.strictEqual(again.vp, undefined);
   assert.strictEqual(again.houses.u5, undefined);
+});
+
+test('«Запомнить вид»: a viewpoint may look up or down; the tilt survives copying and baking, and is clamped', () => {
+  const e = L.cleanEdits({layer1739edits: 1, del: [], add: [], st: [],
+    vp: [{id: 'v7', n: 'Купол', p: [960, 700], az: 10, pt: 12.4}, {id: 'v8', p: [961, 700], az: 0, pt: -95}, {id: 'v9', p: [962, 700], az: 0, pt: 'вверх'}]}, file);
+  assert.deepStrictEqual(e.vp.map(v => v.pt), [12, -60, 0]);
+  assert.deepStrictEqual(L.cleanEdits(L.parseEditsText(L.editsText(e)), file), e);
+  assert.deepStrictEqual(L.mergeLayer(file, e).views.map(v => v.pt), [12, -60, 0]);
+  const baked = applyEdits(JSON.parse(JSON.stringify(raw)), e);
+  assert.deepStrictEqual(baked.vp, [['v7', 'Купол', [1920, 1400], 10, 12], ['v8', '', [1922, 1400], 0, -60], ['v9', '', [1924, 1400], 0]]);
+  assert.deepStrictEqual(L.parseLayerFile(baked).views.map(v => [v.id, v.pt]), [['v7', 12], ['v8', -60], ['v9', 0]]);
+  // moving a baked viewpoint is a deletion plus a new one, like any other change to the file
+  const moved = L.cleanEdits({layer1739edits: 1, del: ['v7'], vp: [{id: 'v10', n: 'Купол', p: [970, 705], az: 20, pt: 5}]}, L.parseLayerFile(baked));
+  const m = L.mergeLayer(L.parseLayerFile(baked), moved);
+  assert.deepStrictEqual(m.views.map(v => [v.id, v.az, v.pt]), [['v8', 0, -60], ['v9', 0, 0], ['v10', 20, 5]]);
 });
 
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');

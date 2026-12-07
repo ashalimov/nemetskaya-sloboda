@@ -14,9 +14,12 @@ function applyEdits(d, e) {
     d.f.push([a.id, a.k, ...a.rs.map(r => r.map(x => Math.round(x * q)))]);
     if (a.k === 'h') (d.houses = d.houses || {})[a.id] = a.h;      // дом: тип, этажи, крыша, источник
   }
-  d.vp = (d.vp || []).filter(v => !del.has(v[0]));                 // точки обзора: [id, название, [u, v], азимут]
+  d.vp = (d.vp || []).filter(v => !del.has(v[0]));                 // точки обзора: [id, название, [u, v], азимут, наклон взгляда]
   for (const v of e.vp || []) {
-    if (!d.vp.some(x => x[0] === v.id)) d.vp.push([v.id, v.n || '', v.p.map(x => Math.round(x * q)), v.az]);
+    if (d.vp.some(x => x[0] === v.id)) continue;
+    const row = [v.id, v.n || '', v.p.map(x => Math.round(x * q)), v.az];
+    if (v.pt) row.push(v.pt);                                       // наклон пишется, только если смотрят вверх или вниз
+    d.vp.push(row);
   }
   if (!d.vp.length) delete d.vp;
   d.s = (d.s || []).filter(s => !del.has(s[0]));

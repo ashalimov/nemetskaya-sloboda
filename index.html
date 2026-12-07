@@ -133,6 +133,18 @@ body.v3dopen .toast{z-index:1600;top:calc(env(safe-area-inset-top,0px) + 84px)}
 .v3d-walk{position:absolute;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 64px);display:flex;flex-direction:column;gap:8px}
 .v3d-walk .btn{width:48px;height:48px;padding:0;font-size:18px}
 .v3d-foot{position:absolute;left:12px;right:76px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.v3d-acts{display:flex;flex-wrap:wrap;gap:8px}
+.v3d-acts .btn{display:inline-flex;align-items:center;gap:6px}
+.v3d-acts svg{width:16px;height:16px;fill:currentColor;flex:none}
+.v3d-ai{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top,0px) + 12px) 12px calc(env(safe-area-inset-bottom,0px) + 12px);background:rgba(29,26,22,.45)}
+.v3d-ai[hidden]{display:none}
+.v3d-ai-card{width:100%;max-width:620px;max-height:100%;overflow:auto;padding:14px;border-radius:16px;background:#fffbe9;color:#1d1a16;font:15px/1.35 "PT Sans",system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.25)}
+.v3d-ai-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:17px}
+.v3d-ai-card img{display:block;width:100%;aspect-ratio:1344/768;border-radius:10px;background:#cfe0ea}
+.v3d-ai-lead{margin:10px 0 6px;color:#5a5349;font-size:13px}
+.v3d-ai-card textarea{box-sizing:border-box;width:100%;padding:8px 10px;border:1px solid #d8cfb8;border-radius:10px;background:#fff;color:#1d1a16;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
+.v3d-ai-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.v3d-ai-note{margin:10px 0 0;color:#5a5349;font-size:12px}
 .v3d-note{margin:0;padding:6px 10px;border-radius:10px;background:rgba(255,251,233,.85);color:#3b352d;font:12px/1.3 "PT Sans",system-ui,sans-serif}
 .v3d-load{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;padding:10px 16px;border-radius:12px;background:rgba(29,26,22,.85);color:#fff;font:15px "PT Sans",system-ui,sans-serif}
 .v3d-load[hidden]{display:none}
@@ -222,8 +234,27 @@ body.v3dopen .toast{z-index:1600;top:calc(env(safe-area-inset-top,0px) + 84px)}
   </div>
   <div class="v3d-walk"><button class="btn" type="button" data-v3="fwd" aria-label="Шаг вперёд">▲</button><button class="btn" type="button" data-v3="back" aria-label="Шаг назад">▼</button></div>
   <div class="v3d-foot">
-    <button class="btn" type="button" data-v3="save">Сохранить кадр</button>
+    <div class="v3d-acts">
+      <button class="btn" type="button" data-v3="remember" title="Точка обзора переедет сюда и будет смотреть так же"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>Запомнить вид</button>
+      <button class="btn" type="button" data-v3="ai" title="Кадр, глубина, «что где» и подсказка для модели"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3l1.9 5.1L17 10l-5.1 1.9L10 17l-1.9-5.1L3 10l5.1-1.9zM18 14l.9 2.1L21 17l-2.1.9L18 20l-.9-2.1L15 17l2.1-.9z"/></svg>Для ИИ</button>
+      <button class="btn" type="button" data-v3="save">Сохранить кадр</button>
+    </div>
     <p class="v3d-note">Макет по разметке плана 1739 года. Дома, которых нет в разметке, — условные; полупрозрачные — задуманные по проекту.</p>
+  </div>
+  <div class="v3d-ai" id="v3dAi" hidden>
+    <div class="v3d-ai-card" role="dialog" aria-label="Набор для ИИ">
+      <div class="v3d-ai-head"><b>Для ИИ</b><button class="btn quiet" type="button" data-v3="aiclose">Закрыть</button></div>
+      <img id="v3dAiImg" alt="Кадр для модели">
+      <p class="v3d-ai-lead">Подсказка для модели — по-английски, его модели понимают лучше. Её можно поправить.</p>
+      <textarea id="v3dAiText" rows="8" spellcheck="false" aria-label="Подсказка для модели"></textarea>
+      <div class="v3d-ai-btns">
+        <button class="btn primary" type="button" data-v3="aicopyimg">Скопировать картинку</button>
+        <button class="btn" type="button" data-v3="aicopytext">Скопировать подсказку</button>
+        <button class="btn" type="button" data-v3="aishare" hidden>Поделиться</button>
+        <button class="btn" type="button" data-v3="aizip">Скачать набор</button>
+      </div>
+      <p class="v3d-ai-note">В наборе: кадр, карта глубины, карта «что где», подсказка и где стоит точка. Модели-редакторы берут кадр и подсказку, ControlNet — глубину и «что где».</p>
+    </div>
   </div>
   <p class="v3d-load" id="v3dLoad">Строю макет…</p>
 </section>
@@ -597,6 +628,7 @@ function cleanHouse(h) {
 }
 /* Азимут взгляда: градусы от севера по часовой стрелке. */
 const normAz = a => Math.round(((Number(a) % 360) + 360) % 360);
+const cleanPt = a => Math.max(-60, Math.min(60, Math.round(Number(a) || 0)));     /* наклон взгляда, градусы: вверх — плюс */
 
 function ringBox(r) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -615,7 +647,7 @@ function parseLayerFile(d) {
   const notes = d.notes && typeof d.notes === 'object' && !Array.isArray(d.notes) ? d.notes : {};
   /* proj — участки, которые план рисует по проекту, а не с натуры (по П. В. Сытину). */
   const proj = new Set(Array.isArray(d.proj) ? d.proj.map(String) : []);
-  /* houses — свойства домов: {id: {t, fl, rf, src}}; vp — точки обзора: [id, название, [u, v], азимут]. */
+  /* houses — свойства домов: {id: {t, fl, rf, src}}; vp — точки обзора: [id, название, [u, v], азимут, наклон взгляда (если не 0)]. */
   const houses = d.houses && typeof d.houses === 'object' && !Array.isArray(d.houses) ? d.houses : {};
   const areas = (d.f || []).filter(f => KIND_CODES.includes(f[1])).map(f => {
     const rings = f.slice(2).map(r => Float64Array.from(r, x => x / q)), id = String(f[0]);
@@ -624,7 +656,7 @@ function parseLayerFile(d) {
   });
   const streets = (d.s || []).map(s => ({id: String(s[0]), n: String(s[1] || ''), pts: Float64Array.from(s[2], x => x / q)}));
   const views = (Array.isArray(d.vp) ? d.vp : []).filter(v => Array.isArray(v) && Array.isArray(v[2]) && okRing(v[2].map(x => x / q), 1))
-    .map(v => ({id: String(v[0]), n: String(v[1] || ''), p: [v[2][0] / q, v[2][1] / q], az: normAz(v[3])}));
+    .map(v => ({id: String(v[0]), n: String(v[1] || ''), p: [v[2][0] / q, v[2][1] / q], az: normAz(v[3]), pt: cleanPt(v[4])}));
   return {box: d.box, areas, streets, views};
 }
 
@@ -648,7 +680,7 @@ function cleanEdits(e, file) {
     .map(s => ({id: s.id, n: String(s.n || '').slice(0, 80), p: s.p.map(r10)}));
   out.vp = (Array.isArray(e.vp) ? e.vp : [])
     .filter(v => fresh(v) && okRing(v.p, 1) && v.p.length === 2 && Number.isFinite(Number(v.az)))
-    .map(v => ({id: v.id, n: String(v.n || '').slice(0, 60), p: v.p.map(r10), az: normAz(v.az)}));
+    .map(v => ({id: v.id, n: String(v.n || '').slice(0, 60), p: v.p.map(r10), az: normAz(v.az), pt: cleanPt(v.pt)}));
   out.del = [...new Set((Array.isArray(e.del) ? e.del : []).filter(id => inFile.has(id)))];
   return out;
 }
@@ -664,7 +696,7 @@ function mergeLayer(file, e) {
     }));
   const streets = file.streets.filter(s => !del.has(s.id))
     .concat(e.st.map(s => ({id: s.id, n: s.n, pts: Float64Array.from(s.p)})));
-  const views = (file.views || []).filter(v => !del.has(v.id)).concat((e.vp || []).map(v => ({id: v.id, n: v.n, p: v.p.slice(), az: v.az})));
+  const views = (file.views || []).filter(v => !del.has(v.id)).concat((e.vp || []).map(v => ({id: v.id, n: v.n, p: v.p.slice(), az: v.az, pt: v.pt || 0})));
   return {areas: nestAreas(areas), streets, views};
 }
 
@@ -1383,6 +1415,7 @@ if (!window.L) {
   const GROUND3 = {v: '#949c68', o: '#6e5a3e', g: '#6c8a4a', p: '#5e8046', l: '#90aa60', h: '#8b7d62', b: '#9a8e70', c: '#b5ae9c', m: '#6a7450'};
   const STREET3 = '#a89a77', HORIZON = '#dfe7e4', ZENITH = '#7ea6c8';
   const RIVER_W = {chechera: 5, kukuy: 3, chernogryazka: 3};
+  const GROUND_CLS = {v: 'grass', g: 'grass', p: 'grass', l: 'grass', m: 'grass', o: 'field', b: 'earth', h: 'earth', c: 'earth', w: 'water'};
 
   /* Повторяемый случайный ряд: один и тот же участок всегда застроен одинаково. */
   function rng(seed) {
@@ -1643,18 +1676,19 @@ if (!window.L) {
     skyGeo.setAttribute('color', new T.Float32BufferAttribute(sc, 3));
     const sky = new T.Mesh(skyGeo, mat({vertexColors: true, side: T.BackSide, fog: false, depthWrite: false}, null, T.MeshBasicMaterial));
     sky.renderOrder = -3000;
+    sky.userData.cls = 'sky';
     scene.add(sky);
 
     /* Земля плоская и рисуется первой, слоями по порядку, без записи глубины: так слои не мерцают друг сквозь друга. */
-    const flat = (g, m, order, y) => {
+    const flat = (g, m, order, cls) => {
       const mesh = new T.Mesh(g, m);
       mesh.renderOrder = order;
-      mesh.position.y = y || 0;
       mesh.receiveShadow = true;
+      mesh.userData.cls = cls;
       scene.add(mesh);
       return mesh;
     };
-    const base = flat(geo(new T.CircleGeometry(3000, 64).rotateX(-Math.PI / 2)), mat({color: STREET3, depthWrite: false}, tex.ground), -2000);
+    const base = flat(geo(new T.CircleGeometry(3000, 64).rotateX(-Math.PI / 2)), mat({color: STREET3, depthWrite: false}, tex.ground), -2000, 'road');
     base.material.map.repeat.set(1000, 1000);                    /* у круга uv от 0 до 1: 6000 м / 1000 = 6 м на плитку */
     const water = mat({color: '#6890a6', specular: '#f4f8fa', shininess: 120, depthWrite: false, side: T.DoubleSide}, null, T.MeshPhongMaterial);
 
@@ -1668,13 +1702,26 @@ if (!window.L) {
       const f = a.f, shape = new T.Shape(a.rings[0].map(p => new T.Vector2(p[0], -p[1])));
       shape.holes = a.rings.slice(1).concat(a.cut).map(h => new T.Path(h.map(p => new T.Vector2(p[0], -p[1]))));
       const m = f.k === 'w' ? water : mat({color: GROUND3[f.k] || STREET3, depthWrite: false}, f.k === 'o' ? tex.beds : 'vglplm'.includes(f.k) ? tex.grass : tex.ground);
-      flat(geo(new T.ShapeGeometry(shape).rotateX(-Math.PI / 2)), m, -1900 + i);
+      flat(geo(new T.ShapeGeometry(shape).rotateX(-Math.PI / 2)), m, -1900 + i, GROUND_CLS[f.k] || 'earth');
+    });
+    /* Что где стоит — для подсказки модели: дома с видом, точки по краям садов, лугов, огородов и воды, речки по руслу. */
+    const feats = [], sample = (ring, n) => ring.filter((p, i) => i % Math.max(1, Math.ceil(ring.length / n)) === 0);
+    areas.forEach(a => {
+      const k = a.f.k;
+      if (!'gplomw'.includes(k) || boxDist(a.rings[0]) > 700) return;
+      const ring = a.rings[0], c = ring.reduce((s, p) => [s[0] + p[0] / ring.length, s[1] + p[1] / ring.length], [0, 0]);
+      let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+      ring.forEach(p => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); });
+      const long = Math.max(x1 - x0, z1 - z0), short = Math.min(x1 - x0, z1 - z0) || 1;
+      const water = long > 1500 ? 'yauza' : long / short > 3 ? 'channel' : 'pond';
+      sample(ring, 60).concat(inPoly(ring, c[0], c[1]) ? [c] : []).forEach(p => feats.push({t: k, x: p[0], z: p[1], w: k === 'w' ? water : ''}));
     });
 
     /* ваши дома — первыми, чтобы условные не встали на их место */
     areas.filter(a => a.f.k === 'h' && boxDist(a.rings[0]) < NEAR).forEach(a => {
       const h = a.f.h, ring = a.rings[0], c = ring.reduce((s, p) => [s[0] + p[0] / ring.length, s[1] + p[1] / ring.length], [0, 0]);
       addHouse(B, ring, h.t, h.fl, h.rf, false, rng(a.f.id)());
+      feats.push({t: h.t, x: c[0], z: c[1]});
       const r = Math.max(...ring.map(p => Math.hypot(p[0] - c[0], p[1] - c[1])));
       houses.push([c[0], c[1], r]);
       mine.push([c[0], c[1], r]);
@@ -1706,12 +1753,14 @@ if (!window.L) {
             if (!ok(h.cs, h.x, h.z, h.rad)) continue;
             addHouse(B, h.cs, style, o.fl[Math.floor(k * o.fl.length)], k < 0.25 ? 'hip' : 'gable', !!a.f.proj, k);
             houses.push([h.x, h.z, h.rad]);
+            feats.push({t: style, x: h.x, z: h.z});
             placed = true;
             if (o.barns && r() < 0.6) {                                         /* в глубине двора — сарай */
               const bw = 4 + r() * 3, bh = rect(p, t, n, s + (w - bw) * r(), bw, o.set + d + 4 + r() * 6, 3 + r() * 2);
               if (ok(bh.cs, bh.x, bh.z, bh.rad)) {
                 addHouse(B, bh.cs, 'barn', 1, 'gable', !!a.f.proj, r());
                 houses.push([bh.x, bh.z, bh.rad]);
+                feats.push({t: 'barn', x: bh.x, z: bh.z});
               }
             }
           }
@@ -1733,6 +1782,7 @@ if (!window.L) {
       let size = 0;
       ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length]; size += (p[0] * q[1] - q[0] * p[1]) / 2; });
       size = Math.abs(size);
+      feats.push({t: 'church', x: c[0], z: c[1]});
       if (size < 700) {
         domes.push([c[0], c[1], addHouse(B, ring, 'stone', 3, 'hip', false, 0.6), 1]);
         houses.push([c[0], c[1], Math.sqrt(size) / 1.4]);
@@ -1773,7 +1823,7 @@ if (!window.L) {
     });
 
     /* речки — лентой воды, по берегам ивы; улицы из разметки — лентой утоптанной земли */
-    const ribbon = (pts, w, m, order) => {
+    const ribbon = (pts, w, m, order, cls) => {
       const pos = [];
       for (let i = 0; i < pts.length - 1; i++) {
         const p = pts[i], q = pts[i + 1], len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
@@ -1784,20 +1834,21 @@ if (!window.L) {
       const g = geo(new T.BufferGeometry());
       g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
       g.setAttribute('normal', new T.Float32BufferAttribute(pos.map((x, i) => i % 3 === 1 ? 1 : 0), 3));
-      flat(g, m, order);
+      flat(g, m, order, cls);
     };
     const road = mat({color: '#8f7f60', depthWrite: false, side: T.DoubleSide});
     merged.streets.forEach(st => {
       const pts = ringXZ(st.pts);
-      if (boxDist(pts) < R) ribbon(pts, 7, road, -1000);
+      if (boxDist(pts) < R) ribbon(pts, 7, road, -1000, 'road');
     });
     SEGS.forEach(({p, s}) => {
       const pts = s.ll ? s.ll.map(x => local(x[0], x[1])) : ringXZ(s.plan);
       if (boxDist(pts) > R) return;
       const w = RIVER_W[p.id] || 3, r = rng('w' + p.id + pts.length);
-      ribbon(pts, w, water, -900);
+      ribbon(pts, w, water, -900, 'water');
       for (let i = 0; i < pts.length - 1; i++) {
         const a = pts[i], b = pts[i + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        for (let d = 0; d < len; d += 15) feats.push({t: 'stream', id: p.id, x: a[0] + (b[0] - a[0]) * d / len, z: a[1] + (b[1] - a[1]) * d / len});
         for (let d = 0; d < len; d += 8) {
           if (r() < 0.4) continue;
           const side = r() < 0.5 ? -1 : 1, x = a[0] + (b[0] - a[0]) * d / len, z = a[1] + (b[1] - a[1]) * d / len;
@@ -1821,6 +1872,7 @@ if (!window.L) {
       const mesh = new T.Mesh(bg, m);
       mesh.castShadow = !ghost;
       mesh.receiveShadow = true;
+      mesh.userData.cls = style === 'izba' || style === 'barn' ? 'house' : 'building';
       scene.add(mesh);
     });
     /* главы: барабан, луковица и крест; на шатре колокольни — только маленькая главка с крестом */
@@ -1832,6 +1884,7 @@ if (!window.L) {
         mesh.position.set(x, top + y * k, z);
         mesh.scale.set(k, k * (sy || 1), k);
         mesh.castShadow = true;
+        mesh.userData.cls = 'building';
         scene.add(mesh);
       };
       if (k === 1) add(drumG, drumM, 1.6);
@@ -1858,7 +1911,7 @@ if (!window.L) {
         crown.setMatrixAt(i, dummy.matrix);
         crown.setColorAt(i, c.setHSL(0.22 + k * 0.08, 0.36 + k * 0.16, 0.22 + k * 0.1, T.SRGBColorSpace));
       });
-      [trunk, crown].forEach(m => { m.castShadow = true; m.receiveShadow = true; scene.add(m); });
+      [trunk, crown].forEach(m => { m.castShadow = true; m.receiveShadow = true; m.userData.cls = 'tree'; scene.add(m); });
     }
     if (fences.length) {
       const F = batcher(), fr = rng('fences');
@@ -1877,6 +1930,7 @@ if (!window.L) {
       const mesh = new T.Mesh(fg, fm);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
+      mesh.userData.cls = 'fence';
       scene.add(mesh);
     }
 
@@ -1895,7 +1949,19 @@ if (!window.L) {
       sun.target.position.set(x, 0, z);
     };
     follow(0, 0);
-    return {scene, disposables, follow, stats: {houses: houses.length, mine: mine.length, trees: trees.length, fences: fences.length, areas: areas.length}};
+    /* под ногами: самый маленький участок, в который попадает точка; '' — улица или пустырь */
+    const groundAt = (x, z) => {
+      let best = null, size = Infinity;
+      areas.forEach(a => {
+        if (!insideArea(a, x, z)) return;
+        const b = a.f.box, s = (b[2] - b[0]) * (b[3] - b[1]);
+        if (s < size) { size = s; best = a.f.k; }
+      });
+      return best || '';
+    };
+    const toLL = (x, z) => [lat0 - z / kz, lon0 + x / kx];
+    return {scene, disposables, follow, feats, groundAt, toLL,
+      stats: {houses: houses.length, mine: mine.length, trees: trees.length, fences: fences.length, areas: areas.length}};
   }
 
   function open3D(view) {
@@ -1932,24 +1998,27 @@ if (!window.L) {
     }
     const renderer = v3.renderer;
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-    const {scene, disposables, follow, stats} = build3D(T, view);
+    const {scene, disposables, follow, stats, feats, groundAt, toLL} = build3D(T, view);
     const camera = new T.PerspectiveCamera(60, 1, 0.3, 2500);
     camera.rotation.order = 'YXZ';
-    /* yaw — поворот камеры: 0 смотрит на север (−z), азимут растёт по часовой стрелке */
-    const st = {yaw: -view.az * Math.PI / 180, pitch: -0.02, x: 0, z: 0, keys: {}, dirty: true, raf: 0, drag: null};
+    /* yaw — поворот камеры: 0 смотрит на север (−z), азимут растёт по часовой стрелке; pitch — вверх плюс.
+       ox, oz — где стоит человечек: от этой точки считаются «м от точки». */
+    const st = {yaw: -view.az * Math.PI / 180, pitch: (view.pt || 0) * Math.PI / 180, x: 0, z: 0, ox: 0, oz: 0, keys: {}, dirty: true, raf: 0, drag: null};
+    /* по горизонтали — около 60°, как сектор на карте; на телефоне стоя по вертикали не больше 80° */
+    const fovFor = aspect => Math.max(45, Math.min(80, 2 * Math.atan(Math.tan(Math.PI / 6) / aspect) * 180 / Math.PI));
     const size = () => {
       const w = v3.el.clientWidth, h = v3.el.clientHeight;
       if (!w || !h) return;
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
-      /* по горизонтали — около 60°, как сектор на карте; на телефоне стоя по вертикали не больше 80° */
-      camera.fov = Math.max(45, Math.min(80, 2 * Math.atan(Math.tan(Math.PI / 6) / camera.aspect) * 180 / Math.PI));
+      camera.fov = fovFor(camera.aspect);
       camera.updateProjectionMatrix();
       st.dirty = true;
     };
     const dirText = () => {
-      const az = normAz(-st.yaw * 180 / Math.PI);
-      $('#v3dDir').textContent = 'Смотрит на ' + compass(az) + ' · ' + az + '°' + (st.x || st.z ? ' · ' + Math.round(Math.hypot(st.x, st.z)) + ' м от точки' : '');
+      const az = normAz(-st.yaw * 180 / Math.PI), pt = Math.round(st.pitch * 180 / Math.PI), d = Math.round(Math.hypot(st.x - st.ox, st.z - st.oz));
+      $('#v3dDir').textContent = 'Смотрит на ' + compass(az) + ' · ' + az + '°' + (Math.abs(pt) >= 3 ? (pt > 0 ? ' · вверх ' : ' · вниз ') + Math.abs(pt) + '°' : '') +
+        (d ? ' · ' + d + ' м от точки' : '');
     };
     const draw = () => {
       camera.position.set(st.x, 1.6, st.z);
@@ -2005,9 +2074,94 @@ if (!window.L) {
     window.addEventListener('keydown', key);
     window.addEventListener('keyup', key);
     window.addEventListener('resize', size);
+    /* Набор для ИИ: кадр, глубина и «что где» — 1344×768, 60° по горизонтали, как обычное фото. На время съёмки
+       холст прячется, размер и материалы потом возвращаются. Глубина: ближе — светлее; «что где» — цвета ADE20K. */
+    const AI_W = 1344, AI_H = 768, passMat = {}, depthFog = new T.Fog(0x000000, 1, 170);
+    const passMaterial = (mode, cls, m0) => {
+      const cut = m0.alphaTest > 0, key = mode + cls + (cut ? '|a' : '') + (m0.depthWrite ? '' : '|f');
+      if (!passMat[key]) {
+        const c = new T.Color();
+        if (mode === 'seg') c.setRGB(AI_CLS[cls][0] / 255, AI_CLS[cls][1] / 255, AI_CLS[cls][2] / 255, T.SRGBColorSpace);
+        else c.set(cls === 'sky' ? 0x000000 : 0xffffff);
+        passMat[key] = new T.MeshBasicMaterial({color: c, side: T.DoubleSide, depthWrite: m0.depthWrite, fog: mode === 'depth' && cls !== 'sky',
+          alphaTest: cut ? m0.alphaTest : 0, map: cut ? m0.map : null});
+        disposables.push(passMat[key]);
+      }
+      return passMat[key];
+    };
+    const capture = () => {
+      const pr = renderer.getPixelRatio(), fog = scene.fog, meshes = [];
+      canvas.style.visibility = 'hidden';
+      renderer.setPixelRatio(1);
+      renderer.setSize(AI_W, AI_H, false);
+      camera.aspect = AI_W / AI_H;
+      camera.fov = 2 * Math.atan(Math.tan(Math.PI / 6) / camera.aspect) * 180 / Math.PI;
+      camera.updateProjectionMatrix();
+      const grab = () => {
+        draw();
+        const c = document.createElement('canvas');
+        c.width = AI_W;
+        c.height = AI_H;
+        c.getContext('2d').drawImage(canvas, 0, 0);
+        return c;
+      };
+      const out = {frame: grab()};
+      scene.traverse(x => { if (x.isMesh && x.userData.cls) meshes.push(x); });
+      const keep = meshes.map(x => [x.material, x.instanceColor || null]);
+      try {
+        ['depth', 'seg'].forEach(mode => {
+          meshes.forEach((x, i) => {
+            x.material = passMaterial(mode, x.userData.cls, keep[i][0]);
+            if (x.isInstancedMesh) x.instanceColor = null;        /* у крон свой цвет на каждое дерево — на время съёмки убрать */
+          });
+          scene.fog = mode === 'depth' ? depthFog : null;
+          out[mode] = grab();
+        });
+      } finally {
+        meshes.forEach((x, i) => {
+          x.material = keep[i][0];
+          if (x.isInstancedMesh) x.instanceColor = keep[i][1];
+        });
+        scene.fog = fog;
+        renderer.setPixelRatio(pr);
+        size();
+        canvas.style.visibility = '';
+      }
+      return out;
+    };
+    /* сколько каждого класса видно слева, впереди и справа — по уменьшенной карте «что где» */
+    const coverOf = seg => {
+      const w = 168, h = 96, c = document.createElement('canvas'), g = c.getContext('2d');
+      c.width = w;
+      c.height = h;
+      g.imageSmoothingEnabled = false;
+      g.drawImage(seg, 0, 0, w, h);
+      const px = g.getImageData(0, 0, w, h).data, names = Object.keys(AI_CLS), cover = {left: {}, ahead: {}, right: {}};
+      for (let i = 0; i < w * h; i++) {
+        let best = '', bd = 3600;
+        names.forEach(n => {
+          const q = AI_CLS[n], d = (px[i * 4] - q[0]) ** 2 + (px[i * 4 + 1] - q[1]) ** 2 + (px[i * 4 + 2] - q[2]) ** 2;
+          if (d < bd) { bd = d; best = n; }
+        });
+        if (!best) continue;
+        const side = (i % w) < w / 3 ? 'left' : (i % w) < 2 * w / 3 ? 'ahead' : 'right';
+        cover[side][best] = (cover[side][best] || 0) + 3 / (w * h);
+      }
+      return cover;
+    };
+    const aiPack = () => {
+      const shots = capture(), ll = toLL(st.x, st.z), pl = warp.toPlan(ll[0], ll[1]), az = normAz(-st.yaw * 180 / Math.PI);
+      const text = describeView({cover: coverOf(shots.seg), feats, x: st.x, z: st.z, yaw: st.yaw, hfov: 60, az,
+        pitch: Math.round(st.pitch * 180 / Math.PI), ground: groundAt(st.x, st.z), inSloboda: insideRings([SLOBODA], pl[0], pl[1])});
+      const blob = c => new Promise(r => c.toBlob(r, 'image/png'));
+      return Promise.all([blob(shots.frame), blob(shots.depth), blob(shots.seg)]).then(([frame, depth, seg]) => ({frame, depth, seg, text,
+        point: {lat: +ll[0].toFixed(6), lon: +ll[1].toFixed(6), plan: [r10(pl[0]), r10(pl[1])], az, pitch: Math.round(st.pitch * 180 / Math.PI)}}));
+    };
     v3.ctx = {
-      stats, walk,
+      stats, walk, aiPack, toLL,
       look: (az, pitch) => { st.yaw = -az * Math.PI / 180; if (pitch !== undefined) st.pitch = pitch; st.dirty = true; },
+      pose: () => ({x: st.x, z: st.z, yaw: st.yaw, pitch: st.pitch}),
+      rebase: () => { st.ox = st.x; st.oz = st.z; st.dirty = true; },
       shot: () => { draw(); return canvas; },
       stop: () => {
         cancelAnimationFrame(st.raf);
@@ -2031,7 +2185,223 @@ if (!window.L) {
     }
   }
 
+  /* Подсказка для модели — по-английски, его модели понимают лучше. Видно ли что-то, решает карта «что где»
+     (доли пикселей слева, впереди, справа), а что именно — дома с их видом, сады, луга и речки из сцены. */
+  const AI_CLS = {sky: [6, 230, 230], tree: [4, 200, 3], grass: [4, 250, 7], road: [140, 140, 140], water: [61, 230, 250],
+    house: [255, 9, 224], building: [180, 120, 120], fence: [255, 184, 6], field: [112, 9, 255], earth: [120, 120, 70]};
+  const STREAM_EN = {chechera: 'the Chechora stream', kukuy: 'the Kukuy brook', chernogryazka: 'the Chernogryazka stream'};
+  const WATER_EN = {yauza: 'the Yauza river', channel: 'a river channel', pond: 'a pond'};
+  const GROUND_EN = {'': 'an unpaved dirt street', v: 'the edge of a homestead yard', g: 'an orchard', p: 'a formal garden', l: 'a meadow',
+    o: 'a vegetable garden', m: 'marshy ground', b: 'a courtyard', h: 'a courtyard', c: 'a churchyard', w: 'the water\'s edge'};
+  const COMPASS_EN = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+
+  function describeView(o) {
+    const fx = -Math.sin(o.yaw), fz = -Math.cos(o.yaw), rx = Math.cos(o.yaw), rz = -Math.sin(o.yaw), half = o.hfov / 2;
+    const near = {left: {}, ahead: {}, right: {}}, count = {left: {}, ahead: {}, right: {}}, names = {left: {}, ahead: {}, right: {}};
+    o.feats.forEach(f => {
+      const dx = f.x - o.x, dz = f.z - o.z, a = dx * fx + dz * fz, d = Math.hypot(dx, dz);
+      if (a <= 0 || d > 650) return;
+      const rel = Math.atan2(dx * rx + dz * rz, a) * 180 / Math.PI;
+      if (Math.abs(rel) > half + 4) return;
+      const side = rel < -half / 3 ? 'left' : rel > half / 3 ? 'right' : 'ahead', t = f.t;
+      if (near[side][t] === undefined || d < near[side][t]) {
+        near[side][t] = d;
+        if (f.id) names[side].stream = STREAM_EN[f.id] || 'a stream';
+        if (f.w) names[side].water = WATER_EN[f.w];
+      }
+      count[side][t] = (count[side][t] || 0) + 1;
+    });
+    const far = d => d < 30 ? ' close by' : d > 160 ? ' in the distance' : '';
+    const list = xs => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
+    const line = side => {
+      const c = o.cover[side], n = near[side], k = count[side], out = [], seen = (cls, min) => (c[cls] || 0) >= min;
+      const add = (d, text) => out.push([d === undefined ? 80 : d, text]);
+      if (seen('house', 0.004)) {
+        if (n.izba !== undefined) add(n.izba, (k.izba > 1 ? 'log izbas with plank roofs' : 'a log izba with a plank roof') + far(n.izba));
+        else if (n.barn !== undefined) add(n.barn, 'wooden barns' + far(n.barn));
+      }
+      if (seen('building', 0.004)) {
+        if (n.church !== undefined) add(n.church, 'a white stone church with a green onion dome and a bell tower' + far(n.church));
+        if (n.euro !== undefined) add(n.euro, (k.euro > 1 ? 'European-style houses with steep red tile roofs' : 'a European-style house with a steep red tile roof') + far(n.euro));
+        if (n.stone !== undefined) add(n.stone, 'a white stone house' + far(n.stone));
+      }
+      if (seen('water', 0.002)) {
+        if (n.stream !== undefined) add(n.stream, names[side].stream + far(n.stream));
+        else if (n.w !== undefined) add(n.w, names[side].water + far(n.w));
+      }
+      if (seen('tree', 0.01)) {
+        if (n.g !== undefined) add(n.g, 'an orchard of apple trees in rows' + far(n.g));
+        else if (n.p !== undefined) add(n.p, 'a formal garden with rows of trimmed trees' + far(n.p));
+        else if (n.stream !== undefined || n.w !== undefined) add(Math.min(n.stream ?? 1e9, n.w ?? 1e9), 'willows along the bank');
+        else add(undefined, 'scattered trees');
+      }
+      if (seen('field', 0.01)) add(n.o, 'vegetable gardens with beds');
+      if (seen('grass', 0.03) && n.l !== undefined) add(n.l, 'an open meadow' + far(n.l));
+      if (seen('grass', 0.03) && n.m !== undefined) add(n.m, 'marshy ground with sedge' + far(n.m));
+      if (seen('fence', 0.003)) add(40, 'wooden picket fences');
+      if (side === 'ahead' && seen('road', 0.08)) add(0, 'the unpaved street goes on');
+      return list(out.sort((a, b) => a[0] - b[0]).map(x => x[1]));
+    };
+    const sides = [['Left', 'left'], ['Ahead', 'ahead'], ['Right', 'right']].map(([t, k]) => [t, line(k)]).filter(x => x[1]);
+    const look = o.pitch >= 5 ? ', looking slightly up' : o.pitch <= -5 ? ', looking slightly down' : '';
+    const any = (cls, min) => ['left', 'ahead', 'right'].some(k => (o.cover[k][cls] || 0) >= min);
+    const keep = [any('house', 0.004) || any('building', 0.004) ? 'the buildings' : '', any('fence', 0.003) ? 'the fences' : '',
+      any('tree', 0.01) ? 'the trees' : '', any('water', 0.002) ? 'the water' : ''].filter(Boolean);
+    return ['Turn this 3D sketch into a realistic photograph. Keep the composition exactly: ' +
+      (keep.length ? list(keep) + ' stay where they are.' : 'everything stays where it is.'),
+      'Place and time: Moscow, around 1739, ' + (o.inSloboda ? 'in the German Quarter (Nemetskaya Sloboda)' : 'on the outskirts next to the German Quarter') +
+        '; a summer afternoon, warm sun from the south-west.',
+      'Camera: eye level, 1.6 m, standing on ' + GROUND_EN[o.ground] + ', facing ' + COMPASS_EN[Math.round(o.az / 45) % 8] + look + '.']
+      .concat(sides.map(([t, x]) => t + ': ' + x + '.'))
+      .concat(['Style: documentary photo, natural colours, weathered wood, dirt and grass, realistic detail.',
+        'Avoid: asphalt, cars, power lines, street signs, modern buildings and clothes.']).join('\n');
+  }
+
+  /* ZIP без сжатия (PNG и так сжаты): локальные заголовки, оглавление и конец архива. */
+  let crcTable = null;
+  function crc32(b) {
+    if (!crcTable) {
+      crcTable = new Uint32Array(256);
+      for (let n = 0; n < 256; n++) {
+        let c = n;
+        for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+        crcTable[n] = c >>> 0;
+      }
+    }
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < b.length; i++) c = crcTable[(c ^ b[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  function zipStore(files) {
+    const enc = new TextEncoder(), now = new Date(), parts = [], central = [];
+    const time = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+    const date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+    let offset = 0;
+    files.forEach(f => {
+      const name = enc.encode(f.name), data = f.data, crc = crc32(data), h = new DataView(new ArrayBuffer(30)), c = new DataView(new ArrayBuffer(46));
+      [[0, 0x04034b50, 4], [4, 20, 2], [6, 0x0800, 2], [8, 0, 2], [10, time, 2], [12, date, 2], [14, crc, 4], [18, data.length, 4], [22, data.length, 4],
+        [26, name.length, 2], [28, 0, 2]].forEach(([at, v, n]) => n === 4 ? h.setUint32(at, v, true) : h.setUint16(at, v, true));
+      [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0x0800, 2], [10, 0, 2], [12, time, 2], [14, date, 2], [16, crc, 4], [20, data.length, 4],
+        [24, data.length, 4], [28, name.length, 2], [30, 0, 2], [32, 0, 2], [34, 0, 2], [36, 0, 2], [38, 0, 4], [42, offset, 4]]
+        .forEach(([at, v, n]) => n === 4 ? c.setUint32(at, v, true) : c.setUint16(at, v, true));
+      parts.push(h.buffer, name, data);
+      central.push(c.buffer, name);
+      offset += 30 + name.length + data.length;
+    });
+    const size = central.reduce((a, x) => a + x.byteLength, 0), end = new DataView(new ArrayBuffer(22));
+    [[0, 0x06054b50, 4], [8, files.length, 2], [10, files.length, 2], [12, size, 4], [16, offset, 4]]
+      .forEach(([at, v, n]) => n === 4 ? end.setUint32(at, v, true) : end.setUint16(at, v, true));
+    return new Blob(parts.concat(central, [end.buffer]), {type: 'application/zip'});
+  }
+
+  const slug = (view, ext) => (view && view.n ? view.n.replace(/[^\wа-яё-]+/gi, '-').replace(/^-+|-+$/g, '') || view.id : view ? view.id : 'kadr') + ext;
+
+  /* «Запомнить вид»: точка обзора переезжает туда, где вы стоите в 3D, и смотрит, куда смотрите вы. Это правка, как все. */
+  function rememberView() {
+    const c = v3.ctx, view = v3.view;
+    if (!c || !view) return;
+    const pose = c.pose(), ll = c.toLL(pose.x, pose.z), pl = warp.toPlan(ll[0], ll[1]);
+    const p = [r10(pl[0]), r10(pl[1])], az = normAz(-pose.yaw * 180 / Math.PI), pt = cleanPt(pose.pitch * 180 / Math.PI);
+    if (!okRing(p, 1)) {
+      toast('Отсюда вид не сохранить: точка за краем плана.', 4000);
+      return;
+    }
+    if (Math.abs(p[0] - view.p[0]) < 0.15 && Math.abs(p[1] - view.p[1]) < 0.15 && az === normAz(view.az) && pt === (view.pt || 0)) {
+      toast('Этот вид уже запомнен.', 2500);
+      return;
+    }
+    pushUndo();
+    const mine = edits.vp.find(x => x.id === view.id);
+    let id = view.id;
+    if (mine) {
+      Object.assign(mine, {p, az, pt});
+    } else {
+      id = newId('v');
+      edits.del.push(view.id);
+      edits.vp.push({id, n: view.n || '', p, az, pt});
+    }
+    editsChanged();
+    v3.view = merged.views.find(x => x.id === id) || v3.view;
+    c.rebase();
+    if (ed.on && ed.sel && ed.sel.view) reselect({view: id});
+    toast(ed.on ? 'Вид запомнен — он в ваших правках.' : 'Вид запомнен в ваших правках. Отправить их: «?» → «Править разметку» → «Готово».', 5000);
+  }
+
+  /* «Для ИИ»: снять набор и показать его — картинку и подсказку можно скопировать, всё вместе — скачать архивом. */
+  const ai = {el: $('#v3dAi'), pack: null, url: ''};
+  function openAi() {
+    if (!v3.ctx) return;
+    $('#v3dLoad').textContent = 'Готовлю набор…';
+    $('#v3dLoad').hidden = false;
+    setTimeout(() => {
+      const view = v3.view;
+      v3.ctx.aiPack().then(pack => {
+        $('#v3dLoad').hidden = true;
+        $('#v3dLoad').textContent = 'Строю макет…';
+        if (!v3.ctx || v3.view !== view) return;
+        ai.pack = Object.assign(pack, {view});
+        if (ai.url) URL.revokeObjectURL(ai.url);
+        ai.url = URL.createObjectURL(pack.frame);
+        $('#v3dAiImg').src = ai.url;
+        $('#v3dAiText').value = pack.text;
+        const file = new File([pack.frame], 'kadr.png', {type: 'image/png'});
+        $('#v3dAi [data-v3=aishare]').hidden = !(navigator.canShare && navigator.canShare({files: [file]}));
+        ai.el.hidden = false;
+      }).catch(() => {
+        $('#v3dLoad').hidden = true;
+        $('#v3dLoad').textContent = 'Строю макет…';
+        toast('Не получилось снять набор.', 4000);
+      });
+    }, 30);
+  }
+  function closeAi() {
+    ai.el.hidden = true;
+  }
+  function aiAction(a) {
+    const pack = ai.pack, text = $('#v3dAiText').value;
+    if (!pack) return;
+    if (a === 'aicopyimg') {
+      if (!(navigator.clipboard && window.ClipboardItem)) {
+        toast('Этот браузер не умеет копировать картинки — скачайте набор.', 4000);
+        return;
+      }
+      navigator.clipboard.write([new ClipboardItem({'image/png': pack.frame})])
+        .then(() => toast('Картинка скопирована — вставьте её в чат с моделью.', 3000))
+        .catch(() => toast('Не получилось скопировать картинку — скачайте набор.', 4000));
+    } else if (a === 'aicopytext') {
+      (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject())
+        .then(() => toast('Подсказка скопирована.', 2500))
+        .catch(() => {
+          $('#v3dAiText').select();
+          toast('Не получилось скопировать — выделил текст, скопируйте его сами.', 4000);
+        });
+    } else if (a === 'aishare') {
+      navigator.share({files: [new File([pack.frame], 'kadr.png', {type: 'image/png'})], text}).catch(() => {});
+    } else if (a === 'aizip') {
+      const enc = new TextEncoder(), view = pack.view || {};
+      const info = {id: view.id, name: view.n || '', lat: pack.point.lat, lon: pack.point.lon, plan: pack.point.plan, az: pack.point.az, pitch: pack.point.pitch,
+        size: [1344, 768], hfov: 60, eye: 1.6, made: new Date().toISOString(), source: 'Немецкая слобода при Петре — макет по разметке плана 1739 года'};
+      Promise.all([pack.frame, pack.depth, pack.seg].map(b => b.arrayBuffer())).then(([f, d, g]) => {
+        const zip = zipStore([
+          {name: 'kadr.png', data: new Uint8Array(f)},
+          {name: 'glubina.png', data: new Uint8Array(d)},
+          {name: 'chto-gde.png', data: new Uint8Array(g)},
+          {name: 'podskazka.txt', data: enc.encode(text + '\n')},
+          {name: 'tochka.json', data: enc.encode(JSON.stringify(info, null, 1) + '\n')}
+        ]);
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(zip);
+        link.download = 'dlya-ii-' + slug(view, '.zip');
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+      });
+    }
+  }
+
   function close3D() {
+    closeAi();
     if (v3.ctx) v3.ctx.stop();
     v3.ctx = v3.view = null;
     v3.el.hidden = true;
@@ -2044,6 +2414,14 @@ if (!window.L) {
     const a = b.dataset.v3, view = v3.view;
     if (a === 'close') {
       close3D();
+    } else if (a === 'remember') {
+      rememberView();
+    } else if (a === 'ai') {
+      openAi();
+    } else if (a === 'aiclose') {
+      closeAi();
+    } else if (a.startsWith('ai')) {
+      aiAction(a);
     } else if ((a === 'fwd' || a === 'back') && v3.ctx) {
       v3.ctx.walk(a === 'fwd' ? 5 : -5);
     } else if (a === 'save' && v3.ctx) {
@@ -2051,7 +2429,7 @@ if (!window.L) {
         if (!blob) return;
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
-        link.download = 'vid-1739-' + (view && view.n ? view.n.replace(/[^\wа-яё-]+/gi, '-').replace(/^-+|-+$/g, '') || view.id : view ? view.id : 'kadr') + '.png';
+        link.download = 'vid-1739-' + slug(view, '.png');
         document.body.appendChild(link);
         link.click();
         link.remove();
@@ -2750,7 +3128,8 @@ if (!window.L) {
   });
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
-    if (v3.view) close3D();
+    if (v3.view && !ai.el.hidden) closeAi();
+    else if (v3.view) close3D();
     else if (sheet.classList.contains('open')) closeSheet();
     else if (cal.on) stopCalib();
     else if (ed.on && ed.pts.length) { ed.pts = []; drawPreview(); renderEdit(); }
