@@ -124,6 +124,18 @@ body.editing .place .pin{opacity:.55}
 .v3d{position:fixed;inset:0;z-index:1500;background:#cfe0ea}
 .v3d[hidden]{display:none}
 .v3d canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.v3d video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+.v3d video[hidden]{display:none}
+.v3d.ar{background:#000}
+.v3d.ar .v3d-walk,.v3d.ar .v3d-foot{display:none}
+.v3d.ar .v3d-title span{white-space:normal}
+.ar-panel{display:none}
+.v3d.ar .ar-panel{position:absolute;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);display:flex;flex-direction:column;align-items:center;gap:8px}
+.ar-row{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.ar-row .btn{min-width:48px}
+.ar-seg{display:flex;padding:3px;border-radius:14px;background:rgba(255,251,233,.92);box-shadow:var(--shade)}
+.ar-seg button{min-height:38px;padding:0 14px;border:0;border-radius:11px;background:none;color:var(--ink);font:700 14px/1 "PT Sans",system-ui,sans-serif;cursor:pointer}
+.ar-seg button[aria-pressed=true]{background:var(--brick);color:#fff}
 .v3d canvas.drag{cursor:grabbing}
 body.v3dopen .toast{z-index:1600;top:calc(env(safe-area-inset-top,0px) + 84px)}
 .v3d-bar{position:absolute;top:calc(env(safe-area-inset-top,0px) + 10px);left:10px;right:10px;display:flex;gap:8px;align-items:flex-start}
@@ -198,6 +210,7 @@ body.v3dopen .toast{z-index:1600;top:calc(env(safe-area-inset-top,0px) + 84px)}
     <input id="fade" type="range" min="0" max="100" value="75" aria-label="Насколько виден план 1739 года">
     <span><b>1739</b></span>
   </label>
+  <button class="btn ar" id="btnAR" type="button" title="Пробное AR: слобода поверх камеры телефона">AR</button>
   <button class="btn me" id="btnMe" type="button"><i></i>Где я</button>
 </div>
 <button class="btn lay" id="btnLayer" type="button" aria-pressed="false" hidden><i></i>Что было</button>
@@ -227,6 +240,7 @@ body.v3dopen .toast{z-index:1600;top:calc(env(safe-area-inset-top,0px) + 84px)}
 </section>
 
 <section class="v3d" id="v3d" hidden aria-label="Вид в 3D">
+  <video id="v3dVideo" playsinline muted autoplay hidden></video>
   <canvas id="v3dCanvas"></canvas>
   <div class="v3d-bar">
     <div class="v3d-title"><b id="v3dTitle">Точка обзора</b><span id="v3dDir"></span></div>
@@ -240,6 +254,18 @@ body.v3dopen .toast{z-index:1600;top:calc(env(safe-area-inset-top,0px) + 84px)}
       <button class="btn" type="button" data-v3="save">Сохранить кадр</button>
     </div>
     <p class="v3d-note">Макет по разметке плана 1739 года. Дома, которых нет в разметке, — условные; полупрозрачные — задуманные по проекту.</p>
+  </div>
+  <div class="ar-panel" id="arPanel">
+    <div class="ar-seg" role="group" aria-label="Что показывать"><button type="button" data-v3="armode" data-v="markup">Разметка</button><button type="button" data-v3="armode" data-v="both">Вместе</button><button type="button" data-v3="armode" data-v="model">Макет</button></div>
+    <div class="ar-row">
+      <button class="btn" type="button" data-v3="arleft" title="Сдвинуть слободу влево на 2 м" aria-label="Сдвинуть слободу влево">◀</button>
+      <button class="btn" type="button" data-v3="arfwd" title="Отодвинуть слободу на 2 м" aria-label="Отодвинуть слободу">▲</button>
+      <button class="btn" type="button" data-v3="arback" title="Придвинуть слободу на 2 м" aria-label="Придвинуть слободу">▼</button>
+      <button class="btn" type="button" data-v3="arright" title="Сдвинуть слободу вправо на 2 м" aria-label="Сдвинуть слободу вправо">▶</button>
+      <button class="btn" type="button" data-v3="arsmall" title="Мельче" aria-label="Мельче">−</button>
+      <button class="btn" type="button" data-v3="arbig" title="Крупнее" aria-label="Крупнее">+</button>
+    </div>
+    <div class="ar-row"><button class="btn" type="button" data-v3="arreset">Сброс</button><button class="btn primary" type="button" data-v3="arshot">Снимок</button></div>
   </div>
   <div class="v3d-ai" id="v3dAi" hidden>
     <div class="v3d-ai-card" role="dialog" aria-label="Набор для ИИ">
@@ -1634,7 +1660,8 @@ if (!window.L) {
     return inside;
   }
 
-  function build3D(T, view) {
+  function build3D(T, view, opts) {
+    const AR = !!(opts && opts.ar);              /* в AR вместо неба и земли — камера: участки полупрозрачные, границы — светящиеся ленты */
     const [lat0, lon0] = warp.toMap(view.p[0], view.p[1]);
     const kx = 111320 * Math.cos(lat0 * Math.PI / 180), kz = 110574;
     const local = (lat, lon) => [(lon - lon0) * kx, -(lat - lat0) * kz];
@@ -1651,8 +1678,8 @@ if (!window.L) {
       return Math.hypot(p[0] + dx * t, p[1] + dz * t);
     };
     const scene = new T.Scene(), tex = makeTextures(T), disposables = Object.values(tex);
-    scene.background = new T.Color(HORIZON);
-    scene.fog = new T.Fog(HORIZON, 60, 650);
+    scene.background = AR ? null : new T.Color(HORIZON);
+    scene.fog = AR ? null : new T.Fog(HORIZON, 60, 650);
     const mat = (o, t, Kind) => {
       const m = new (Kind || T.MeshLambertMaterial)(o);
       if (t) {
@@ -1677,6 +1704,7 @@ if (!window.L) {
     const sky = new T.Mesh(skyGeo, mat({vertexColors: true, side: T.BackSide, fog: false, depthWrite: false}, null, T.MeshBasicMaterial));
     sky.renderOrder = -3000;
     sky.userData.cls = 'sky';
+    sky.visible = !AR;
     scene.add(sky);
 
     /* Земля плоская и рисуется первой, слоями по порядку, без записи глубины: так слои не мерцают друг сквозь друга. */
@@ -1690,7 +1718,9 @@ if (!window.L) {
     };
     const base = flat(geo(new T.CircleGeometry(3000, 64).rotateX(-Math.PI / 2)), mat({color: STREET3, depthWrite: false}, tex.ground), -2000, 'road');
     base.material.map.repeat.set(1000, 1000);                    /* у круга uv от 0 до 1: 6000 м / 1000 = 6 м на плитку */
-    const water = mat({color: '#6890a6', specular: '#f4f8fa', shininess: 120, depthWrite: false, side: T.DoubleSide}, null, T.MeshPhongMaterial);
+    base.visible = !AR;
+    const water = AR ? mat({color: KINDS.w.color, transparent: true, opacity: 0.55, depthWrite: false, side: T.DoubleSide}, null, T.MeshBasicMaterial)
+      : mat({color: '#6890a6', specular: '#f4f8fa', shininess: 120, depthWrite: false, side: T.DoubleSide}, null, T.MeshPhongMaterial);
 
     const areas = merged.areas.map(f => ({f, rings: f.rings.map(ringXZ), cut: (f.cut || []).map(ringXZ)})).filter(a => boxDist(a.rings[0]) < R);
     const houses = [], mine = [];                                  /* занятые места: [x, z, радиус]; mine — ваши дома */
@@ -1701,9 +1731,79 @@ if (!window.L) {
     areas.forEach((a, i) => {
       const f = a.f, shape = new T.Shape(a.rings[0].map(p => new T.Vector2(p[0], -p[1])));
       shape.holes = a.rings.slice(1).concat(a.cut).map(h => new T.Path(h.map(p => new T.Vector2(p[0], -p[1]))));
-      const m = f.k === 'w' ? water : mat({color: GROUND3[f.k] || STREET3, depthWrite: false}, f.k === 'o' ? tex.beds : 'vglplm'.includes(f.k) ? tex.grass : tex.ground);
-      flat(geo(new T.ShapeGeometry(shape).rotateX(-Math.PI / 2)), m, -1900 + i, GROUND_CLS[f.k] || 'earth');
+      const m = f.k === 'w' ? water : AR ? mat({color: KINDS[f.k] ? KINDS[f.k].color : '#8a8070', transparent: true, opacity: 0.3, depthWrite: false, side: T.DoubleSide}, null, T.MeshBasicMaterial)
+        : mat({color: GROUND3[f.k] || STREET3, depthWrite: false}, f.k === 'o' ? tex.beds : 'vglplm'.includes(f.k) ? tex.grass : tex.ground);
+      flat(geo(new T.ShapeGeometry(shape).rotateX(-Math.PI / 2)), m, -1900 + i, GROUND_CLS[f.k] || 'earth').userData.layer = f.k === 'w' ? 'water' : 'ground';
     });
+    /* AR: границы участков — ленты высотой полметра цветом вида участка. Лежащая на земле линия издали не видна,
+       а стоящая лента видна с любого места. */
+    if (AR) {
+      const pos = [], col = [], c = new T.Color(), h = 0.5;
+      areas.forEach(a => {
+        if (boxDist(a.rings[0]) > NEAR + 150) return;
+        c.set(KINDS[a.f.k] ? KINDS[a.f.k].color : '#5a5349');
+        a.rings.concat(a.cut).forEach(ring => ring.forEach((p, i) => {
+          const q = ring[(i + 1) % ring.length];
+          if (Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.05) return;
+          pos.push(p[0], 0, p[1], q[0], 0, q[1], q[0], h, q[1], p[0], 0, p[1], q[0], h, q[1], p[0], h, p[1]);
+          for (let k = 0; k < 6; k++) col.push(c.r, c.g, c.b);
+        }));
+      });
+      const g = geo(new T.BufferGeometry());
+      g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+      g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+      const line = new T.Mesh(g, mat({vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false, side: T.DoubleSide}, null, T.MeshBasicMaterial));
+      line.renderOrder = -800;
+      line.userData.layer = 'line';
+      scene.add(line);
+      /* Подписи над участками: вид и номер (по номеру удобно сказать, какой участок поправить). Подпись стоит на ближней
+         к вам части участка, но не у самого края; размер на экране постоянный. Не дальше 250 м и не больше 40 ближайших. */
+      const spots = [];
+      areas.forEach(a => {
+        if (!KINDS[a.f.k] || boxDist(a.rings[0]) > 250) return;
+        const ring = a.rings[0], pts = [];
+        let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+        ring.forEach(p => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); });
+        for (let i = 1; i < 10; i++) {
+          for (let j = 1; j < 10; j++) {
+            const x = x0 + (x1 - x0) * i / 10, z = z0 + (z1 - z0) * j / 10;
+            if (insideArea(a, x, z)) pts.push([x, z, Math.min(...ring.map(p => Math.hypot(p[0] - x, p[1] - z)))]);
+          }
+        }
+        if (!pts.length) return;
+        const deep = Math.max(...pts.map(p => p[2])), ok = pts.filter(p => p[2] >= Math.min(6, deep / 2));
+        const at = ok.reduce((b, p) => Math.hypot(p[0], p[1]) < Math.hypot(b[0], b[1]) ? p : b, ok[0]);
+        if (Math.hypot(at[0], at[1]) < 250) spots.push([a, at]);
+      });
+      spots.sort((p, q) => Math.hypot(p[1][0], p[1][1]) - Math.hypot(q[1][0], q[1][1])).slice(0, 40).forEach(([a, at]) => {
+        const c = document.createElement('canvas'), g2 = c.getContext('2d'), text = KINDS[a.f.k].name + ' · ' + a.f.id;
+        c.width = 512;
+        c.height = 96;
+        g2.font = '600 44px "PT Sans", system-ui, sans-serif';
+        const w = Math.min(512, g2.measureText(text).width + 92);
+        g2.fillStyle = 'rgba(255,251,233,.92)';
+        g2.beginPath();
+        if (g2.roundRect) g2.roundRect((512 - w) / 2, 8, w, 80, 24);
+        else g2.rect((512 - w) / 2, 8, w, 80);
+        g2.fill();
+        g2.fillStyle = KINDS[a.f.k].color;
+        g2.beginPath();
+        g2.arc((512 - w) / 2 + 40, 48, 16, 0, Math.PI * 2);
+        g2.fill();
+        g2.fillStyle = '#1d1a16';
+        g2.textBaseline = 'middle';
+        g2.fillText(text, (512 - w) / 2 + 68, 50, w - 80);
+        const t = new T.CanvasTexture(c);
+        t.colorSpace = T.SRGBColorSpace;
+        disposables.push(t);
+        const sp = new T.Sprite(mat({map: t, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false}, null, T.SpriteMaterial));
+        sp.position.set(at[0], 2.2, at[1]);
+        sp.scale.set(0.2, 0.0375, 1);                   /* постоянная величина на экране: примерно 1/27 его высоты */
+        sp.renderOrder = 10;
+        sp.userData.layer = 'line';
+        scene.add(sp);
+      });
+    }
     /* Что где стоит — для подсказки модели: дома с видом, точки по краям садов, лугов, огородов и воды, речки по руслу. */
     const feats = [], sample = (ring, n) => ring.filter((p, i) => i % Math.max(1, Math.ceil(ring.length / n)) === 0);
     areas.forEach(a => {
@@ -1834,18 +1934,19 @@ if (!window.L) {
       const g = geo(new T.BufferGeometry());
       g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
       g.setAttribute('normal', new T.Float32BufferAttribute(pos.map((x, i) => i % 3 === 1 ? 1 : 0), 3));
-      flat(g, m, order, cls);
+      return flat(g, m, order, cls);
     };
-    const road = mat({color: '#8f7f60', depthWrite: false, side: T.DoubleSide});
+    const road = AR ? mat({color: '#8f7f60', transparent: true, opacity: 0.35, depthWrite: false, side: T.DoubleSide}, null, T.MeshBasicMaterial)
+      : mat({color: '#8f7f60', depthWrite: false, side: T.DoubleSide});
     merged.streets.forEach(st => {
       const pts = ringXZ(st.pts);
-      if (boxDist(pts) < R) ribbon(pts, 7, road, -1000, 'road');
+      if (boxDist(pts) < R) ribbon(pts, 7, road, -1000, 'road').userData.layer = 'ground';
     });
     SEGS.forEach(({p, s}) => {
       const pts = s.ll ? s.ll.map(x => local(x[0], x[1])) : ringXZ(s.plan);
       if (boxDist(pts) > R) return;
       const w = RIVER_W[p.id] || 3, r = rng('w' + p.id + pts.length);
-      ribbon(pts, w, water, -900, 'water');
+      ribbon(pts, w, water, -900, 'water').userData.layer = 'water';
       for (let i = 0; i < pts.length - 1; i++) {
         const a = pts[i], b = pts[i + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
         for (let d = 0; d < len; d += 15) feats.push({t: 'stream', id: p.id, x: a[0] + (b[0] - a[0]) * d / len, z: a[1] + (b[1] - a[1]) * d / len});
@@ -1867,12 +1968,13 @@ if (!window.L) {
       bg.setAttribute('normal', new T.Float32BufferAttribute(g.n, 3));
       bg.setAttribute('uv', new T.Float32BufferAttribute(g.uv, 2));
       bg.setAttribute('color', new T.Float32BufferAttribute(g.c, 3));
-      const m = mat({color: STYLE[style][part], vertexColors: true, side: T.DoubleSide, transparent: ghost, opacity: ghost ? 0.38 : 1, depthWrite: !ghost},
+      const m = mat({color: STYLE[style][part], vertexColors: true, side: T.DoubleSide, transparent: ghost || AR, opacity: ghost ? 0.38 : AR ? 0.85 : 1, depthWrite: !ghost},
         part === 'wall' ? wallTex[style] : tex.roof);
       const mesh = new T.Mesh(bg, m);
       mesh.castShadow = !ghost;
       mesh.receiveShadow = true;
       mesh.userData.cls = style === 'izba' || style === 'barn' ? 'house' : 'building';
+      mesh.userData.layer = 'model';
       scene.add(mesh);
     });
     /* главы: барабан, луковица и крест; на шатре колокольни — только маленькая главка с крестом */
@@ -1885,6 +1987,7 @@ if (!window.L) {
         mesh.scale.set(k, k * (sy || 1), k);
         mesh.castShadow = true;
         mesh.userData.cls = 'building';
+        mesh.userData.layer = 'model';
         scene.add(mesh);
       };
       if (k === 1) add(drumG, drumM, 1.6);
@@ -1911,7 +2014,7 @@ if (!window.L) {
         crown.setMatrixAt(i, dummy.matrix);
         crown.setColorAt(i, c.setHSL(0.22 + k * 0.08, 0.36 + k * 0.16, 0.22 + k * 0.1, T.SRGBColorSpace));
       });
-      [trunk, crown].forEach(m => { m.castShadow = true; m.receiveShadow = true; m.userData.cls = 'tree'; scene.add(m); });
+      [trunk, crown].forEach(m => { m.castShadow = true; m.receiveShadow = true; m.userData.cls = 'tree'; m.userData.layer = 'model'; scene.add(m); });
     }
     if (fences.length) {
       const F = batcher(), fr = rng('fences');
@@ -1931,13 +2034,14 @@ if (!window.L) {
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.userData.cls = 'fence';
+      mesh.userData.layer = 'model';
       scene.add(mesh);
     }
 
     /* свет: небо и послеполуденное солнце с юго-запада */
     scene.add(new T.HemisphereLight('#e6eef3', '#7a7052', 1.2));
     const sun = new T.DirectionalLight('#fff0d4', 2.2);
-    sun.castShadow = true;
+    sun.castShadow = !AR;
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, {left: -140, right: 140, top: 140, bottom: -140, near: 10, far: 700});
     sun.shadow.bias = -0.0005;
@@ -1959,23 +2063,33 @@ if (!window.L) {
       });
       return best || '';
     };
+    const areaAt = (x, z) => {
+      let best = null, size = Infinity;
+      areas.forEach(a => {
+        if (!insideArea(a, x, z)) return;
+        const b = a.f.box, s = (b[2] - b[0]) * (b[3] - b[1]);
+        if (s < size) { size = s; best = a.f; }
+      });
+      return best;
+    };
     const toLL = (x, z) => [lat0 - z / kz, lon0 + x / kx];
-    return {scene, disposables, follow, feats, groundAt, toLL,
+    return {scene, disposables, follow, feats, groundAt, areaAt, toLL, fromLL: local,
       stats: {houses: houses.length, mine: mine.length, trees: trees.length, fences: fences.length, areas: areas.length}};
   }
 
-  function open3D(view) {
+  function open3D(view, opts) {
+    const isAR = !!(opts && opts.ar);
     if (v3.ctx) close3D();
     v3.view = view;
     v3.el.hidden = false;
     document.body.classList.add('v3dopen');
     $('#v3dLoad').hidden = false;
-    $('#v3dTitle').textContent = view.n ? '«' + view.n + '»' : 'Точка обзора';
-    $('#v3dDir').textContent = 'Смотрит на ' + compass(view.az);
+    $('#v3dTitle').textContent = isAR ? 'Пробное AR' : view.n ? '«' + view.n + '»' : 'Точка обзора';
+    if (!isAR) $('#v3dDir').textContent = 'Смотрит на ' + compass(view.az);
     threeLoad = threeLoad || import(THREE_URL);
     Promise.all([threeLoad, loadLayer()]).then(([T]) => {
       if (v3.view !== view) return;
-      setTimeout(() => { if (v3.view === view && !v3.ctx) start3D(T, view); }, 30);    /* сначала показать «Строю макет…» */
+      setTimeout(() => { if (v3.view === view && !v3.ctx) start3D(T, view, opts); }, 30);    /* сначала показать «Строю макет…» */
     }).catch(() => {
       threeLoad = null;
       close3D();
@@ -1983,22 +2097,25 @@ if (!window.L) {
     });
   }
 
-  function start3D(T, view) {
-    const canvas = $('#v3dCanvas');
+  function start3D(T, view, opts) {
+    const canvas = $('#v3dCanvas'), AR = !!(opts && opts.ar);
     if (!v3.renderer) {
       try {
-        v3.renderer = new T.WebGLRenderer({canvas, antialias: true, preserveDrawingBuffer: true});
+        /* alpha — чтобы в AR сквозь сцену была видна камера; в обычном 3D небо всё равно закрывает фон */
+        v3.renderer = new T.WebGLRenderer({canvas, antialias: true, alpha: true, preserveDrawingBuffer: true});
       } catch (e) {
         close3D();
         toast('Этот браузер не умеет показывать 3D (нет WebGL).', 5000);
         return;
       }
-      v3.renderer.shadowMap.enabled = true;
       v3.renderer.shadowMap.type = T.PCFSoftShadowMap;
     }
+    v3.T = T;
     const renderer = v3.renderer;
+    renderer.shadowMap.enabled = !AR;
+    renderer.setClearColor(0x000000, 0);
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-    const {scene, disposables, follow, stats, feats, groundAt, toLL} = build3D(T, view);
+    const {scene, disposables, follow, stats, feats, groundAt, areaAt, toLL, fromLL} = build3D(T, view, opts);
     const camera = new T.PerspectiveCamera(60, 1, 0.3, 2500);
     camera.rotation.order = 'YXZ';
     /* yaw — поворот камеры: 0 смотрит на север (−z), азимут растёт по часовой стрелке; pitch — вверх плюс.
@@ -2011,18 +2128,53 @@ if (!window.L) {
       if (!w || !h) return;
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
-      camera.fov = fovFor(camera.aspect);
+      camera.fov = AR ? arFov(w, h) : fovFor(camera.aspect);
       camera.updateProjectionMatrix();
       st.dirty = true;
     };
+    /* AR: камера смотрит туда же, куда телефон (гироскоп и компас), и стоит там, где GPS, — плюс ручные поправки.
+       Формула ориентации — как в DeviceOrientationControls из three.js: alpha, beta, gamma → кватернион камеры. */
+    const zee = new T.Vector3(0, 0, 1), yAxis = new T.Vector3(0, 1, 0), eul = new T.Euler(), q0 = new T.Quaternion(), qYaw = new T.Quaternion();
+    const q1 = new T.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)), look = new T.Vector3();
+    const arPose = () => {
+      const a = arState, d = Math.PI / 180, here = a.fix ? fromLL(a.fix.lat, a.fix.lon) : [0, 0];
+      st.x = here[0] + a.shift[0];
+      st.z = here[1] + a.shift[1];
+      camera.position.set(st.x, 1.5, st.z);
+      if (a.ori) {
+        eul.set(a.ori.beta * d, (a.ori.alpha + (a.corr || 0)) * d, -a.ori.gamma * d, 'YXZ');
+        camera.quaternion.setFromEuler(eul).multiply(q1).multiply(q0.setFromAxisAngle(zee, -screenAngle() * d));
+        camera.quaternion.premultiply(qYaw.setFromAxisAngle(yAxis, -a.offset * d));
+      } else {
+        camera.rotation.set(st.pitch, st.yaw, 0);
+      }
+    };
+    const arForward = () => {
+      camera.getWorldDirection(look);
+      const l = Math.hypot(look.x, look.z) || 1;
+      return [look.x / l, look.z / l];
+    };
+    const setMode = m => {
+      scene.traverse(o => {
+        const l = o.userData.layer;
+        if (l === 'model') o.visible = m !== 'markup';
+        else if (l === 'ground' || l === 'line') o.visible = m !== 'model';
+      });
+      st.dirty = true;
+    };
+    if (AR) setMode(arState.mode);
     const dirText = () => {
       const az = normAz(-st.yaw * 180 / Math.PI), pt = Math.round(st.pitch * 180 / Math.PI), d = Math.round(Math.hypot(st.x - st.ox, st.z - st.oz));
       $('#v3dDir').textContent = 'Смотрит на ' + compass(az) + ' · ' + az + '°' + (Math.abs(pt) >= 3 ? (pt > 0 ? ' · вверх ' : ' · вниз ') + Math.abs(pt) + '°' : '') +
         (d ? ' · ' + d + ' м от точки' : '');
     };
     const draw = () => {
-      camera.position.set(st.x, 1.6, st.z);
-      camera.rotation.set(st.pitch, st.yaw, 0);
+      if (AR) {
+        arPose();
+      } else {
+        camera.position.set(st.x, 1.6, st.z);
+        camera.rotation.set(st.pitch, st.yaw, 0);
+      }
       follow(st.x, st.z);
       renderer.render(scene, camera);
     };
@@ -2040,7 +2192,11 @@ if (!window.L) {
       if (st.dirty) {
         st.dirty = false;
         draw();
-        dirText();
+        if (!AR) dirText();
+      }
+      if (AR && performance.now() - (st.textAt || 0) > 400) {
+        st.textAt = performance.now();
+        arText();
       }
       st.raf = requestAnimationFrame(frame);
     };
@@ -2051,6 +2207,12 @@ if (!window.L) {
     };
     const move = e => {
       if (!st.drag) return;
+      if (AR && arState.ori) {                         /* в AR палец поворачивает старую слободу: 0,1° на точку экрана */
+        arState.offset = angDiff(arState.offset - (e.clientX - st.drag[0]) * 0.1, 0);
+        st.drag = [e.clientX, e.clientY];
+        st.dirty = true;
+        return;
+      }
       const k = 1.2 / (v3.el.clientHeight || 600);   /* полэкрана движения — примерно треть оборота */
       st.yaw += (e.clientX - st.drag[0]) * k * 1.4;
       st.pitch = Math.max(-1.2, Math.min(1.2, st.pitch + (e.clientY - st.drag[1]) * k));
@@ -2158,7 +2320,23 @@ if (!window.L) {
         point: {lat: +ll[0].toFixed(6), lon: +ll[1].toFixed(6), plan: [r10(pl[0]), r10(pl[1])], az, pitch: Math.round(st.pitch * 180 / Math.PI)}}));
     };
     v3.ctx = {
-      stats, walk, aiPack, toLL,
+      stats, walk, aiPack, toLL, setMode, arForward, resize: size,
+      here: () => areaAt(st.x, st.z),
+      arTick: () => { st.dirty = true; },
+      arMoved: () => {
+        const a = arState, here = a.fix ? fromLL(a.fix.lat, a.fix.lon) : [0, 0];
+        if (Math.hypot(here[0], here[1]) > 250 && !a.rebuilding) {       /* ушли далеко от середины сцены — пересобрать вокруг себя */
+          a.rebuilding = true;
+          setTimeout(arRebuild, 0);
+        }
+        st.dirty = true;
+      },
+      arInfo: () => {
+        draw();
+        const f = arForward();
+        return {fov: +camera.fov.toFixed(1), x: +st.x.toFixed(2), z: +st.z.toFixed(2), heading: Math.round((Math.atan2(f[0], -f[1]) * 180 / Math.PI + 360) % 360),
+          shown: scene.children.filter(o => o.visible && o.userData.layer).map(o => o.userData.layer).sort().join(',')};
+      },
       look: (az, pitch) => { st.yaw = -az * Math.PI / 180; if (pitch !== undefined) st.pitch = pitch; st.dirty = true; },
       pose: () => ({x: st.x, z: st.z, yaw: st.yaw, pitch: st.pitch}),
       rebase: () => { st.ox = st.x; st.oz = st.z; st.dirty = true; },
@@ -2179,7 +2357,12 @@ if (!window.L) {
     size();
     $('#v3dLoad').hidden = true;
     frame();
-    if (!store('v3dTip')) {
+    if (AR) {
+      if (!store('arTip')) {
+        store('arTip', '1');
+        toast('Пальцем влево-вправо — повернуть старую слободу, стрелки — сдвинуть на 2 м, «−» и «+» — масштаб. Совместите старую улицу с настоящей.', 9000);
+      }
+    } else if (!store('v3dTip')) {
       store('v3dTip', '1');
       toast('Ведите пальцем или мышью, чтобы осмотреться. Стрелки справа — шаг вперёд и назад.', 6000);
     }
@@ -2400,7 +2583,233 @@ if (!window.L) {
     }
   }
 
+  /* Пробное AR: камера телефона, компас и GPS, поверх — слобода из разметки. Компас показывает на магнитный север,
+     а карта — на настоящий: в Москве разница около 11,5° к востоку. Остальное подгоняется пальцем и стрелками. */
+  const MAG_DECL = 11.5;
+  const arState = {on: false, stream: null, watch: null, fix: null, acc: 0, test: false, ori: null, absolute: false, corr: null,
+    noCompass: false, offset: 0, shift: [0, 0], fovL: 64, mode: 'both', started: 0, rebuilding: false};
+  const screenAngle = () => screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : Number(window.orientation) || 0;
+  const angDiff = (a, b) => ((a - b) % 360 + 540) % 360 - 180;
+  /* куда смотрит задняя камера, градусы по часовой от севера, если считать alpha от севера */
+  const cameraHeading = (alpha, beta, gamma) => {
+    const d = Math.PI / 180, a = alpha * d, b = beta * d, g = gamma * d;
+    const x = -Math.sin(g) * Math.cos(a) - Math.cos(g) * Math.sin(b) * Math.sin(a), z = Math.sin(g) * Math.sin(a) - Math.cos(g) * Math.sin(b) * Math.cos(a);
+    return (Math.atan2(x, -z) * 180 / Math.PI + 360) % 360;
+  };
+  /* угол обзора экрана по видео камеры: fovL — угол камеры по длинной стороне кадра (у основной камеры телефона около 64°),
+     видео растянуто на экран с обрезкой краёв (object-fit: cover) */
+  const arFov = (W, H) => {
+    const v = $('#v3dVideo'), vw = v.videoWidth, vh = v.videoHeight;
+    if (!vw || !vh) return 60;
+    const f = Math.max(vw, vh) / 2 / Math.tan(arState.fovL / 2 * Math.PI / 180), k = Math.max(W / vw, H / vh);
+    return 2 * Math.atan(H / 2 / (f * k)) * 180 / Math.PI;
+  };
+  function arOrientation(e) {
+    const a = arState;
+    if (!a.on || e.alpha === null || e.alpha === undefined) return;
+    if (e.type === 'deviceorientationabsolute') a.absolute = true;
+    else if (a.absolute) return;                               /* на Android есть абсолютные — относительные не нужны */
+    a.ori = {alpha: e.alpha, beta: e.beta || 0, gamma: e.gamma || 0};
+    if (a.absolute) {
+      a.corr = -MAG_DECL;                                      /* alpha уже от магнитного севера */
+    } else if (typeof e.webkitCompassHeading === 'number' && e.webkitCompassHeading >= 0 && Math.abs(a.ori.beta) > 25) {
+      /* iPhone: alpha отсчитана от случайного направления; поправку берём из компаса — плавно, чтобы картинка не дёргалась */
+      const target = cameraHeading(a.ori.alpha, a.ori.beta, a.ori.gamma) - (e.webkitCompassHeading + MAG_DECL);
+      a.corr = a.corr === null ? target : a.corr + angDiff(target, a.corr) * 0.05;
+    }
+    if (v3.ctx && v3.ctx.arTick) v3.ctx.arTick();
+  }
+  function arOnPos(p) {
+    const a = arState, lat = p.coords.latitude, lon = p.coords.longitude, acc = p.coords.accuracy || 30;
+    if (!a.on || a.test) return;
+    if (!a.fix) {
+      a.fix = {lat, lon};
+    } else {
+      const k = acc < 10 ? 0.5 : acc < 25 ? 0.3 : 0.15;       /* GPS скачет: сглаживаем, и тем сильнее, чем он хуже */
+      a.fix = {lat: a.fix.lat + (lat - a.fix.lat) * k, lon: a.fix.lon + (lon - a.fix.lon) * k};
+    }
+    a.acc = acc;
+    if (v3.ctx && v3.ctx.arMoved) v3.ctx.arMoved();
+  }
+  const arFirstFix = () => new Promise(res => {
+    const a = arState;
+    if (!('geolocation' in navigator)) return res(null);
+    let done = false;
+    const finish = () => {
+      if (!done) {
+        done = true;
+        res(a.fix);
+      }
+    };
+    setTimeout(finish, 10000);
+    a.watch = navigator.geolocation.watchPosition(p => { arOnPos(p); finish(); }, finish, {enableHighAccuracy: true, maximumAge: 2000, timeout: 20000});
+  });
+  function arText() {
+    const a = arState, out = [];
+    if (!a.ori && !a.noCompass && performance.now() - a.started > 4000) a.noCompass = true;
+    out.push(a.test ? 'проба: вы далеко от слободы — стою в центре карты' : a.acc ? 'GPS ±' + Math.round(a.acc) + ' м' : 'ищу GPS…');
+    out.push(a.ori ? (a.corr !== null ? 'компас' : 'компас без севера — поверните пальцем')
+      : a.noCompass ? (a.denied ? 'нет доступа к компасу — ведите пальцем' : 'компаса нет — ведите пальцем') : 'жду компас…');
+    const here = v3.ctx && v3.ctx.here ? v3.ctx.here() : null;
+    out.push('здесь по разметке: ' + (here ? KINDS[here.k].name.toLowerCase() + ' ' + here.id : 'улица или пустырь'));
+    if (Math.round(a.offset)) out.push('поворот ' + (a.offset > 0 ? '+' : '') + Math.round(a.offset) + '°');
+    const sh = Math.round(Math.hypot(a.shift[0], a.shift[1]));
+    if (sh) out.push('сдвиг ' + sh + ' м');
+    if (a.fovL !== 64) out.push('масштаб ' + (a.fovL < 64 ? '+' : '−') + Math.abs(64 - a.fovL) / 3);
+    $('#v3dDir').textContent = out.join(' · ');
+  }
+  function startAR() {
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      toast('AR работает только в браузере с доступом к камере и на странице по адресу https://.', 6000);
+      return;
+    }
+    if (v3.view) close3D();
+    const a = arState;
+    /* iPhone спрашивает разрешение на компас только прямо по нажатию — поэтому первым делом, до любых ожиданий */
+    const perm = window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function'
+      ? DeviceOrientationEvent.requestPermission().catch(() => 'denied') : Promise.resolve('granted');
+    const cam = navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: {ideal: 'environment'}, width: {ideal: 1280}, height: {ideal: 720}}});
+    Object.assign(a, {on: true, fix: null, acc: 0, test: false, ori: null, absolute: false, corr: null, noCompass: false, denied: false, offset: 0, shift: [0, 0],
+      started: performance.now(), rebuilding: false});
+    const wait = {id: 'ar-wait'};
+    v3.view = wait;
+    v3.el.classList.add('ar');
+    v3.el.hidden = false;
+    document.body.classList.add('v3dopen');
+    $('#v3dTitle').textContent = 'Пробное AR';
+    $('#v3dDir').textContent = 'Включаю камеру…';
+    $('#v3dLoad').textContent = 'Включаю камеру…';
+    $('#v3dLoad').hidden = false;
+    document.querySelectorAll('#arPanel [data-v3=armode]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.v === a.mode)));
+    (async () => {
+      let stream;
+      try {
+        stream = await cam;
+      } catch (e) {
+        if (v3.view === wait) close3D();
+        toast('Нет доступа к камере — разрешите её для этого сайта в настройках браузера.', 7000);
+        return;
+      }
+      if (!a.on || v3.view !== wait) {
+        stream.getTracks().forEach(t => t.stop());
+        return;
+      }
+      a.stream = stream;
+      const v = $('#v3dVideo');
+      v.srcObject = stream;
+      v.hidden = false;
+      v.play().catch(() => {});
+      /* слушаем датчики в любом случае: где разрешение не нужно, ответ может быть «нет», а события всё равно идут */
+      a.denied = await perm !== 'granted';
+      window.addEventListener('deviceorientationabsolute', arOrientation);
+      window.addEventListener('deviceorientation', arOrientation);
+      $('#v3dLoad').textContent = 'Ищу вас по GPS…';
+      const fix = await arFirstFix();
+      if (!a.on || v3.view !== wait) return;
+      const center = area.getCenter();
+      if (!fix || L.latLng(fix.lat, fix.lon).distanceTo(center) > 2500) {
+        /* далеко от слободы или без GPS: проба на месте — камера и компас настоящие, а стоим в центре карты */
+        a.test = true;
+        const c = map.getCenter(), at = c.distanceTo(center) < 2500 ? c : center;
+        a.fix = {lat: at.lat, lon: at.lng};
+        toast('Вы далеко от слободы — пробный режим: камера и компас ваши, а стоите вы в центре карты.', 7000);
+      }
+      const pl = warp.toPlan(a.fix.lat, a.fix.lon);
+      $('#v3dLoad').textContent = 'Строю макет…';
+      open3D({id: 'ar', n: '', p: [pl[0], pl[1]], az: 0}, {ar: true});
+    })();
+  }
+  function arRebuild() {
+    const a = arState;
+    a.rebuilding = false;
+    if (!a.on || !v3.ctx || !v3.T || !a.fix) return;
+    const pl = warp.toPlan(a.fix.lat, a.fix.lon), view = {id: 'ar', n: '', p: [pl[0], pl[1]], az: 0};
+    v3.ctx.stop();
+    v3.ctx = null;
+    v3.view = view;
+    start3D(v3.T, view, {ar: true});
+  }
+  function stopAR() {
+    const a = arState;
+    if (!a.on) return;
+    a.on = false;
+    if (a.watch !== null && a.watch !== undefined && navigator.geolocation) navigator.geolocation.clearWatch(a.watch);
+    a.watch = null;
+    window.removeEventListener('deviceorientationabsolute', arOrientation);
+    window.removeEventListener('deviceorientation', arOrientation);
+    if (a.stream) a.stream.getTracks().forEach(t => t.stop());
+    a.stream = null;
+    const v = $('#v3dVideo');
+    v.srcObject = null;
+    v.hidden = true;
+    v3.el.classList.remove('ar');
+    $('#v3dLoad').textContent = 'Строю макет…';
+  }
+  function saveBlob(blob, name) {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+  }
+  /* «Снимок»: кадр камеры, поверх — слобода, внизу — точность GPS, поправки, координаты и время. Такой снимок удобно прислать. */
+  function arSnapshot() {
+    const c = v3.ctx, v = $('#v3dVideo'), a = arState;
+    if (!c) return;
+    const cv = c.shot(), W = cv.width, H = cv.height, out = document.createElement('canvas'), g = out.getContext('2d');
+    out.width = W;
+    out.height = H;
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, W, H);
+    if (v.videoWidth) {
+      const k = Math.max(W / v.videoWidth, H / v.videoHeight), dw = v.videoWidth * k, dh = v.videoHeight * k;
+      g.drawImage(v, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    }
+    g.drawImage(cv, 0, 0);
+    const fs = Math.max(14, Math.round(Math.min(W, H) / 32)), lines = [$('#v3dDir').textContent,
+      (a.fix ? a.fix.lat.toFixed(6) + ', ' + a.fix.lon.toFixed(6) + ' · ' : '') + new Date().toLocaleString('ru-RU')];
+    g.fillStyle = 'rgba(29,26,22,.72)';
+    g.fillRect(0, H - fs * 3.2, W, fs * 3.2);
+    g.fillStyle = '#fff';
+    g.font = fs + 'px "PT Sans", system-ui, sans-serif';
+    lines.forEach((t, i) => g.fillText(t, fs * 0.6, H - fs * (1.95 - i * 1.3), W - fs * 1.2));
+    const now = new Date(), two = n => String(n).padStart(2, '0');
+    out.toBlob(b => b && saveBlob(b, 'ar-1739-' + now.getFullYear() + two(now.getMonth() + 1) + two(now.getDate()) + '-' + two(now.getHours()) + two(now.getMinutes()) + two(now.getSeconds()) + '.png'), 'image/png');
+  }
+  function arAction(act, btn) {
+    const a = arState, c = v3.ctx;
+    if (act === 'armode') {
+      a.mode = btn.dataset.v;
+      document.querySelectorAll('#arPanel [data-v3=armode]').forEach(x => x.setAttribute('aria-pressed', String(x === btn)));
+      if (c) c.setMode(a.mode);
+      return;
+    }
+    if (!c) return;
+    if (act === 'arshot') {
+      arSnapshot();
+    } else if (act === 'arreset') {
+      a.offset = 0;
+      a.shift = [0, 0];
+      a.fovL = 64;
+      c.resize();
+      toast('Поправки сброшены.', 2000);
+    } else if (act === 'arsmall' || act === 'arbig') {
+      a.fovL = Math.max(40, Math.min(100, a.fovL + (act === 'arsmall' ? 3 : -3)));
+      c.resize();
+    } else {
+      /* стрелки двигают старую слободу, значит камера едет в обратную сторону */
+      const f = c.arForward(), r = [-f[1], f[0]], mv = {arleft: r, arright: [-r[0], -r[1]], arfwd: [-f[0], -f[1]], arback: f}[act];
+      if (mv) {
+        a.shift = [a.shift[0] + mv[0] * 2, a.shift[1] + mv[1] * 2];
+        c.arTick();
+      }
+    }
+  }
+
   function close3D() {
+    stopAR();
     closeAi();
     if (v3.ctx) v3.ctx.stop();
     v3.ctx = v3.view = null;
@@ -2408,6 +2817,8 @@ if (!window.L) {
     document.body.classList.remove('v3dopen');
   }
 
+  $('#v3dVideo').addEventListener('loadedmetadata', () => { if (v3.ctx) v3.ctx.resize(); });
+  $('#btnAR').addEventListener('click', startAR);
   v3.el.addEventListener('click', e => {
     const b = e.target.closest('[data-v3]');
     if (!b) return;
@@ -2420,6 +2831,8 @@ if (!window.L) {
       openAi();
     } else if (a === 'aiclose') {
       closeAi();
+    } else if (a.startsWith('ar')) {
+      arAction(a, b);
     } else if (a.startsWith('ai')) {
       aiAction(a);
     } else if ((a === 'fwd' || a === 'back') && v3.ctx) {
