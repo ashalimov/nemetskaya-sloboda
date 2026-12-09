@@ -160,6 +160,36 @@ body.v3dopen .toast{z-index:1600;top:calc(env(safe-area-inset-top,0px) + 84px)}
 .v3d-note{margin:0;padding:6px 10px;border-radius:10px;background:rgba(255,251,233,.85);color:#3b352d;font:12px/1.3 "PT Sans",system-ui,sans-serif}
 .v3d-load{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;padding:10px 16px;border-radius:12px;background:rgba(29,26,22,.85);color:#fff;font:15px "PT Sans",system-ui,sans-serif}
 .v3d-load[hidden]{display:none}
+.kit{position:fixed;inset:0;z-index:1600;display:flex;flex-direction:column;background:var(--paper);color:var(--ink)}
+.kit[hidden]{display:none}
+.kit-view{position:relative;flex:0 0 44%;min-height:200px;background:#cfe0ea}
+.kit-view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.kit-view canvas.drag{cursor:grabbing}
+.kit-top{position:absolute;top:calc(env(safe-area-inset-top,0px) + 10px);left:10px;right:10px;display:flex;gap:8px;align-items:flex-start}
+.kit-title{flex:1;min-width:0;padding:7px 12px;border-radius:14px;background:rgba(255,251,233,.9);color:#1d1a16;font:700 15px/1.25 "PT Sans",system-ui,sans-serif}
+.kit-title span{display:block;font-weight:400;font-size:13px;color:#5a5349}
+.kit-side{flex:1;min-height:0;display:flex;flex-direction:column}
+.kit-types{flex:none;display:flex;gap:6px;overflow-x:auto;padding:10px 12px 8px;border-bottom:1px solid var(--line);scrollbar-width:none}
+.kit-types .chip{flex:none}
+.kit-panel{flex:1;min-height:0;overflow:auto;padding:0 14px 14px;overscroll-behavior:contain}
+.kit-panel h3{margin:16px 0 8px;font:700 12px/1.2 "PT Sans",system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.kit-row{margin:0 0 10px}
+.kit-row>span{display:block;margin:0 0 5px;color:var(--muted);font-size:13px;line-height:1.3}
+.kit-row .kinds{margin:0}
+.kit-sw{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.kit-sw button{width:30px;height:30px;padding:0;border:0;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25);cursor:pointer}
+.kit-sw button[aria-pressed=true]{box-shadow:0 0 0 2px var(--paper),0 0 0 4px var(--ink)}
+.kit-sw input[type=color]{width:38px;height:32px;padding:0 2px;border:1px solid var(--line);border-radius:8px;background:none;cursor:pointer}
+.kit-range{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:8px;font-size:14px}
+.kit-range b{font-size:14px}
+.kit-range input{grid-column:1/-1;height:34px}
+.kit-name{box-sizing:border-box;width:100%;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:transparent;color:inherit;font:15px "PT Sans",system-ui,sans-serif}
+.kit-foot{flex:none;display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px calc(env(safe-area-inset-bottom,0px) + 10px);border-top:1px solid var(--line)}
+.kit-foot .btn{min-height:40px;font-size:14px}
+.kit-foot small{flex-basis:100%;color:var(--muted);font-size:12px;line-height:1.3}
+.chip.kitlink{box-shadow:inset 0 0 0 1.5px var(--brick);background:none;color:var(--brick)}
+body.kitopen .toast{z-index:1700;top:calc(env(safe-area-inset-top,0px) + 84px)}
+@media (min-width:900px){.kit{flex-direction:row}.kit-view{flex:1;min-height:0}.kit-side{flex:0 0 400px;border-left:1px solid var(--line)}}
 
 .kinds.house b{width:100%;margin:4px 0 0;color:var(--muted);font:700 12px/1.2 "PT Sans",system-ui,sans-serif}
 .chip{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 10px;border:0;border-radius:999px;background:var(--line);color:var(--ink);font:700 13px/1 "PT Sans",system-ui,sans-serif;cursor:pointer}
@@ -252,6 +282,7 @@ body.v3dopen .toast{z-index:1600;top:calc(env(safe-area-inset-top,0px) + 84px)}
       <button class="btn" type="button" data-v3="remember" title="Точка обзора переедет сюда и будет смотреть так же"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>Запомнить вид</button>
       <button class="btn" type="button" data-v3="ai" title="Кадр, глубина, «что где» и подсказка для модели"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3l1.9 5.1L17 10l-5.1 1.9L10 17l-1.9-5.1L3 10l5.1-1.9zM18 14l.9 2.1L21 17l-2.1.9L18 20l-.9-2.1L15 17l2.1-.9z"/></svg>Для ИИ</button>
       <button class="btn" type="button" data-v3="save">Сохранить кадр</button>
+      <button class="btn" type="button" data-v3="kit" title="Конструктор домов: из чего стены, какая крыша, окна, крыльцо"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z"/></svg>Дома</button>
     </div>
     <p class="v3d-note">Макет по разметке плана 1739 года. Дома, которых нет в разметке, — условные; полупрозрачные — задуманные по проекту.</p>
   </div>
@@ -283,6 +314,21 @@ body.v3dopen .toast{z-index:1600;top:calc(env(safe-area-inset-top,0px) + 84px)}
     </div>
   </div>
   <p class="v3d-load" id="v3dLoad">Строю макет…</p>
+</section>
+<section class="kit" id="kit" hidden aria-label="Конструктор домов">
+  <div class="kit-view">
+    <canvas id="kitCanvas"></canvas>
+    <div class="kit-top">
+      <div class="kit-title"><b>Конструктор домов</b><span>Ведите пальцем — повернуть, щипок или колесо — ближе</span></div>
+      <button class="btn primary" type="button" data-kit="close">Готово</button>
+    </div>
+    <p class="v3d-load" id="kitLoad">Собираю дом…</p>
+  </div>
+  <div class="kit-side">
+    <div class="kit-types" id="kitTypes" role="group" aria-label="Типы домов"></div>
+    <div class="kit-panel" id="kitPanel"></div>
+    <div class="kit-foot" id="kitFoot"></div>
+  </div>
 </section>
 <div class="toast" id="toast" role="status"></div>
 <noscript><p class="fallback">Для карты нужен JavaScript.</p></noscript>
@@ -644,14 +690,67 @@ const parsePairs = text => cleanPairs(String(text).split(/\r?\n/).map(s => s.tri
 /* LAYER-BEGIN — разметка «Что было»: файл с участками и ваши правки к нему. Без Leaflet и страницы,
    поэтому этот кусок тоже проверяется отдельно. Координаты — пиксели картинки плана. */
 const KIND_CODES = ['v', 'o', 'g', 'p', 'l', 'h', 'b', 'c', 'w', 'm'];
-/* Дом (вид 'h'): тип, этажей, крыша и откуда известно. */
-const HOUSE = {t: ['izba', 'euro', 'stone', 'barn'], fl: [1, 2, 3], rf: ['gable', 'hip'], src: ['plan', 'doc', 'guess']};
-const houseDefaults = () => ({t: 'izba', fl: 1, rf: 'gable', src: 'guess'});
+/* Дом (вид 'h'): тип, этажей, крыша и откуда известно. Тип — встроенный или свой из конструктора домов (id вида t…);
+   крыша «по типу» берётся из типа, остальные значения её заменяют. */
+const HOUSE = {t: ['izba', 'euro', 'brick', 'stone', 'barn'], fl: [1, 2, 3], rf: ['type', 'gable', 'hip', 'half', 'mansard'], src: ['plan', 'doc', 'guess']};
+const typeIdOk = id => typeof id === 'string' && (HOUSE.t.includes(id) || /^t[a-z0-9]{3,20}$/.test(id));
+const houseDefaults = () => ({t: 'izba', fl: 1, rf: 'type', src: 'guess'});
 function cleanHouse(h) {
   const d = houseDefaults(), o = h && typeof h === 'object' ? h : {};
-  return {t: HOUSE.t.includes(o.t) ? o.t : d.t, fl: HOUSE.fl.includes(o.fl) ? o.fl : d.fl,
+  return {t: typeIdOk(o.t) ? o.t : d.t, fl: HOUSE.fl.includes(o.fl) ? o.fl : d.fl,
     rf: HOUSE.rf.includes(o.rf) ? o.rf : d.rf, src: HOUSE.src.includes(o.src) ? o.src : d.src};
 }
+
+/* Конструктор домов: тип дома — из чего стены, какая крыша, окна, вход и где такие дома ставить условно.
+   Числа — метры и градусы: [меньше, больше, шаг]. Цвета — #rrggbb. */
+const KIT = {
+  walls: ['logs', 'board', 'planks', 'brick', 'plaster', 'timber'],
+  corner: ['round', 'flush'],
+  roof: ['gable', 'hip', 'half', 'mansard'],
+  cover: ['planks', 'tile', 'thatch', 'shingle'],
+  wshape: ['rect', 'arch'],
+  trims: ['none', 'simple', 'carved'],
+  shutters: ['none', 'open'],
+  door: ['single', 'double', 'gate'],
+  porch: ['none', 'steps', 'roofed'],
+  chimney: ['none', 'some', 'all'],
+  decor: ['none', 'quoins'],
+  fl: ['1', '1-2', '2', '2-3', '3']
+};
+const KIT_NUM = {fh: [2.2, 4.2, 0.1], base: [0, 1.4, 0.05], pitch: [15, 60, 1], eave: [0.1, 1.2, 0.05], win: [0, 1.6, 0.05], step: [1.4, 4.5, 0.1],
+  w: [3, 20, 0.5], d: [3, 16, 0.5], vary: [0, 1, 0.05]};
+const KIT_COLORS = ['wc', 'bc', 'rc', 'fc', 'tc', 'sc', 'dc', 'xc'];
+const KIT_USE = ['sloboda', 'village', 'yard'];
+function cleanType(o, base) {
+  const b = base || KIT_BASE, s = o && typeof o === 'object' && !Array.isArray(o) ? o : {}, out = {};
+  out.n = typeof s.n === 'string' && s.n.trim() ? s.n.trim().slice(0, 40) : b.n;
+  for (const [k, list] of Object.entries(KIT)) out[k] = list.includes(s[k]) ? s[k] : b[k];
+  for (const [k, [lo, hi, st]] of Object.entries(KIT_NUM)) {
+    const v = typeof s[k] === 'number' || (typeof s[k] === 'string' && s[k].trim()) ? Number(s[k]) : NaN;
+    out[k] = Number.isFinite(v) ? +(Math.round(Math.min(hi, Math.max(lo, v)) / st) * st).toFixed(2) : b[k];
+  }
+  for (const k of KIT_COLORS) out[k] = typeof s[k] === 'string' && /^#[0-9a-f]{6}$/i.test(s[k]) ? s[k].toLowerCase() : b[k];
+  out.use = Array.isArray(s.use) ? KIT_USE.filter(u => s.use.includes(u)) : b.use.slice();
+  return out;
+}
+const KIT_BASE = {n: 'Дом', walls: 'logs', corner: 'round', roof: 'gable', cover: 'planks', wshape: 'rect', trims: 'simple', shutters: 'none', door: 'single',
+  porch: 'steps', chimney: 'some', decor: 'none', fl: '1', fh: 2.7, base: 0.35, pitch: 40, eave: 0.5, win: 0.85, step: 2.2, w: 7, d: 6, vary: 0.25,
+  wc: '#8b6b47', bc: '#8a8378', rc: '#75695a', fc: '#efe6d2', tc: '#efe6d2', sc: '#4f6b5a', dc: '#5b4532', xc: '#3f3126', use: []};
+/* Встроенные типы: с вашей картинки — изба, дом в европейском духе, кирпичный дом, сарай; и каменные палаты. Их можно переделать. */
+const BUILTIN_TYPES = {};
+[['izba', {n: 'Изба', trims: 'carved', fh: 2.6, pitch: 42, eave: 0.55, win: 0.75, step: 1.9, use: ['village']}],
+ ['euro', {n: 'Дом в европейском духе', walls: 'plaster', cover: 'tile', shutters: 'open', chimney: 'all', decor: 'quoins', fl: '1-2', fh: 3.1, base: 0.45,
+   pitch: 50, eave: 0.35, win: 1.1, step: 2.4, w: 10, d: 8, vary: 0.5, wc: '#ebe1cb', bc: '#9a8f80', rc: '#a5553b', fc: '#f6f1e7', tc: '#fbf8f1', sc: '#3f5f4a',
+   dc: '#3f5f4a', use: ['sloboda']}],
+ ['brick', {n: 'Кирпичный дом', walls: 'brick', corner: 'flush', roof: 'hip', cover: 'tile', chimney: 'all', decor: 'quoins', fl: '1-2', fh: 3.2, base: 0.5,
+   pitch: 48, eave: 0.4, win: 1.15, step: 2.6, w: 11, d: 9, vary: 0.15, wc: '#9e4b36', bc: '#7a3a2c', rc: '#8f4430', fc: '#f3eee4', tc: '#efe6d6',
+   dc: '#4a3a2c', use: ['sloboda']}],
+ ['stone', {n: 'Каменные палаты', walls: 'plaster', corner: 'flush', roof: 'hip', wshape: 'arch', chimney: 'all', decor: 'quoins', fl: '2', fh: 3.4,
+   base: 0.6, pitch: 36, eave: 0.4, win: 1, step: 2.6, w: 14, d: 10, vary: 0.1, wc: '#eee8dc', bc: '#b8ae9e', rc: '#5a675c', fc: '#f8f5ee', tc: '#f8f5ee'}],
+ ['barn', {n: 'Сарай', walls: 'planks', corner: 'flush', trims: 'none', door: 'gate', porch: 'none', chimney: 'none', fh: 2.6, base: 0.15, pitch: 32,
+   eave: 0.4, win: 0, step: 3, w: 6, d: 4, vary: 0.3, wc: '#7b5f43', bc: '#7d766b', rc: '#706756', use: ['yard']}]
+].forEach(([id, t]) => { BUILTIN_TYPES[id] = cleanType(t, KIT_BASE); });
+const sameType = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 /* Азимут взгляда: градусы от севера по часовой стрелке. */
 const normAz = a => Math.round(((Number(a) % 360) + 360) % 360);
 const cleanPt = a => Math.max(-60, Math.min(60, Math.round(Number(a) || 0)));     /* наклон взгляда, градусы: вверх — плюс */
@@ -683,10 +782,15 @@ function parseLayerFile(d) {
   const streets = (d.s || []).map(s => ({id: String(s[0]), n: String(s[1] || ''), pts: Float64Array.from(s[2], x => x / q)}));
   const views = (Array.isArray(d.vp) ? d.vp : []).filter(v => Array.isArray(v) && Array.isArray(v[2]) && okRing(v[2].map(x => x / q), 1))
     .map(v => ({id: String(v[0]), n: String(v[1] || ''), p: [v[2][0] / q, v[2][1] / q], az: normAz(v[3]), pt: cleanPt(v[4])}));
-  return {box: d.box, areas, streets, views};
+  /* types — свои и переделанные типы домов из конструктора: {id: тип} */
+  const types = {};
+  if (d.types && typeof d.types === 'object' && !Array.isArray(d.types)) {
+    for (const [id, t] of Object.entries(d.types)) if (typeIdOk(id) && t && typeof t === 'object') types[id] = cleanType(t, BUILTIN_TYPES[id]);
+  }
+  return {box: d.box, areas, streets, views, types};
 }
 
-const noEdits = () => ({hideAuto: false, del: [], add: [], st: [], vp: []});
+const noEdits = () => ({hideAuto: false, del: [], add: [], st: [], vp: [], types: {}});
 const r10 = x => Math.round(x * 10) / 10;
 const okRing = (r, min) => Array.isArray(r) && r.length >= 2 * min && r.length % 2 === 0 &&
   r.every((x, i) => Number.isFinite(x) && x >= 0 && x <= (i % 2 ? PLAN.h : PLAN.w));
@@ -708,6 +812,20 @@ function cleanEdits(e, file) {
     .filter(v => fresh(v) && okRing(v.p, 1) && v.p.length === 2 && Number.isFinite(Number(v.az)))
     .map(v => ({id: v.id, n: String(v.n || '').slice(0, 60), p: v.p.map(r10), az: normAz(v.az), pt: cleanPt(v.pt)}));
   out.del = [...new Set((Array.isArray(e.del) ? e.del : []).filter(id => inFile.has(id)))];
+  /* типы домов: null — убрать тип из файла; тип, уже записанный в файл (или равный встроенному), — не правка */
+  const ft = file.types || {};
+  if (e.types && typeof e.types === 'object' && !Array.isArray(e.types)) {
+    for (const [id, t] of Object.entries(e.types)) {
+      if (!typeIdOk(id)) continue;
+      if (t === null) {
+        if (ft[id]) out.types[id] = null;
+        continue;
+      }
+      if (!t || typeof t !== 'object') continue;
+      const c = cleanType(t, BUILTIN_TYPES[id]);
+      if (ft[id] ? !sameType(ft[id], c) : !(BUILTIN_TYPES[id] && sameType(BUILTIN_TYPES[id], c))) out.types[id] = c;
+    }
+  }
   return out;
 }
 
@@ -723,7 +841,14 @@ function mergeLayer(file, e) {
   const streets = file.streets.filter(s => !del.has(s.id))
     .concat(e.st.map(s => ({id: s.id, n: s.n, pts: Float64Array.from(s.p)})));
   const views = (file.views || []).filter(v => !del.has(v.id)).concat((e.vp || []).map(v => ({id: v.id, n: v.n, p: v.p.slice(), az: v.az, pt: v.pt || 0})));
-  return {areas: nestAreas(areas), streets, views};
+  /* все типы домов: встроенные, поверх — из файла, поверх — ваши; убранный встроенный возвращается к исходному */
+  const types = Object.assign({}, BUILTIN_TYPES, file.types || {});
+  for (const [id, t] of Object.entries(e.types || {})) {
+    if (t) types[id] = t;
+    else if (BUILTIN_TYPES[id]) types[id] = BUILTIN_TYPES[id];
+    else delete types[id];
+  }
+  return {areas: nestAreas(areas), streets, views, types};
 }
 
 function ringArea(r) {
@@ -773,8 +898,8 @@ function nestAreas(areas) {
   return out.map((f, i) => [f, i]).sort((x, y) => x[0].depth - y[0].depth || x[1] - y[1]).map(x => x[0]);
 }
 
-const editsCount = e => e.add.length + e.st.length + (e.vp || []).length + e.del.length + (e.hideAuto ? 1 : 0);
-const editsText = e => JSON.stringify({layer1739edits: 1, hideAuto: e.hideAuto, del: e.del, add: e.add, st: e.st, vp: e.vp || []});
+const editsCount = e => e.add.length + e.st.length + (e.vp || []).length + e.del.length + Object.keys(e.types || {}).length + (e.hideAuto ? 1 : 0);
+const editsText = e => JSON.stringify({layer1739edits: 1, hideAuto: e.hideAuto, del: e.del, add: e.add, st: e.st, vp: e.vp || [], types: e.types || {}});
 
 function parseEditsText(text) {
   const t = String(text), a = t.indexOf('{'), b = t.lastIndexOf('}');
@@ -1144,12 +1269,15 @@ if (!window.L) {
     g: 'По П. В. Сытину (1950), здесь на плане задуманная планировка: вытянутые дворы-сады за рядами одинаковых домов.'
   };
   /* Дома: подписи для подсказки и редактора. */
-  const HOUSE_T = {izba: 'Изба', euro: 'Дом в европейском духе', stone: 'Каменные палаты', barn: 'Хозяйственная постройка'};
-  const HOUSE_CHIP = {t: {izba: 'Изба', euro: 'Европейский', stone: 'Каменный', barn: 'Сарай, амбар'}, fl: {1: '1', 2: '2', 3: '3'},
-    rf: {gable: 'Двускатная', hip: 'Вальмовая'}, src: {plan: 'По плану', doc: 'По источнику', guess: 'Предположение'}};
-  const HOUSE_TEXT = {izba: 'Бревенчатый дом', euro: 'Дом в духе немецких и голландских городов', stone: 'Каменный дом', barn: 'Амбар, сарай, конюшня или баня'};
+  const HOUSE_CHIP = {fl: {1: '1', 2: '2', 3: '3'},
+    rf: {type: 'По типу', gable: 'Двускатная', hip: 'Вальмовая', half: 'Полувальмовая', mansard: 'Ломаная'}, src: {plan: 'По плану', doc: 'По источнику', guess: 'Предположение'}};
+  /* описание дома по типу: из чего, какая крыша и чем крыта */
+  const WALLS_RU = {logs: 'Бревенчатый дом', board: 'Дом, обшитый тёсом', planks: 'Дощатая постройка', brick: 'Кирпичный дом', plaster: 'Оштукатуренный дом', timber: 'Фахверковый дом'};
+  const ROOF_RU = {gable: 'двускатная', hip: 'вальмовая', half: 'полувальмовая', mansard: 'ломаная'};
+  const COVER_RU = {planks: 'тёсом', tile: 'черепицей', thatch: 'соломой', shingle: 'гонтом'};
+  const typeOf = t => kitTypes()[t] || BUILTIN_TYPES.izba;
+  const typeText = (S, rf) => WALLS_RU[S.walls] + ', ' + ROOF_RU[rf && rf !== 'type' ? rf : S.roof] + ' крыша, крытая ' + COVER_RU[S.cover];
   const HOUSE_SRC = {plan: 'Нарисован по плану 1739 года', doc: 'По письменному или изобразительному источнику', guess: 'Предположение: так могло быть'};
-  const ROOF_TEXT = {gable: 'двускатная крыша', hip: 'вальмовая крыша'};
   const floorsText = n => n + ' ' + (n === 1 ? 'этаж' : 'этажа');
   const COMPASS = ['север', 'северо-восток', 'восток', 'юго-восток', 'юг', 'юго-запад', 'запад', 'северо-запад'];
   const compass = az => COMPASS[Math.round(az / 45) % 8];
@@ -1400,8 +1528,8 @@ if (!window.L) {
           '<br><button type="button" class="lnk" data-view="' + esc(vw.id) + '">Посмотреть в 3D</button>' +
           '<small>Вид с высоты человеческого роста — макет по разметке</small>';
       } else if (f && f.k === 'h') {
-        html = '<b>' + HOUSE_T[f.h.t] + '</b> <span class="m">· ' + floorsText(f.h.fl) + ' · ' + fmtArea(areaOf(f)) + '</span>' +
-          '<br>' + HOUSE_TEXT[f.h.t] + ', ' + ROOF_TEXT[f.h.rf] + '.<small>' + HOUSE_SRC[f.h.src] + '</small>';
+        html = '<b>' + esc(typeOf(f.h.t).n) + '</b> <span class="m">· ' + floorsText(f.h.fl) + ' · ' + fmtArea(areaOf(f)) + '</span>' +
+          '<br>' + typeText(typeOf(f.h.t), f.h.rf) + '.<small>' + HOUSE_SRC[f.h.src] + '</small>';
       } else if (c) {
         html = '<b>' + c.p.name + '</b><br>' + c.p.tap + ' <button type="button" class="lnk" data-place="' + c.p.id + '">Подробнее</button>' +
           '<small>' + c.s.note + '</small>';
@@ -1431,13 +1559,6 @@ if (!window.L) {
   let threeLoad = null;
   /* Немецкая слобода на плане (пиксели, примерно): условные дома внутри неё — в европейском духе, снаружи — избы. */
   const SLOBODA = [930, 415, 1020, 365, 1170, 370, 1210, 490, 1215, 720, 1080, 725, 945, 700, 925, 530];
-  const STYLE = {
-    izba: {wall: '#86643f', roof: '#6b6156', floor: 2.8, pitch: 38},
-    euro: {wall: '#e2d6bb', roof: '#a0523a', floor: 3.2, pitch: 48},
-    stone: {wall: '#eee8dc', roof: '#55645a', floor: 3.6, pitch: 40},
-    barn: {wall: '#755638', roof: '#6f665b', floor: 2.6, pitch: 32}
-  };
-  const EURO_TINTS = [[1, 1, 1], [1.04, 0.98, 0.86], [0.95, 0.98, 1.03], [1.03, 0.93, 0.9]];
   const GROUND3 = {v: '#949c68', o: '#6e5a3e', g: '#6c8a4a', p: '#5e8046', l: '#90aa60', h: '#8b7d62', b: '#9a8e70', c: '#b5ae9c', m: '#6a7450'};
   const STREET3 = '#a89a77', HORIZON = '#dfe7e4', ZENITH = '#7ea6c8';
   const RIVER_W = {chechera: 5, kukuy: 3, chernogryazka: 3};
@@ -1599,79 +1720,990 @@ if (!window.L) {
     return {parts, tri, quad, blocks: [], setTint: t => { tint = t; }};
   }
 
-  /* Дом по контуру (метры: x — на восток, z — на юг). На прямоугольнике — двускатная или вальмовая крыша со свесами,
-     иначе — шатровая. k — случайное число дома: от него оттенок стен и крыши. Возвращает высоту конька. */
-  function addHouse(B, pts, style, floors, roof, ghost, k, pitch, church) {
-    const st = STYLE[style], key = (ghost ? 'ghost:' : '') + style, H = 0.4 + floors * st.floor;
-    const wt = style === 'euro' ? EURO_TINTS[Math.floor(k * 4) % 4].map(x => x * (0.94 + 0.1 * k)) : [0.86 + 0.24 * k, 0.86 + 0.24 * k, 0.86 + 0.24 * k];
-    const rk = (k * 7.31) % 1, rt = [0.84 + 0.3 * rk, 0.84 + 0.3 * rk, 0.84 + 0.3 * rk], low = wt.map(v => v * 0.58);
-    B.blocks.push(pts.slice());
-    const cx = pts.reduce((a, p) => a + p[0] / pts.length, 0), cz = pts.reduce((a, p) => a + p[1] / pts.length, 0);
-    /* дверь — на первой стороне контура: у условных домов и у ваших это фасад к улице */
-    const f0 = pts[0], f1 = pts[1], fl = Math.hypot(f1[0] - f0[0], f1[1] - f0[1]);
-    const dw = style === 'barn' ? 2.4 : style === 'izba' ? 0.95 : 1.15, dh = style === 'barn' ? 2.2 : style === 'izba' ? 1.75 : 2.15;
-    if (!ghost && pts.length === 4 && fl > dw + 1) {
-      const tv = [(f1[0] - f0[0]) / fl, (f1[1] - f0[1]) / fl];
-      let nv = [-tv[1], tv[0]];
-      if (((f0[0] + f1[0]) / 2 - cx) * nv[0] + ((f0[1] + f1[1]) / 2 - cz) * nv[1] < 0) nv = [-nv[0], -nv[1]];
-      const s0 = (0.2 + 0.6 * ((k * 3.7) % 1)) * (fl - dw), a = [f0[0] + tv[0] * s0 + nv[0] * 0.05, f0[1] + tv[1] * s0 + nv[1] * 0.05], b = [a[0] + tv[0] * dw, a[1] + tv[1] * dw];
-      B.setTint([0.9 + 0.2 * rk, 0.9 + 0.2 * rk, 0.9 + 0.2 * rk]);
-      B.quad('door', [a[0], 0.1, a[1]], [b[0], 0.1, b[1]], [b[0], dh, b[1]], [a[0], dh, a[1]], [0, 0], [dw, 0], [dw, dh], [0, dh]);
-    }
-    let ring = pts.slice(), s2 = 0;
-    for (let i = 0; i < ring.length; i++) {
-      const p = ring[i], q = ring[(i + 1) % ring.length];
-      s2 += p[0] * q[1] - q[0] * p[1];
-    }
-    if (s2 > 0) ring = ring.reverse();                                              /* стены — лицом наружу */
-    B.setTint(wt);
-    for (let i = 0; i < ring.length; i++) {
-      const p = ring[i], q = ring[(i + 1) % ring.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
-      B.quad(key + ':wall', [p[0], 0, p[1]], [q[0], 0, q[1]], [q[0], H, q[1]], [p[0], H, p[1]], [0, 0], [len, 0], [len, H], [0, H], [low, low, wt, wt]);
-    }
-    const tan = Math.tan((pitch || st.pitch) * Math.PI / 180), v3p = (p, y) => [p[0], y, p[1]];
-    if (ring.length !== 4) {                                                        /* не прямоугольник — шатёр */
-      const c = ring.reduce((a, p) => [a[0] + p[0] / ring.length, a[1] + p[1] / ring.length], [0, 0]);
-      const r = Math.min(...ring.map(p => Math.hypot(p[0] - c[0], p[1] - c[1]))), top = [c[0], H + r * tan, c[1]];
-      B.setTint(rt);
-      ring.forEach((p, i) => {
-        const q = ring[(i + 1) % ring.length];
-        B.tri(key + ':roof', v3p(p, H), v3p(q, H), top, [0, 0], [Math.hypot(q[0] - p[0], q[1] - p[1]), 0], [0, r]);
-      });
-      return H + r * tan;
-    }
-    /* прямоугольник: конёк вдоль длинной стороны */
-    let [a, b, c, d] = ring;
-    if (Math.hypot(b[0] - a[0], b[1] - a[1]) < Math.hypot(c[0] - b[0], c[1] - b[1])) [a, b, c, d] = [b, c, d, a];
-    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), W = Math.hypot(d[0] - a[0], d[1] - a[1]), o = 0.45;
-    const t = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = [(d[0] - a[0]) / W, (d[1] - a[1]) / W];
-    const at = (s, w) => [a[0] + t[0] * s + n[0] * w, a[1] + t[1] * s + n[1] * w];
-    const rh = W / 2 * tan, eave = H - o * tan, hip = roof === 'hip', top = H + rh;
-    const A = at(-o, -o), Bq = at(L + o, -o), C = at(L + o, W + o), D = at(-o, W + o);
-    const R1 = hip ? at(W / 2, W / 2) : at(-o, W / 2), R2 = hip ? at(L - W / 2, W / 2) : at(L + o, W / 2);
-    const sl = Math.hypot(W / 2 + o, rh + o * tan), i1 = hip ? W / 2 + o : 0;
-    B.setTint(rt);
-    B.quad(key + ':roof', v3p(A, eave), v3p(Bq, eave), v3p(R2, top), v3p(R1, top), [0, 0], [L + 2 * o, 0], [L + 2 * o - i1, sl], [i1, sl]);
-    B.quad(key + ':roof', v3p(C, eave), v3p(D, eave), v3p(R1, top), v3p(R2, top), [0, 0], [L + 2 * o, 0], [L + 2 * o - i1, sl], [i1, sl]);
-    /* труба: у европейских и каменных домов всегда, у изб — не у всех (многие топились по-чёрному) */
-    if (!ghost && !church && (style === 'euro' || style === 'stone' || (style === 'izba' && rk < 0.45))) {
-      const sc = hip ? W / 2 + Math.max(0, L - W) * (0.25 + 0.5 * rk) : L * (0.25 + 0.5 * rk), pc = at(sc, W / 2 - W * 0.1), hw = 0.32, y0 = top - 1.3, y1 = top + 0.85;
-      const c4 = [[-hw, -hw], [hw, -hw], [hw, hw], [-hw, hw]].map(([u, v]) => [pc[0] + t[0] * u + n[0] * v, pc[1] + t[1] * u + n[1] * v]);
-      B.setTint(style === 'izba' ? [0.6, 0.58, 0.56] : [1, 1, 1]);
-      for (let i = 0; i < 4; i++) {
-        const p = c4[i], q = c4[(i + 1) % 4];
-        B.quad('chimney', [p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [p[0], y1, p[1]], [0, 0], [0.64, 0], [0.64, y1 - y0], [0, y1 - y0]);
+  /* ---------- Дом из частей. Текстуры частей рисуются здесь же: у каждой — рисунок (почти белый, цвет даёт тип дома)
+     и карта рельефа (брёвна круглые, черепица волнами, кирпич выступает из швов). Рисуются один раз на страницу. ---------- */
+  const lin = hex => {                                     /* #rrggbb → линейный цвет для вершин */
+    const n = parseInt(String(hex).slice(1), 16) || 0;
+    return [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => {
+      v /= 255;
+      return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    });
+  };
+  const WOODEN = {logs: true, board: true, planks: true};
+
+  function kitTextures(T) {
+    if (v3.kitTex) return v3.kitTex;
+    const cv = (w, h) => {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      return c;
+    };
+    const tex = (c, mx, my, color) => {                    /* mx × my — сколько метров (или долей части) занимает плитка */
+      const t = new T.CanvasTexture(c);
+      t.wrapS = t.wrapT = T.RepeatWrapping;
+      t.colorSpace = color === false ? T.NoColorSpace : T.SRGBColorSpace;
+      t.anisotropy = 8;
+      t.repeat.set(1 / mx, 1 / my);
+      return t;
+    };
+    /* шум с периодом плитки, чтобы не было швов */
+    const tn = (x, y, sx, sy, seed, w, h) => {
+      const a = x / w, b = y / h, n = (p, q) => noise2(p / sx, q / sy, seed);
+      return n(x, y) * (1 - a) * (1 - b) + n(x - w, y) * a * (1 - b) + n(x, y - h) * (1 - a) * b + n(x - w, y - h) * a * b;
+    };
+    /* рисунок по точкам: f(x, y) → [r, g, b, a, высота], всё 0…1 */
+    const pix = (w, h, f) => {
+      const c = cv(w, h), g = c.getContext('2d'), im = g.createImageData(w, h), hgt = new Float32Array(w * h);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const o = f(x, y), i = (y * w + x) * 4;
+          im.data[i] = o[0] * 255;
+          im.data[i + 1] = o[1] * 255;
+          im.data[i + 2] = o[2] * 255;
+          im.data[i + 3] = (o[3] === undefined ? 1 : o[3]) * 255;
+          hgt[y * w + x] = o[4] || 0;
+        }
       }
-      B.quad('chimney', v3p(c4[0], y1), v3p(c4[1], y1), v3p(c4[2], y1), v3p(c4[3], y1), [0, 0], [0.64, 0], [0.64, 0.64], [0, 0.64]);
+      g.putImageData(im, 0, 0);
+      return {c, g, hgt, w, h};
+    };
+    /* карта рельефа: наклон поверхности по высотам; k — насколько крутой */
+    const relief = (p, k) => {
+      const {w, h, hgt} = p, c = cv(w, h), g = c.getContext('2d'), im = g.createImageData(w, h);
+      const H = (x, y) => hgt[((y + h) % h) * w + (x + w) % w];
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const nx = -(H(x + 1, y) - H(x - 1, y)) * k, ny = (H(x, y + 1) - H(x, y - 1)) * k, l = Math.hypot(nx, ny, 1), i = (y * w + x) * 4;
+          im.data[i] = (nx / l * 0.5 + 0.5) * 255;
+          im.data[i + 1] = (ny / l * 0.5 + 0.5) * 255;
+          im.data[i + 2] = (1 / l * 0.5 + 0.5) * 255;
+          im.data[i + 3] = 255;
+        }
+      }
+      g.putImageData(im, 0, 0);
+      return c;
+    };
+    const at = (p, x, y) => ((Math.round(y) % p.h + p.h) % p.h) * p.w + ((Math.round(x) % p.w + p.w) % p.w);
+    const each9 = (p, fn) => { for (const dx of [-p.w, 0, p.w]) for (const dy of [-p.h, 0, p.h]) fn(dx, dy); };
+    /* линия (трещина, шов): темнее в рисунке и ниже в рельефе */
+    const line = (p, pts, width, color, depth) => {
+      const g = p.g, hit = new Set();
+      g.strokeStyle = color;
+      g.lineWidth = width;
+      g.lineCap = g.lineJoin = 'round';
+      each9(p, (dx, dy) => {
+        g.beginPath();
+        pts.forEach(([x, y], i) => i ? g.lineTo(x + dx, y + dy) : g.moveTo(x + dx, y + dy));
+        g.stroke();
+      });
+      if (!depth) return;
+      for (let i = 1; i < pts.length; i++) {
+        const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2));
+        for (let k = 0; k <= n; k++) {
+          const x = x0 + (x1 - x0) * k / n, y = y0 + (y1 - y0) * k / n;
+          for (let a = -width / 2; a <= width / 2; a += 0.5) for (let b = -width / 2; b <= width / 2; b += 0.5) hit.add(at(p, x + a, y + b));
+        }
+      }
+      hit.forEach(i => { p.hgt[i] -= depth; });
+    };
+    /* пятно (сучок): темнее и с ямкой */
+    const blob = (p, x, y, rx, ry, color, depth) => {
+      each9(p, (dx, dy) => {
+        p.g.beginPath();
+        p.g.ellipse(x + dx, y + dy, rx, ry, 0, 0, 7);
+        p.g.fillStyle = color;
+        p.g.fill();
+      });
+      if (depth) {
+        for (let a = -rx; a <= rx; a++) {
+          for (let b = -ry; b <= ry; b++) {
+            const q = 1 - (a * a) / (rx * rx) - (b * b) / (ry * ry);
+            if (q > 0) p.hgt[at(p, x + a, y + b)] -= depth * q;
+          }
+        }
+      }
+    };
+    const R = rng('kit-tex'), out = {};
+
+    /* брёвна: плитка 2 × 1 м, четыре бревна по 25 см; между брёвнами — мох и пакля в пазу */
+    {
+      const w = 512, h = 256, D = 64, tone = [0.93, 0.86, 0.96, 0.89];
+      const p = pix(w, h, (x, y) => {
+        const row = Math.floor(y / D), t = (y % D + 0.5) / D, prof = Math.sqrt(Math.max(0, 1 - (2 * t - 1) * (2 * t - 1)));
+        const grain = tn(x, y, 46, 2.2, 11 + row, w, h) * 0.6 + tn(x, y, 11, 1.3, 31 + row, w, h) * 0.4, blot = tn(x, y, 90, 30, 7, w, h);
+        const v = tone[row] * (0.58 + 0.42 * Math.pow(prof, 0.5)) * (0.84 + 0.2 * grain) * (0.9 + 0.14 * blot);
+        if (prof < 0.3) {
+          const m = 1 - prof / 0.3;
+          return [v * (1 - 0.62 * m), v * (1 - 0.52 * m), v * (1 - 0.7 * m), 1, prof * 0.8];
+        }
+        return [v, v * 0.99, v * 0.97, 1, prof * 0.85 + grain * 0.05];
+      });
+      for (let row = 0; row < 4; row++) {
+        for (let i = 0; i < 3; i++) blob(p, R() * w, row * D + D * (0.3 + R() * 0.4), 3 + R() * 4, 2 + R() * 2.5, 'rgba(60,42,28,0.55)', 0.2);
+        for (let i = 0; i < 2; i++) {
+          const x0 = R() * w, y0 = row * D + D * (0.36 + R() * 0.28), len = 60 + R() * 220, pts = [];
+          for (let k = 0; k <= 6; k++) pts.push([x0 + len * k / 6, y0 + (R() - 0.5) * 2.5]);
+          line(p, pts, 1.3, 'rgba(38,28,20,0.6)', 0.3);
+        }
+        for (let i = 0; i < 70; i++) {                     /* мох из паза */
+          const x = R() * w, y = row * D + (R() - 0.5) * 5;
+          line(p, [[x, y], [x + (R() - 0.5) * 6, y + (R() - 0.5) * 6]], 1.2 + R(), R() < 0.5 ? 'rgba(92,98,58,0.55)' : 'rgba(120,104,70,0.5)', 0);
+        }
+      }
+      out.logs = {map: tex(p.c, 2, 1), normal: tex(relief(p, 38), 2, 1, false), ns: 1};
     }
-    if (hip) {
-      B.tri(key + ':roof', v3p(D, eave), v3p(A, eave), v3p(R1, top), [0, 0], [W + 2 * o, 0], [W / 2 + o, sl]);
-      B.tri(key + ':roof', v3p(Bq, eave), v3p(C, eave), v3p(R2, top), [0, 0], [W + 2 * o, 0], [W / 2 + o, sl]);
-    } else {                                                                        /* фронтоны — продолжение стен */
-      B.setTint(wt);
-      const g1 = at(0, 0), g2 = at(0, W), g3 = at(L, 0), g4 = at(L, W), m1 = at(0, W / 2), m2 = at(L, W / 2);
-      B.tri(key + ':wall', v3p(g2, H), v3p(g1, H), v3p(m1, top), [W, H], [0, H], [W / 2, top]);
-      B.tri(key + ':wall', v3p(g3, H), v3p(g4, H), v3p(m2, top), [0, H], [W, H], [W / 2, top]);
+    /* торцы брёвен: 25 см × 1 м, четыре торца с годовыми кольцами и трещинами; вне кругов — прозрачно */
+    {
+      const w = 64, h = 256, c = cv(w, h), g = c.getContext('2d');
+      for (let i = 0; i < 4; i++) {
+        const x = 32, y = i * 64 + 32, r = 30.5;
+        g.fillStyle = '#7c6a58';
+        g.beginPath();
+        g.arc(x, y, r, 0, 7);
+        g.fill();
+        const gr = g.createRadialGradient(x + (R() - 0.5) * 6, y + (R() - 0.5) * 6, 1, x, y, r - 3);
+        gr.addColorStop(0, '#fbf2e2');
+        gr.addColorStop(1, '#e2d2b6');
+        g.fillStyle = gr;
+        g.beginPath();
+        g.arc(x, y, r - 3, 0, 7);
+        g.fill();
+        g.lineWidth = 1;
+        for (let k = 3; k < r - 4; k += 2.2 + R() * 1.8) {
+          g.strokeStyle = 'rgba(120,92,60,' + (0.15 + R() * 0.25) + ')';
+          g.beginPath();
+          g.arc(x + (R() - 0.5) * 1.5, y + (R() - 0.5) * 1.5, k, 0, 7);
+          g.stroke();
+        }
+        g.strokeStyle = 'rgba(55,40,28,0.75)';
+        g.lineWidth = 1.4;
+        for (let k = 0, n = 2 + Math.floor(R() * 3); k < n; k++) {
+          const a = R() * 6.28, r0 = R() * 6;
+          g.beginPath();
+          g.moveTo(x + Math.cos(a) * r0, y + Math.sin(a) * r0);
+          g.lineTo(x + Math.cos(a + 0.08) * (r - 4), y + Math.sin(a + 0.08) * (r - 4));
+          g.stroke();
+        }
+      }
+      out.ends = {map: tex(c, 0.25, 1)};
+    }
+    /* обшивка тёсом внахлёст: 1 × 1 м, шесть досок; под каждой доской — тень от верхней */
+    {
+      const w = 256, h = 256, bh = h / 6, tone = [0.94, 0.88, 0.97, 0.9, 0.95, 0.86], joints = tone.map(() => [R() * w]);
+      const p = pix(w, h, (x, y) => {
+        const b = Math.floor(y / bh), t = (y - b * bh) / bh, grain = tn(x, y, 30, 1.6, 41 + b, w, h);
+        let v = tone[b] * (0.8 + 0.2 * t) * (0.86 + 0.18 * grain);
+        if (t < 0.1) v *= 0.45 + 5.5 * t;
+        let hh = 0.25 + 0.7 * t;
+        if (Math.abs(x - joints[b][0]) < 1.2) {                /* стык досок */
+          v *= 0.45;
+          hh -= 0.3;
+        }
+        return [v, v * 0.99, v * 0.96, 1, hh];
+      });
+      out.board = {map: tex(p.c, 1, 1), normal: tex(relief(p, 22), 1, 1, false), ns: 1};
+    }
+    /* доски стоймя (сараи): 1,6 × 1,6 м, восемь досок по 20 см со щелями */
+    {
+      const w = 256, h = 256, bw = 32, tone = Array.from({length: 8}, () => 0.8 + R() * 0.18);
+      const p = pix(w, h, (x, y) => {
+        const b = Math.floor(x / bw), t = (x % bw + 0.5) / bw, streak = tn(x, y, 1.4, 50, 61 + b, w, h), blot = tn(x, y, 40, 90, 5, w, h);
+        if (t < 0.07) return [0.18, 0.16, 0.14, 1, 0];
+        const v = tone[b] * (0.82 + 0.18 * Math.sin(Math.PI * t)) * (0.8 + 0.26 * streak) * (0.9 + 0.12 * blot);
+        return [v, v * 0.98, v * 0.95, 1, 0.65 + 0.35 * Math.sin(Math.PI * t) + streak * 0.05];
+      });
+      for (let i = 0; i < 10; i++) blob(p, R() * w, R() * h, 2.5 + R() * 3, 4 + R() * 3, 'rgba(60,45,32,0.5)', 0.2);
+      out.planks = {map: tex(p.c, 1.6, 1.6), normal: tex(relief(p, 20), 1.6, 1.6, false), ns: 1};
+    }
+    /* кирпич: 1 × 0,6 м, восемь рядов, ложки через тычки. Красный — яркость, зелёный — где кирпич (там цвет типа), в швах — раствор */
+    {
+      const w = 256, h = 154, ch = h / 8, mort = 2.6;
+      const p = pix(w, h, (x, y) => {
+        const row = Math.floor(y / ch), yy = y - row * ch, len = row % 2 ? 32 : 64, off = row % 2 ? 16 : (row % 4 === 0 ? 0 : 32);
+        const xx = ((x + off) % len + len) % len, id = Math.floor((x + off) / len) + row * 17;
+        const n = tn(x, y, 5, 5, 3, w, h), big = tn(x, y, 60, 40, 9, w, h);
+        if (yy < mort || xx < mort) return [0.8 + n * 0.1, 0, 0, 1, 0.15 + n * 0.05];
+        const hsh = Math.abs(Math.sin(id * 12.9898) * 43758.5453) % 1, tone = hsh < 0.08 ? 0.62 : 0.78 + hsh * 0.2;
+        const edge = Math.min(yy - mort, ch - yy, xx - mort, len - xx) / 3;
+        return [tone * (0.86 + 0.14 * n) * (0.94 + 0.1 * big), 1, 0, 1, 0.55 + 0.4 * Math.min(1, edge) + n * 0.05];
+      });
+      out.brick = {map: tex(p.c, 1, 0.6), normal: tex(relief(p, 26), 1, 0.6, false), ns: 1, mortar: '#cfc8bc'};
+    }
+    /* штукатурка: 2 × 2 м, неровная побелка с пятнами и потёками */
+    {
+      const w = 256, h = 256;
+      const p = pix(w, h, (x, y) => {
+        const big = tn(x, y, 60, 60, 13, w, h), mid = tn(x, y, 14, 14, 17, w, h), fine = tn(x, y, 2.5, 2.5, 19, w, h), run = tn(x, y, 3, 70, 23, w, h);
+        const v = 0.9 + 0.07 * big + 0.03 * mid + 0.03 * fine - 0.05 * Math.max(0, run - 0.6);
+        return [v, v, v * 0.985, 1, mid * 0.6 + fine * 0.4];
+      });
+      out.plaster = {map: tex(p.c, 2, 2), normal: tex(relief(p, 5), 2, 2, false), ns: 0.6};
+    }
+    /* цоколь из бутового камня: 1,2 × 0,6 м, камни разной величины в растворе */
+    {
+      const w = 256, h = 128, seeds = [];
+      for (let gy = 0; gy < 4; gy++) for (let gx = 0; gx < 7; gx++) seeds.push([(gx + 0.2 + R() * 0.6) * w / 7, (gy + 0.2 + R() * 0.6) * h / 4, 0.7 + R() * 0.3]);
+      const p = pix(w, h, (x, y) => {
+        let d1 = 1e9, d2 = 1e9, best = 0;
+        seeds.forEach((s, i) => {
+          for (const dx of [-w, 0, w]) {
+            for (const dy of [-h, 0, h]) {
+              const d = Math.hypot(x - s[0] - dx, (y - s[1] - dy) * 1.25);
+              if (d < d1) { d2 = d1; d1 = d; best = i; } else if (d < d2) d2 = d;
+            }
+          }
+        });
+        const gap = d2 - d1, n = tn(x, y, 4, 4, 29, w, h);
+        if (gap < 3.2) return [0.6 + n * 0.08, 0.59 + n * 0.08, 0.56 + n * 0.08, 1, 0.1];
+        const tone = seeds[best][2] * (0.86 + 0.16 * n), round = Math.min(1, gap / 14);
+        return [tone, tone * 0.98, tone * 0.95, 1, 0.4 + 0.6 * Math.sqrt(round) + n * 0.08];
+      });
+      out.stone = {map: tex(p.c, 1.2, 0.6), normal: tex(relief(p, 22), 1.2, 0.6, false), ns: 1};
+    }
+    /* тёсовая кровля: 1,2 × 1,2 м, доски по 20 см вдоль ската, у каждой — свой стык и оттенок */
+    {
+      const w = 256, h = 256, bw = w / 6, tone = Array.from({length: 6}, () => 0.8 + R() * 0.18), seam = tone.map(() => R() * h);
+      const p = pix(w, h, (x, y) => {
+        const b = Math.floor(x / bw), t = (x - b * bw) / bw, streak = tn(x, y, 1.6, 40, 71 + b, w, h), lich = tn(x, y, 6, 6, 73, w, h);
+        if (t < 0.05 || t > 0.97) return [0.22, 0.2, 0.18, 1, 0];
+        const sy = ((y - seam[b]) % h + h) % h;
+        let v = tone[b] * (0.8 + 0.25 * streak) * (0.88 + 0.12 * Math.sin(Math.PI * t)), hh = 0.6 + 0.3 * Math.sin(Math.PI * t) + streak * 0.04;
+        if (sy < 2) { v *= 0.4; hh -= 0.3; } else if (sy < 10) v *= 0.72 + 0.028 * sy;
+        if (lich > 0.78) return [v * 1.05, v * 1.12, v * 0.92, 1, hh];
+        return [v, v * 0.99, v * 0.96, 1, hh];
+      });
+      out.rplanks = {map: tex(p.c, 1.2, 1.2), normal: tex(relief(p, 18), 1.2, 1.2, false), ns: 1};
+    }
+    /* черепица: 1 × 1 м, четыре ряда по 25 см, в каждом четыре волны; верх каждой плитки в тени от нижнего края верхней */
+    {
+      const w = 256, h = 256, s = 64;
+      const p = pix(w, h, (x, y) => {
+        const row = Math.floor(y / s), col = Math.floor(x / s), ty = (y % s + 0.5) / s, tx = (x % s + 0.5) / s;
+        const hsh = Math.abs(Math.sin((row * 7 + col) * 78.233) * 43758.5453) % 1, wave = 0.5 + 0.5 * Math.sin(2 * Math.PI * tx - Math.PI / 2);
+        const n = tn(x, y, 3, 3, 37, w, h), lich = tn(x, y, 9, 9, 39, w, h);
+        let v = (0.76 + 0.22 * hsh) * (0.72 + 0.28 * wave) * (0.9 + 0.12 * n);
+        if (ty < 0.12) v *= 0.35 + 5.4 * ty;
+        const hh = 0.45 * wave + 0.5 * ty + n * 0.03;
+        if (lich > 0.8 && ty > 0.2) return [v * 0.95, v * 1.02, v * 0.85, 1, hh];
+        return [v, v, v, 1, hh];
+      });
+      out.tile = {map: tex(p.c, 1, 1), normal: tex(relief(p, 34), 1, 1, false), ns: 1};
+    }
+    /* солома: 1 × 1 м, три слоя по 33 см; соломины почти вдоль ската, внизу слоя — торцы пучков */
+    {
+      const w = 256, h = 256, s = h / 3, c = cv(w, h), g = c.getContext('2d'), hc = cv(w, h), hg = hc.getContext('2d');
+      g.fillStyle = '#8e8270';
+      g.fillRect(0, 0, w, h);
+      hg.fillStyle = '#404040';
+      hg.fillRect(0, 0, w, h);
+      for (let row = 0; row < 3; row++) {
+        for (let i = 0; i < 2600; i++) {
+          const x = R() * w, y0 = row * s + R() * s * 0.95, len = 18 + R() * 40, a = (R() - 0.5) * 0.25, v = 0.55 + R() * 0.45;
+          for (const dx of [-w, 0, w]) {
+            for (const dy of [-h, 0, h]) {
+              const xa = x + dx, ya = y0 + dy - len, xb = xa + Math.sin(a) * len, yb = y0 + dy;
+              g.strokeStyle = 'rgba(' + Math.round(232 * v) + ',' + Math.round(214 * v) + ',' + Math.round(170 * v) + ',0.9)';
+              g.lineWidth = 1 + R() * 0.6;
+              g.beginPath();
+              g.moveTo(xa, ya);
+              g.lineTo(xb, yb);
+              g.stroke();
+              hg.strokeStyle = 'rgba(255,255,255,' + (0.25 + 0.5 * (y0 - row * s) / s) + ')';
+              hg.lineWidth = 1.2;
+              hg.beginPath();
+              hg.moveTo(xa, ya);
+              hg.lineTo(xb, yb);
+              hg.stroke();
+            }
+          }
+        }
+        g.fillStyle = 'rgba(50,40,28,0.35)';                /* тень под торцами пучков */
+        for (const dy of [0, h]) g.fillRect(0, row * s + s - 3 + dy - h, w, 3);
+      }
+      const im = hg.getImageData(0, 0, w, h).data, p = {c, g, w, h, hgt: new Float32Array(w * h)};
+      for (let i = 0; i < w * h; i++) p.hgt[i] = im[i * 4] / 255;
+      out.thatch = {map: tex(c, 1, 1), normal: tex(relief(p, 6), 1, 1, false), ns: 1};
+    }
+    /* гонт (лемех): 1 × 1 м, восемь рядов по 12,5 см, дощечки по 10 см со скруглённым низом, ряды вразбежку */
+    {
+      const w = 256, h = 256, rh = 32, sw = 25.6, c = cv(w, h), g = c.getContext('2d'), hc = cv(w, h), hg = hc.getContext('2d');
+      g.fillStyle = '#3a342c';
+      g.fillRect(0, 0, w, h);
+      hg.fillStyle = '#000';
+      hg.fillRect(0, 0, w, h);
+      for (let row = 8; row >= -1; row--) {                 /* снизу вверх: верхний ряд ложится на нижний */
+        for (let k = -1; k <= 10; k++) {
+          const x0 = k * sw + (row % 2 ? sw / 2 : 0), y1 = row * rh + rh, y0 = y1 - rh * 1.6, v = 0.7 + R() * 0.28;
+          for (const dy of [0, h, -h]) {
+            g.fillStyle = 'rgb(' + Math.round(235 * v) + ',' + Math.round(226 * v) + ',' + Math.round(210 * v) + ')';
+            g.beginPath();
+            g.moveTo(x0 + 1, y0 + dy);
+            g.lineTo(x0 + 1, y1 + dy - sw / 2);
+            g.quadraticCurveTo(x0 + sw / 2, y1 + dy + 2, x0 + sw - 1, y1 + dy - sw / 2);
+            g.lineTo(x0 + sw - 1, y0 + dy);
+            g.closePath();
+            g.fill();
+            g.strokeStyle = 'rgba(40,32,24,0.55)';
+            g.lineWidth = 1.2;
+            g.stroke();
+            const gr = hg.createLinearGradient(0, y0 + dy, 0, y1 + dy);
+            gr.addColorStop(0, '#202020');
+            gr.addColorStop(1, '#ffffff');
+            hg.fillStyle = gr;
+            hg.beginPath();
+            hg.moveTo(x0 + 1, y0 + dy);
+            hg.lineTo(x0 + 1, y1 + dy - sw / 2);
+            hg.quadraticCurveTo(x0 + sw / 2, y1 + dy + 2, x0 + sw - 1, y1 + dy - sw / 2);
+            hg.lineTo(x0 + sw - 1, y0 + dy);
+            hg.closePath();
+            hg.fill();
+          }
+        }
+      }
+      const im = hg.getImageData(0, 0, w, h).data, p = {c, g, w, h, hgt: new Float32Array(w * h)};
+      for (let i = 0; i < w * h; i++) p.hgt[i] = im[i * 4] / 255;
+      out.shingle = {map: tex(c, 1, 1), normal: tex(relief(p, 10), 1, 1, false), ns: 1};
+    }
+    /* дерево вдоль волокон: 1 × 0,25 м — крыльцо, столбы, балки фахверка, конёк, подшивка свесов */
+    {
+      const w = 256, h = 64;
+      const p = pix(w, h, (x, y) => {
+        const g1 = tn(x, y, 40, 1.5, 81, w, h), g2 = tn(x, y, 8, 0.8, 83, w, h), v = 0.78 + 0.14 * g1 + 0.08 * g2;
+        return [v, v * 0.98, v * 0.95, 1, g1 * 0.5 + g2 * 0.5];
+      });
+      out.wood = {map: tex(p.c, 1, 0.25), normal: tex(relief(p, 6), 1, 0.25, false), ns: 0.6};
+    }
+    /* окно: рама и мелкий переплёт (как в петровское время), стекло отражает небо.
+       Красный — яркость, зелёный — где рама (цвет рам), стекло — своим цветом */
+    const windowTex = arch => {
+      const w = 128, h = arch ? 224 : 192, fw = 9, cols = 3, rows = arch ? 5 : 4, top = arch ? w / 2 : 0;
+      const c = cv(w, h), g = c.getContext('2d');
+      g.clearRect(0, 0, w, h);
+      const shape = () => {
+        g.beginPath();
+        if (arch) {
+          g.moveTo(0, h);
+          g.lineTo(0, top);
+          g.arc(w / 2, top, w / 2, Math.PI, 0);
+          g.lineTo(w, h);
+        } else g.rect(0, 0, w, h);
+        g.closePath();
+      };
+      g.fillStyle = 'rgb(242,255,0)';
+      shape();
+      g.fill();
+      g.save();
+      shape();
+      g.clip();
+      const gr = g.createLinearGradient(0, 0, 0, h);
+      gr.addColorStop(0, 'rgb(120,0,0)');
+      gr.addColorStop(0.55, 'rgb(70,0,0)');
+      gr.addColorStop(1, 'rgb(48,0,0)');
+      g.fillStyle = gr;
+      if (arch) {
+        g.beginPath();
+        g.moveTo(fw, h - fw);
+        g.lineTo(fw, top);
+        g.arc(w / 2, top, w / 2 - fw, Math.PI, 0);
+        g.lineTo(w - fw, h - fw);
+        g.closePath();
+        g.fill();
+      } else g.fillRect(fw, fw, w - 2 * fw, h - 2 * fw);
+      for (let i = 0; i < 18; i++) {                         /* блики на неровных стёклах */
+        g.fillStyle = 'rgba(' + Math.round(150 + R() * 80) + ',0,0,' + (0.15 + R() * 0.2) + ')';
+        g.fillRect(fw + R() * (w - 2 * fw), fw + R() * (h - 2 * fw), 4 + R() * 14, 3 + R() * 10);
+      }
+      g.fillStyle = 'rgb(225,255,0)';
+      const iw = w - 2 * fw, ih = h - 2 * fw;
+      for (let i = 1; i < cols; i++) g.fillRect(fw + iw * i / cols - 1.5, 0, 3, h);
+      for (let i = 1; i < rows; i++) g.fillRect(0, fw + ih * i / rows - 1.5, w, 3);
+      g.fillStyle = 'rgba(30,0,0,0.6)';                      /* тень от рамы на стекле */
+      g.fillRect(fw, fw, iw, 3);
+      g.fillRect(fw, fw, 3, ih);
+      g.restore();
+      return tex(c, 1, 1);
+    };
+    out.win = {map: windowTex(false), glass: '#8ea4b4'};
+    out.winArch = {map: windowTex(true), glass: '#8ea4b4'};
+    /* наличники: простой — рама из досок с подоконной доской; резной — с кокошником сверху и подзором снизу.
+       Проём наличника (где окно) — прозрачный. Доли: проём от 0,18 до 0,82 по ширине; по высоте — см. TRIM. */
+    const trimTex = carved => {
+      const w = 256, h = carved ? 448 : 300, c = cv(w, h), g = c.getContext('2d'), F = carved ? TRIM.carved : TRIM.simple;
+      const ox0 = F.x0 * w, ox1 = F.x1 * w, oy0 = F.y0 * h, oy1 = F.y1 * h;
+      g.clearRect(0, 0, w, h);
+      const board = (x, y, bw, bh) => {
+        const gr = g.createLinearGradient(x, y, x + bw, y + bh);
+        gr.addColorStop(0, '#f4f4f4');
+        gr.addColorStop(1, '#d8d8d8');
+        g.fillStyle = gr;
+        g.fillRect(x, y, bw, bh);
+        g.strokeStyle = 'rgba(0,0,0,0.25)';
+        g.lineWidth = 2;
+        g.strokeRect(x + 1, y + 1, bw - 2, bh - 2);
+      };
+      board(ox0 - w * 0.13, oy0 - h * 0.06, w * 0.13, oy1 - oy0 + h * 0.12);                 /* бока */
+      board(ox1, oy0 - h * 0.06, w * 0.13, oy1 - oy0 + h * 0.12);
+      board(ox0 - w * 0.13, oy0 - h * (carved ? 0.06 : 0.09), ox1 - ox0 + w * 0.26, h * (carved ? 0.06 : 0.09));   /* верх */
+      board(ox0 - w * 0.18, oy1, ox1 - ox0 + w * 0.36, h * 0.045);                            /* подоконная доска */
+      if (carved) {
+        /* кокошник: полукруг с резьбой */
+        const cx = w / 2, by = oy0 - h * 0.06, rr = (ox1 - ox0) / 2 + w * 0.15;
+        g.save();
+        g.beginPath();
+        g.moveTo(cx - rr, by);
+        g.quadraticCurveTo(cx - rr, by - h * 0.2, cx, by - h * 0.22);
+        g.quadraticCurveTo(cx + rr, by - h * 0.2, cx + rr, by);
+        g.closePath();
+        g.fillStyle = '#ececec';
+        g.fill();
+        g.globalCompositeOperation = 'destination-out';
+        for (let i = 0; i < 7; i++) {                          /* сквозная резьба: круги и капли */
+          const a = Math.PI * (0.12 + 0.76 * i / 6), rx = cx - Math.cos(a) * rr * 0.62, ry = by - Math.sin(a) * h * 0.11;
+          g.beginPath();
+          g.arc(rx, ry, w * 0.022, 0, 7);
+          g.fill();
+        }
+        g.beginPath();
+        g.arc(cx, by - h * 0.12, w * 0.045, 0, 7);
+        g.fill();
+        g.globalCompositeOperation = 'source-over';
+        g.restore();
+        g.strokeStyle = 'rgba(0,0,0,0.3)';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(cx - rr, by);
+        g.quadraticCurveTo(cx - rr, by - h * 0.2, cx, by - h * 0.22);
+        g.quadraticCurveTo(cx + rr, by - h * 0.2, cx + rr, by);
+        g.stroke();
+        g.fillStyle = '#e4e4e4';                               /* «ушки» над боковинами */
+        g.fillRect(cx - rr - w * 0.02, by - h * 0.012, w * 0.04, h * 0.02);
+        g.fillRect(cx + rr - w * 0.02, by - h * 0.012, w * 0.04, h * 0.02);
+        /* подзор: доска с фестонами и каплями */
+        const vy = oy1 + h * 0.045, vh = h * 0.07, x0 = ox0 - w * 0.12, x1 = ox1 + w * 0.12, n = 6;
+        g.fillStyle = '#e8e8e8';
+        g.beginPath();
+        g.moveTo(x0, vy);
+        g.lineTo(x1, vy);
+        g.lineTo(x1, vy + vh * 0.45);
+        for (let i = n; i > 0; i--) {
+          const xa = x0 + (x1 - x0) * i / n, xb = x0 + (x1 - x0) * (i - 1) / n;
+          g.quadraticCurveTo((xa + xb) / 2, vy + vh * 1.35, xb, vy + vh * 0.45);
+        }
+        g.closePath();
+        g.fill();
+        g.globalCompositeOperation = 'destination-out';
+        for (let i = 0; i < n; i++) {
+          g.beginPath();
+          g.arc(x0 + (x1 - x0) * (i + 0.5) / n, vy + vh * 0.55, w * 0.014, 0, 7);
+          g.fill();
+        }
+        g.globalCompositeOperation = 'source-over';
+        /* зубчики по бокам */
+        g.fillStyle = '#e0e0e0';
+        for (let y = oy0; y < oy1; y += h * 0.035) {
+          for (const x of [ox0 - w * 0.13, ox1 + w * 0.13]) {
+            const sgn = x < w / 2 ? -1 : 1;
+            g.beginPath();
+            g.moveTo(x, y);
+            g.lineTo(x + sgn * w * 0.035, y + h * 0.0175);
+            g.lineTo(x, y + h * 0.035);
+            g.fill();
+          }
+        }
+      }
+      return tex(c, 1, 1);
+    };
+    out.trim = {map: trimTex(false)};
+    out.trimCarved = {map: trimTex(true)};
+    /* ставни, двери, ворота: доски стоймя, сшитые планками с раскосом */
+    const leafTex = (w, h, leaves, boards, frame) => {
+      const c = cv(w, h), g = c.getContext('2d'), lw = w / leaves;
+      g.fillStyle = '#1e1e1e';
+      g.fillRect(0, 0, w, h);
+      for (let L = 0; L < leaves; L++) {
+        const x0 = L * lw + (leaves > 1 ? 1.5 : 0), x1 = (L + 1) * lw - (leaves > 1 ? 1.5 : 0), bw = (x1 - x0) / boards;
+        for (let b = 0; b < boards; b++) {
+          const v = 0.82 + R() * 0.15;
+          g.fillStyle = 'rgb(' + Math.round(240 * v) + ',' + Math.round(238 * v) + ',' + Math.round(232 * v) + ')';
+          g.fillRect(x0 + b * bw + 0.8, 0, bw - 1.6, h);
+          for (let k = 0; k < 6; k++) {
+            g.fillStyle = 'rgba(0,0,0,' + (0.04 + R() * 0.06) + ')';
+            g.fillRect(x0 + b * bw + R() * bw, 0, 1, h);
+          }
+        }
+        const bar = (y) => {
+          g.fillStyle = '#dcdcdc';
+          g.fillRect(x0 + 2, y, x1 - x0 - 4, h * 0.06);
+          g.fillStyle = 'rgba(0,0,0,0.3)';
+          g.fillRect(x0 + 2, y + h * 0.06, x1 - x0 - 4, 2);
+        };
+        bar(h * 0.12);
+        bar(h * 0.82);
+        g.strokeStyle = '#d4d4d4';
+        g.lineWidth = Math.max(4, (x1 - x0) * 0.1);
+        g.beginPath();
+        g.moveTo(x0 + 6, h * 0.8);
+        g.lineTo(x1 - 6, h * 0.2);
+        g.stroke();
+      }
+      if (frame) {
+        g.strokeStyle = '#cfcfcf';
+        g.lineWidth = frame;
+        g.strokeRect(frame / 2, frame / 2, w - frame, h - frame);
+      }
+      return tex(c, 1, 1);
+    };
+    out.shutter = {map: leafTex(64, 160, 1, 3, 4)};
+    out.door = {map: leafTex(96, 192, 1, 4, 6)};
+    out.door2 = {map: leafTex(192, 224, 2, 3, 8)};
+    out.gate = {map: leafTex(256, 224, 2, 5, 6)};
+    /* причелина (резная доска под краем крыши на фронтоне): 0,6 × 0,3 м, полукруглые фестоны с дырочками */
+    {
+      const w = 128, h = 64, c = cv(w, h), g = c.getContext('2d');
+      g.clearRect(0, 0, w, h);
+      g.fillStyle = '#e6e6e6';
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.lineTo(w, 0);
+      g.lineTo(w, h * 0.45);
+      for (let i = 2; i > 0; i--) g.quadraticCurveTo(w * (i - 0.5) / 2, h * 1.25, w * (i - 1) / 2, h * 0.45);
+      g.closePath();
+      g.fill();
+      g.globalCompositeOperation = 'destination-out';
+      for (let i = 0; i < 2; i++) {
+        g.beginPath();
+        g.arc(w * (i + 0.5) / 2, h * 0.55, 5, 0, 7);
+        g.fill();
+      }
+      g.globalCompositeOperation = 'source-over';
+      g.fillStyle = 'rgba(0,0,0,0.25)';
+      g.fillRect(0, h * 0.3, w, 2);
+      out.barge = {map: tex(c, 0.6, 0.3)};
+    }
+    /* лопатки «рустом»: полоса 0,46 м шириной, плитка 0,76 м — длинный камень, над ним короткий; угол дома — слева */
+    {
+      const w = 64, h = 128, c = cv(w, h), g = c.getContext('2d');
+      g.clearRect(0, 0, w, h);
+      const stone = (x, y, bw, bh) => {
+        const gr = g.createLinearGradient(0, y, 0, y + bh);
+        gr.addColorStop(0, '#ffffff');
+        gr.addColorStop(1, '#e2e2e2');
+        g.fillStyle = gr;
+        g.fillRect(x, y, bw, bh);
+        g.fillStyle = 'rgba(0,0,0,0.28)';
+        g.fillRect(x, y + bh - 3, bw, 3);
+        g.fillRect(x + bw - 2, y, 2, bh);
+      };
+      stone(0, 64 + 3, w, 61);                                  /* длинный камень — внизу плитки */
+      stone(0, 3, Math.round(w * 0.65), 61);                    /* короткий — над ним */
+      out.quoin = {map: tex(c, 1, 0.76)};
+    }
+    v3.kitTex = out;
+    return out;
+  }
+
+  /* Где в наличнике проём (доли рисунка: слева направо и сверху вниз) — по ним наличник садится вокруг окна. */
+  const TRIM = {simple: {x0: 0.16, x1: 0.84, y0: 0.12, y1: 0.86}, carved: {x0: 0.18, x1: 0.82, y0: 0.3, y1: 0.8}};
+  const DOOR = {single: [0.95, 1.95], double: [1.5, 2.25], gate: [2.6, 2.4]};
+  /* Церковь — не тип из конструктора: белёные стены, арочные окна, лопатки; главы ставятся отдельно. */
+  const CHURCH = cleanType({n: 'Церковь', walls: 'plaster', corner: 'flush', roof: 'hip', cover: 'planks', wshape: 'arch', trims: 'simple', porch: 'none',
+    chimney: 'none', decor: 'quoins', fh: 3.6, base: 0.6, win: 1.3, step: 2.8, vary: 0.05, wc: '#f0ebe1', bc: '#cfc7b8', rc: '#55645a', fc: '#f6f2ea', tc: '#f8f5ee'});
+
+  /* Материалы частей дома: по одному на часть, цвет каждого дома — в цвете вершин. Общие для 3D и конструктора.
+     У кирпича и окон цвет типа красит только кирпичи и рамы, а швы и стёкла — своего цвета (зелёный канал рисунка). */
+  function kitMaterials(T, opts) {
+    const KT = kitTextures(T), cache = {}, AR = !!(opts && opts.ar), keep = opts && opts.keep;
+    const MAP = {
+      'wall:logs': ['logs', 0.9], 'wall:board': ['board', 0.85], 'wall:planks': ['planks', 0.9], 'wall:brick': ['brick', 0.9, 'mask'],
+      'wall:plaster': ['plaster', 0.95], 'wall:timber': ['plaster', 0.95], 'base:stone': ['stone', 0.95], 'base:brick': ['brick', 0.92, 'mask'],
+      'roof:planks': ['rplanks', 0.88], 'roof:tile': ['tile', 0.62], 'roof:thatch': ['thatch', 1], 'roof:shingle': ['shingle', 0.85],
+      ends: ['ends', 0.9, 'cut'], soffit: ['wood', 0.9], wood: ['wood', 0.85], beam: ['wood', 0.85], quoin: ['quoin', 0.92, 'cut'], band: ['plaster', 0.92],
+      chimney: ['brick', 0.95, 'mask'], 'win:rect': ['win', 0.2, 'mask'], 'win:arch': ['winArch', 0.2, 'mask cut'],
+      'trim:simple': ['trim', 0.7, 'cut'], 'trim:carved': ['trimCarved', 0.7, 'cut'], shutter: ['shutter', 0.75], 'door:single': ['door', 0.75],
+      'door:double': ['door2', 0.75], 'door:gate': ['gate', 0.85], barge: ['barge', 0.75, 'cut']
+    };
+    return (part, ghost) => {
+      const key = (ghost ? 'g:' : '') + part;
+      if (cache[key]) return cache[key];
+      const [name, rough, flags = ''] = MAP[part] || ['wood', 0.9], t = KT[name], cut = flags.includes('cut');
+      const m = new T.MeshStandardMaterial({color: 0xffffff, vertexColors: true, roughness: rough, metalness: 0, side: T.DoubleSide, map: t.map,
+        normalMap: t.normal || null, transparent: ghost || AR, opacity: ghost ? 0.38 : AR ? 0.85 : 1, depthWrite: !ghost, alphaTest: cut ? 0.5 : 0});
+      if (t.normal) m.normalScale.set(t.ns || 1, t.ns || 1);
+      if (flags.includes('mask')) {
+        const base = new T.Color(t.glass || t.mortar);
+        m.onBeforeCompile = sh => {
+          sh.uniforms.uBase = {value: base};
+          sh.fragmentShader = 'uniform vec3 uBase;\n' + sh.fragmentShader
+            .replace('#include <map_fragment>', '#ifdef USE_MAP\n  vec4 sampledDiffuseColor = texture2D( map, vMapUv );\n' +
+              '  diffuseColor.rgb *= sampledDiffuseColor.r;\n  diffuseColor.a *= sampledDiffuseColor.a;\n#endif')
+            .replace('#include <color_fragment>', '#if defined( USE_MAP ) && defined( USE_COLOR )\n  diffuseColor.rgb *= mix( uBase, vColor.rgb, sampledDiffuseColor.g );\n#endif');
+        };
+        m.customProgramCacheKey = () => 'kit-mask';
+      }
+      if (keep) keep.push(m);
+      return (cache[key] = m);
+    };
+  }
+
+  /* Сделать меши из собранных частей: ключ части — «[g:]класс|часть». */
+  function kitMeshes(T, B, matFor, add, geo) {
+    Object.entries(B.parts).forEach(([key, g]) => {
+      const ghost = key.startsWith('g:'), [cls, part] = (ghost ? key.slice(2) : key).split('|');
+      const bg = geo(new T.BufferGeometry());
+      bg.setAttribute('position', new T.Float32BufferAttribute(g.p, 3));
+      bg.setAttribute('normal', new T.Float32BufferAttribute(g.n, 3));
+      bg.setAttribute('uv', new T.Float32BufferAttribute(g.uv, 2));
+      bg.setAttribute('color', new T.Float32BufferAttribute(g.c, 3));
+      const mesh = new T.Mesh(bg, matFor(part, ghost));
+      mesh.castShadow = !ghost && /^(wall|roof|base|chimney|wood|ends|barge)/.test(part);     /* окна, наличники, лопатки — плоские, тень не нужна */
+      mesh.receiveShadow = true;
+      mesh.userData.cls = cls;
+      mesh.userData.layer = 'model';
+      add(mesh);
+    });
+  }
+
+  /* Цвет дома — цвет типа с разбросом: у каждого дома свой оттенок (k — случайное число дома). */
+  const jitter = (hex, vary, k) => {
+    const c = lin(hex), f = s => 1 + (((k * s) % 1) - 0.5) * vary * 0.7, b = 1 + (((k * 3.17) % 1) - 0.5) * vary * 0.4;
+    return [c[0] * f(13.7) * b, c[1] * f(29.3) * b, c[2] * f(47.9) * b];
+  };
+
+  /* Дом из частей по контуру pts (метры: x — на восток, z — на юг; первая сторона — фасад, на ней дверь).
+     o: floors — этажей, roof — крыша (или 'type'), ghost — задуманный по проекту (полупрозрачный, без мелочей),
+     k — случайное число дома (оттенок, где дверь, есть ли труба), church — церковь (без трубы и крыльца), pitch — свой уклон.
+     На прямоугольнике — крыша по типу, на другом контуре — шатёр. Возвращает высоту конька. */
+  function kitHouse(B, pts, S, o) {
+    const ghost = !!o.ghost, k = o.k || 0, rk = (k * 7.31) % 1, wooden = !!WOODEN[S.walls], cls = wooden ? 'house' : 'building';
+    const K = part => (ghost ? 'g:' : '') + cls + '|' + part;
+    const floors = Math.max(1, o.floors || 1), bh = S.base, fh = o.fh || S.fh, H = bh + floors * fh;
+    const W = jitter(S.wc, S.vary, k), Rc = jitter(S.rc, S.vary * 0.6, rk), Bc = jitter(S.bc, S.vary * 0.4, (k * 3.3) % 1);
+    const Tc = lin(S.tc), Fc = lin(S.fc), Sc = lin(S.sc), Dc = jitter(S.dc, 0.2, (k * 5.1) % 1), Xc = lin(S.xc);
+    const low = W.map(v => v * 0.6), dark = (c, f) => c.map(v => v * f);
+    const roofKind = o.roof && o.roof !== 'type' ? o.roof : S.roof, pitch = (o.pitch || S.pitch) * Math.PI / 180, tan = Math.tan(pitch);
+    B.blocks.push(pts.slice());
+    const P3 = (p, y) => [p[0], y, p[1]];
+    const quad = (part, a, b, c, d, ua, ub, uc, ud, tint, t4) => {
+      B.setTint(tint);
+      B.quad(K(part), a, b, c, d, ua, ub, uc, ud, t4);
+    };
+    /* стоячий прямоугольник вдоль стены: от точки p по направлению t на длину l, отступ n·out, по высоте y0…y1; uv — 0…1 или в метрах */
+    const panel = (part, p, t, n, s0, s1, out, y0, y1, tint, unit, t4) => {
+      const a = [p[0] + t[0] * s0 + n[0] * out, p[1] + t[1] * s0 + n[1] * out], b = [p[0] + t[0] * s1 + n[0] * out, p[1] + t[1] * s1 + n[1] * out];
+      if (unit) quad(part, P3(a, y0), P3(b, y0), P3(b, y1), P3(a, y1), [0, 0], [1, 0], [1, 1], [0, 1], tint, t4);
+      else quad(part, P3(a, y0), P3(b, y0), P3(b, y1), P3(a, y1), [s0, y0], [s1, y0], [s1, y1], [s0, y1], tint, t4);
+    };
+    /* брусок по осям t, n вокруг точки c (половины размеров hw, hd), по высоте y0…y1 */
+    const box = (part, c, t, n, hw, hd, y0, y1, tint, noTop) => {
+      const P = (u, v) => [c[0] + t[0] * u + n[0] * v, c[1] + t[1] * u + n[1] * v], q = [P(-hw, -hd), P(hw, -hd), P(hw, hd), P(-hw, hd)];
+      for (let i = 0; i < 4; i++) {
+        const a = q[i], b = q[(i + 1) % 4], l = (i % 2 ? hd : hw) * 2;
+        quad(part, P3(a, y0), P3(b, y0), P3(b, y1), P3(a, y1), [0, y0], [l, y0], [l, y1], [0, y1], tint);
+      }
+      if (!noTop) quad(part, P3(q[0], y1), P3(q[1], y1), P3(q[2], y1), P3(q[3], y1), [0, 0], [hw * 2, 0], [hw * 2, hd * 2], [0, hd * 2], tint);
+    };
+    /* грань крыши (выпуклый многоугольник): uv — вдоль карниза и вверх по скату, в метрах */
+    const face = (part, P, tint, under) => {
+      const e1 = [P[1][0] - P[0][0], P[1][1] - P[0][1], P[1][2] - P[0][2]], e2 = [P[2][0] - P[0][0], P[2][1] - P[0][1], P[2][2] - P[0][2]];
+      let N = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+      const nl = Math.hypot(...N) || 1;
+      N = N.map(v => v / nl * (N[1] < 0 ? -1 : 1));
+      let U = [N[2], 0, -N[0]];
+      const ul = Math.hypot(U[0], U[2]);
+      U = ul < 1e-6 ? [1, 0, 0] : [U[0] / ul, 0, U[2] / ul];
+      let V = [N[1] * U[2] - N[2] * U[1], N[2] * U[0] - N[0] * U[2], N[0] * U[1] - N[1] * U[0]];
+      if (V[1] < 0) V = V.map(v => -v);
+      const Q = under ? P.map(p => [p[0] - N[0] * 0.06, p[1] - N[1] * 0.06, p[2] - N[2] * 0.06]) : P;
+      const uv = p => [p[0] * U[0] + p[1] * U[1] + p[2] * U[2], p[0] * V[0] + p[1] * V[1] + p[2] * V[2]];
+      B.setTint(tint);
+      for (let i = 1; i < Q.length - 1; i++) B.tri(K(part), Q[0], Q[i], Q[i + 1], uv(Q[0]), uv(Q[i]), uv(Q[i + 1]));
+    };
+    const roofFace = P => {
+      face('roof:' + S.cover, P, Rc);
+      if (!ghost) face('soffit', P, dark(Rc, 0.55), true);
+    };
+    /* фронтон — продолжение стены e (многоугольник в её плоскости): uv в метрах, как у стены */
+    const gable = (P, e) => {
+      B.setTint(W);
+      const uv = q => [e.uo + (q[0] - e.p[0]) * e.t[0] + (q[2] - e.p[1]) * e.t[1], q[1] + e.vo];
+      for (let i = 1; i < P.length - 1; i++) B.tri(K('wall:' + S.walls), P[0], P[i], P[i + 1], uv(P[0]), uv(P[i]), uv(P[i + 1]));
+    };
+
+    /* контур, его центр и стороны наружу */
+    const ring = pts.slice(), cx = ring.reduce((a, p) => a + p[0] / ring.length, 0), cz = ring.reduce((a, p) => a + p[1] / ring.length, 0);
+    const edges = ring.map((p, i) => {
+      const q = ring[(i + 1) % ring.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, t = [(q[0] - p[0]) / len, (q[1] - p[1]) / len];
+      let n = [-t[1], t[0]];
+      if (((p[0] + q[0]) / 2 - cx) * n[0] + ((p[1] + q[1]) / 2 - cz) * n[1] < 0) n = [-n[0], -n[1]];
+      return {p, q, len, t, n, i, uo: (k * 11.3) % 5 + i * 3.1, vo: S.walls === 'logs' && i % 2 ? 0.125 : 0};
+    });
+
+    /* окна: ширина и высота от «размера окон», по этажам; на фасаде внизу — место для двери */
+    const ww = 0.7 * S.win, wh = Math.min(1.05 * S.win * (S.wshape === 'arch' ? 1.25 : 1), fh - 0.85);
+    const sill = Math.max(0.5, Math.min(fh > 3.8 ? 2 : 0.95, (fh - wh) * 0.45)), logsOut = wooden && S.walls === 'logs' && S.corner === 'round';
+    const slots = len => {
+      if (!(S.win > 0) || wh < 0.3) return [];
+      const edge = Math.max(0.75, ww * 0.9 + (logsOut ? 0.3 : 0)), use = len - 2 * edge;
+      if (use < 0) return len > ww + 0.8 ? [len / 2] : [];
+      const n = Math.floor(use / S.step + 1e-6) + 1, s0 = (len - (n - 1) * S.step) / 2;
+      return Array.from({length: n}, (_, i) => s0 + i * S.step);
+    };
+    const fe = edges[0], [dw, dh0] = DOOR[S.door], dh = Math.min(dh0, fh - 0.3);
+    let door = null;
+    if (!ghost && fe.len > dw + 0.8) {
+      const mid = !wooden || S.door === 'gate' || o.church, free = fe.len - dw - 1.2;
+      door = {s: mid ? fe.len / 2 : 0.6 + dw / 2 + free * (0.15 + 0.7 * ((k * 3.7) % 1))};
+    }
+    const wins = edges.map(e => slots(e.len));
+
+    edges.forEach(e => {
+      const {p, t, n, len, uo, vo} = e, wpart = 'wall:' + S.walls, y1 = Math.min(H, bh + 1);
+      /* стена: низ темнее (брызги, тень от земли) */
+      quad(wpart, P3(p, bh), P3(e.q, bh), P3(e.q, y1), P3(p, y1), [uo, bh + vo], [uo + len, bh + vo], [uo + len, y1 + vo], [uo, y1 + vo], W, [low, low, W, W]);
+      if (H > y1) quad(wpart, P3(p, y1), P3(e.q, y1), P3(e.q, H), P3(p, H), [uo, y1 + vo], [uo + len, y1 + vo], [uo + len, H + vo], [uo, H + vo], W);
+      /* цоколь — чуть шире стены */
+      if (bh > 0.02) {
+        const a = [p[0] - t[0] * 0.05 + n[0] * 0.05, p[1] - t[1] * 0.05 + n[1] * 0.05];
+        panel(S.walls === 'brick' ? 'base:brick' : 'base:stone', a, t, n, 0, len + 0.1, 0, 0, bh, Bc, false, [dark(Bc, 0.75), dark(Bc, 0.75), Bc, Bc]);
+      }
+      if (logsOut) {                                         /* углы «в обло»: брёвна выходят за угол, на концах — торцы; под свесом крыши — ниже ската */
+        const X = 0.3, top = H - X * (roofKind === 'mansard' ? 2.75 : tan) - 0.05;
+        panel(wpart, p, t, n, -X, 0, 0, bh, top, W);
+        panel(wpart, p, t, n, len, len + X, 0, bh, top, W);
+        for (const s of [-X, len + X]) {
+          const c = [p[0] + t[0] * s, p[1] + t[1] * s], a = [c[0] - n[0] * 0.13, c[1] - n[1] * 0.13], b = [c[0] + n[0] * 0.13, c[1] + n[1] * 0.13];
+          quad('ends', P3(a, bh), P3(b, bh), P3(b, top), P3(a, top), [0, bh + vo], [0.25, bh + vo], [0.25, top + vo], [0, top + vo], W);
+        }
+      }
+    });
+
+    const chimney = !ghost && !o.church && (S.chimney === 'all' || (S.chimney === 'some' && rk < 0.5));
+    if (!ghost) {
+      edges.forEach((e, i) => {
+        const {p, t, n, len} = e, list = wins[i];
+        /* окна, наличники, ставни */
+        for (let f = 0; f < floors; f++) {
+          const y0 = bh + f * fh + sill, y1 = y0 + wh;
+          list.forEach(x => {
+            if (f === 0 && i === 0 && door && Math.abs(x - door.s) < dw / 2 + ww / 2 + 0.35) return;
+            win(p, t, n, x, y0, y1, ww);
+          });
+        }
+        /* фахверк: брусья по низу и верху этажей, стойки по углам и у окон, раскосы в глухих простенках */
+        if (S.walls === 'timber') {
+          const bw = 0.16, beam = (s0, s1, y0, y1) => panel('beam', p, t, n, s0, s1, 0.025, y0, y1, Xc);
+          for (let f = 0; f < floors; f++) {
+            const fb = bh + f * fh, ft = fb + fh, posts = [0, len - bw];
+            list.forEach(x => {
+              if (f === 0 && i === 0 && door && Math.abs(x - door.s) < dw / 2 + ww / 2 + 0.35) return;
+              posts.push(x - ww / 2 - bw, x + ww / 2);
+              beam(x - ww / 2, x + ww / 2, fb + sill - bw, fb + sill);
+              beam(x - ww / 2, x + ww / 2, fb + sill + wh, fb + sill + wh + bw);
+            });
+            if (f === 0 && i === 0 && door) posts.push(door.s - dw / 2 - bw, door.s + dw / 2);
+            posts.sort((a, b) => a - b);
+            const all = [];
+            for (let j = 0; j < posts.length; j++) {
+              all.push(posts[j]);
+              const gap = j + 1 < posts.length ? posts[j + 1] - posts[j] - bw : 0;
+              if (gap > 1.5) {
+                const m = Math.ceil(gap / 1.2);
+                for (let q = 1; q < m; q++) all.push(posts[j] + bw + gap * q / m - bw / 2);
+              }
+            }
+            all.forEach(s => beam(s, s + bw, fb, ft));
+            beam(-0.02, len + 0.02, fb, fb + bw);
+            beam(-0.02, len + 0.02, ft - bw, ft);
+            for (const [s0, s1] of [[all[0] + bw, all[1]], [all[all.length - 2] + bw, all[all.length - 1]]]) {
+              if (!(s1 - s0 > 0.5 && s1 - s0 < 2)) continue;
+              if (list.some(x => x + ww / 2 > s0 && x - ww / 2 < s1)) continue;
+              const a = [p[0] + t[0] * s0 + n[0] * 0.03, p[1] + t[1] * s0 + n[1] * 0.03], b = [p[0] + t[0] * s1 + n[0] * 0.03, p[1] + t[1] * s1 + n[1] * 0.03];
+              const left = s0 < len / 2, y0 = fb + bw, y1 = ft - bw, d = bw * 1.2;
+              const A = left ? a : b, Bp = left ? b : a, sg = left ? 1 : -1;
+              quad('beam', P3(A, y0), P3([A[0] + t[0] * d * sg, A[1] + t[1] * d * sg], y0), P3(Bp, y1), P3([Bp[0] - t[0] * d * sg, Bp[1] - t[1] * d * sg], y1),
+                [0, 0], [d, 0], [Math.hypot(s1 - s0, y1 - y0), d], [Math.hypot(s1 - s0, y1 - y0), 0], Xc);
+            }
+          }
+        }
+        /* лопатки на углах (рустом), карниз и пояса между этажами — у каменных и штукатуренных */
+        if (S.decor === 'quoins' && !wooden) {
+          const qt = H - 0.42, a0 = [p[0] - t[0] * 0.02 + n[0] * 0.025, p[1] - t[1] * 0.02 + n[1] * 0.025];
+          const a1 = [p[0] + t[0] * 0.44 + n[0] * 0.025, p[1] + t[1] * 0.44 + n[1] * 0.025];
+          const b0 = [p[0] + t[0] * (len - 0.44) + n[0] * 0.025, p[1] + t[1] * (len - 0.44) + n[1] * 0.025];
+          const b1 = [p[0] + t[0] * (len + 0.02) + n[0] * 0.025, p[1] + t[1] * (len + 0.02) + n[1] * 0.025];
+          if (qt > bh + 0.3) {                                     /* угол дома — у края полосы: в начале стены слева, в конце — справа */
+            quad('quoin', P3(a0, bh), P3(a1, bh), P3(a1, qt), P3(a0, qt), [0, 0], [1, 0], [1, qt - bh], [0, qt - bh], Tc);
+            quad('quoin', P3(b0, bh), P3(b1, bh), P3(b1, qt), P3(b0, qt), [1, 0], [0, 0], [0, qt - bh], [1, qt - bh], Tc);
+          }
+          const ct = H - 0.07 * (roofKind === 'mansard' ? 2.75 : tan) - 0.09, cb = ct - 0.3;   /* карниз — под скатом крыши */
+          panel('band', p, t, n, -0.08, len + 0.08, 0.07, cb, ct, Tc);
+          const a = [p[0] + n[0] * 0.07 - t[0] * 0.08, p[1] + n[1] * 0.07 - t[1] * 0.08], b = [e.q[0] + n[0] * 0.07 + t[0] * 0.08, e.q[1] + n[1] * 0.07 + t[1] * 0.08];
+          quad('band', P3(p, cb), P3(e.q, cb), P3(b, cb), P3(a, cb), [0, 0], [len, 0], [len, 0.07], [0, 0.07], dark(Tc, 0.8));
+          for (let f = 1; f < floors; f++) panel('band', p, t, n, -0.03, len + 0.03, 0.035, bh + f * fh - 0.07, bh + f * fh + 0.07, Tc);
+        }
+      });
+      /* дверь с косяками, перед ней — ступени или крыльцо */
+      if (door) {
+        const {p, t, n} = fe, s0 = door.s - dw / 2, s1 = door.s + dw / 2;
+        panel('door:' + S.door, p, t, n, s0, s1, 0.02, bh, bh + dh, Dc, true);
+        const fc = S.door === 'gate' ? dark(W, 0.8) : Tc, fwid = 0.11;
+        panel('wood', p, t, n, s0 - fwid, s0, 0.03, bh, bh + dh + fwid, fc);
+        panel('wood', p, t, n, s1, s1 + fwid, 0.03, bh, bh + dh + fwid, fc);
+        panel('wood', p, t, n, s0 - fwid, s1 + fwid, 0.03, bh + dh, bh + dh + fwid, fc);
+        porch(p, t, n, door.s);
+      }
+    }
+
+    function win(p, t, n, x, y0, y1, w) {
+      const arch = S.wshape === 'arch';
+      panel(arch ? 'win:arch' : 'win:rect', p, t, n, x - w / 2, x + w / 2, 0.014, y0, y1, Fc, true);
+      let g = 0.05;
+      if (S.trims !== 'none') {
+        const F = TRIM[S.trims], TW = w / (F.x1 - F.x0), TH = (y1 - y0) / (F.y1 - F.y0), tl = x - w / 2 - F.x0 * TW, tb = y0 - (1 - F.y1) * TH;
+        panel('trim:' + S.trims, p, t, n, tl, tl + TW, 0.028, tb, tb + TH, Tc, true);
+        g = F.x0 * TW * 0.85;
+      }
+      if (S.shutters === 'open' && S.step >= 2 * (w + g) + 0.1) {
+        panel('shutter', p, t, n, x - w / 2 - g - w / 2, x - w / 2 - g, 0.022, y0, y1, Sc, true);
+        panel('shutter', p, t, n, x + w / 2 + g, x + w / 2 + g + w / 2, 0.022, y0, y1, Sc, true);
+      }
+    }
+    function porch(p, t, n, s) {
+      const wood = wooden, part = wood ? 'wood' : 'base:stone', tint = wood ? dark(W, 0.92) : Bc, pw = dw + 0.6;
+      const ld = S.porch === 'none' || bh < 0.3 ? 0 : S.porch === 'roofed' ? 1.3 : 0.9, nst = Math.round(bh / 0.18), sh = bh / Math.max(1, nst);
+      const at = d => [p[0] + t[0] * s + n[0] * d, p[1] + t[1] * s + n[1] * d];
+      if (ld > 0) box(part, at(ld / 2), t, n, pw / 2, ld / 2, 0, bh, tint);
+      for (let i = ld > 0 ? 1 : 0; i < nst; i++) {
+        const d0 = ld + (i - (ld > 0 ? 1 : 0)) * 0.3;
+        box(part, at(d0 + 0.15), t, n, pw / 2 - 0.05, 0.15, 0, bh - i * sh, tint);
+      }
+      if (S.porch === 'roofed' && ld > 0) {
+        const top = Math.min(bh + 2.35, H - 0.15), pd = ld + 0.25;
+        for (const sx of [-1, 1]) box('wood', [at(ld - 0.1)[0] + t[0] * sx * (pw / 2 - 0.1), at(ld - 0.1)[1] + t[1] * sx * (pw / 2 - 0.1)], t, n, 0.08, 0.08, bh, top, dark(W, 0.85));
+        const hw = pw / 2 + 0.25, rise = hw * Math.tan(35 * Math.PI / 180), A = (u, d) => [p[0] + t[0] * (s + u) + n[0] * d, p[1] + t[1] * (s + u) + n[1] * d];
+        roofFace([P3(A(-hw, pd), top), P3(A(-hw, 0), top), P3(A(0, 0), top + rise), P3(A(0, pd), top + rise)]);
+        roofFace([P3(A(hw, 0), top), P3(A(hw, pd), top), P3(A(0, pd), top + rise), P3(A(0, 0), top + rise)]);
+        B.setTint(W);
+        B.tri(K('wood'), P3(A(-pw / 2, pd - 0.05), top), P3(A(pw / 2, pd - 0.05), top), P3(A(0, pd - 0.05), top + rise * (pw / 2) / hw), [0, 0], [pw, 0], [pw / 2, 0.4]);
+      }
+    }
+
+    /* ---- крыша ---- */
+    let top = H;
+    const ridgeBox = (A, Bp, y) => {
+      const l = Math.hypot(Bp[0] - A[0], Bp[1] - A[1]);
+      if (l < 0.05) return;
+      const t = [(Bp[0] - A[0]) / l, (Bp[1] - A[1]) / l], n = [-t[1], t[0]], c = [(A[0] + Bp[0]) / 2, (A[1] + Bp[1]) / 2];
+      if (S.cover === 'thatch') box('roof:thatch', c, t, n, l / 2 + 0.1, 0.28, y - 0.25, y + 0.14, dark(Rc, 0.9));
+      else if (S.cover === 'tile') box('roof:tile', c, t, n, l / 2 + 0.05, 0.13, y - 0.12, y + 0.1, dark(Rc, 0.92));
+      else box('wood', c, t, n, l / 2 + 0.15, 0.13, y - 0.14, y + 0.12, dark(Rc, 0.9));
+    };
+    const fascia = (A, Bp, y, d) => {                        /* торец кровли по карнизу */
+      const part = S.cover === 'thatch' ? 'roof:thatch' : 'wood', h = S.cover === 'thatch' ? 0.32 : 0.09;
+      const l = Math.hypot(Bp[0] - A[0], Bp[1] - A[1]);
+      quad(part, P3(A, y - h), P3(Bp, y - h), P3(Bp, y + 0.02), P3(A, y + 0.02), [0, 0], [l, 0], [l, h], [0, h], dark(Rc, d || 0.8));
+    };
+    const barge = (A, ya, Bp, yb) => {                       /* причелина вдоль края фронтона */
+      const carved = wooden && S.trims === 'carved' && S.cover !== 'thatch', h = carved ? 0.3 : S.cover === 'thatch' ? 0.32 : 0.12;
+      const l = Math.hypot(Bp[0] - A[0], Bp[1] - A[1], yb - ya);
+      quad(carved ? 'barge' : S.cover === 'thatch' ? 'roof:thatch' : 'wood', P3(A, ya - h), P3(Bp, yb - h), P3(Bp, yb + 0.03), P3(A, ya + 0.03),
+        [0, 0], [l, 0], [l, h + 0.03], [0, h + 0.03], carved ? Tc : dark(Rc, 0.8));
+    };
+    const gableWindow = (e, yb, widthAt) => {                /* окошко во фронтоне — где хватает места */
+      if (ghost || !(S.win > 0)) return;
+      const w = ww * 0.8, h = Math.min(wh * 0.8, 1.1), y0 = yb + 0.35, y1 = y0 + h;
+      if (widthAt(y1 + 0.25) < w + 0.9) return;
+      win(e.p, e.t, e.n, e.len / 2, y0, y1, w);
+    };
+    if (ring.length === 4) {
+      let [a, b, c, d] = ring;
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < Math.hypot(c[0] - b[0], c[1] - b[1])) [a, b, c, d] = [b, c, d, a];
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]), Wd = Math.hypot(d[0] - a[0], d[1] - a[1]), ov = S.eave;
+      const t = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = [(d[0] - a[0]) / Wd, (d[1] - a[1]) / Wd];
+      const at = (s, w) => [a[0] + t[0] * s + n[0] * w, a[1] + t[1] * s + n[1] * w];
+      const gEdge = s => edges.find(e => Math.abs((e.p[0] - a[0]) * t[0] + (e.p[1] - a[1]) * t[1] - s) < 0.01 &&
+        Math.abs((e.q[0] - a[0]) * t[0] + (e.q[1] - a[1]) * t[1] - s) < 0.01);
+      const gw = (s, P) => {                                 /* фронтон стены при s (0 или L) */
+        const e = gEdge(s) || {p: at(s, 0), t: n, uo: 0, vo: 0, len: Wd, n: [-t[0], -t[1]]};
+        gable(P, e);
+        return e;
+      };
+      let r0 = 0, r1 = L, ry = H;
+      if (roofKind === 'hip') {
+        const ye = H - ov * tan, rise = Wd / 2 * tan, yt = H + rise, E = [at(-ov, -ov), at(L + ov, -ov), at(L + ov, Wd + ov), at(-ov, Wd + ov)];
+        const R1 = at(Math.min(Wd / 2, L / 2), Wd / 2), R2 = at(Math.max(L - Wd / 2, L / 2), Wd / 2);
+        roofFace([P3(E[0], ye), P3(E[1], ye), P3(R2, yt), P3(R1, yt)]);
+        roofFace([P3(E[2], ye), P3(E[3], ye), P3(R1, yt), P3(R2, yt)]);
+        roofFace([P3(E[3], ye), P3(E[0], ye), P3(R1, yt)]);
+        roofFace([P3(E[1], ye), P3(E[2], ye), P3(R2, yt)]);
+        for (let i = 0; i < 4; i++) fascia(E[i], E[(i + 1) % 4], ye);
+        ridgeBox(R1, R2, yt);
+        [r0, r1, ry, top] = [Math.min(Wd / 2, L / 2), Math.max(L - Wd / 2, L / 2), yt, yt];
+      } else if (roofKind === 'half') {
+        const ye = H - ov * tan, rise = Wd / 2 * tan, yt = H + rise, hc = 0.55 * rise, yc = H + hc, wq = hc / tan, cc = (rise - hc) / tan;
+        const R1 = at(cc, Wd / 2), R2 = at(L - cc, Wd / 2);
+        roofFace([P3(at(0, -ov), ye), P3(at(L, -ov), ye), P3(at(L, wq), yc), P3(R2, yt), P3(R1, yt), P3(at(0, wq), yc)]);
+        roofFace([P3(at(L, Wd + ov), ye), P3(at(0, Wd + ov), ye), P3(at(0, Wd - wq), yc), P3(R1, yt), P3(R2, yt), P3(at(L, Wd - wq), yc)]);
+        roofFace([P3(at(0, wq), yc), P3(at(0, Wd - wq), yc), P3(R1, yt)]);
+        roofFace([P3(at(L, Wd - wq), yc), P3(at(L, wq), yc), P3(R2, yt)]);
+        for (const s of [0, L]) {
+          const e = gw(s, [P3(at(s, 0), H), P3(at(s, Wd), H), P3(at(s, Wd - wq), yc), P3(at(s, wq), yc)]);
+          barge(at(s, -ov), ye, at(s, wq), yc);
+          barge(at(s, Wd + ov), ye, at(s, Wd - wq), yc);
+          if (e) gableWindow(e, H, y => y <= yc ? Wd - 2 * (y - H) / tan : 0);
+        }
+        fascia(at(0, -ov), at(L, -ov), ye);
+        fascia(at(L, Wd + ov), at(0, Wd + ov), ye);
+        ridgeBox(R1, R2, yt);
+        [r0, r1, ry, top] = [cc, L - cc, yt, yt];
+      } else if (roofKind === 'mansard') {
+        const al = 70 * Math.PI / 180, hb = Math.min(2.6, 0.34 * Wd), di = hb / Math.tan(al), yb = H + hb, yt = yb + (Wd / 2 - di) * tan;
+        const o2 = Math.min(ov, 0.3), ye = H - o2 * Math.tan(al), og = Math.min(ov, 0.35);
+        for (const [w0, w1, wm] of [[-o2, di, Wd / 2], [Wd + o2, Wd - di, Wd / 2]]) {
+          const lo = w0 < 0 ? [at(-og, w0), at(L + og, w0), at(L + og, w1), at(-og, w1)] : [at(L + og, w0), at(-og, w0), at(-og, w1), at(L + og, w1)];
+          roofFace([P3(lo[0], ye), P3(lo[1], ye), P3(lo[2], yb), P3(lo[3], yb)]);
+          const up = w0 < 0 ? [at(-og, w1), at(L + og, w1), at(L + og, wm), at(-og, wm)] : [at(L + og, w1), at(-og, w1), at(-og, wm), at(L + og, wm)];
+          roofFace([P3(up[0], yb), P3(up[1], yb), P3(up[2], yt), P3(up[3], yt)]);
+          fascia(lo[0], lo[1], ye);
+        }
+        for (const s of [0, L]) {
+          const e = gw(s, [P3(at(s, 0), H), P3(at(s, Wd), H), P3(at(s, Wd - di), yb), P3(at(s, Wd / 2), yt), P3(at(s, di), yb)]);
+          const sg = s ? L + og : -og;
+          barge(at(sg, -o2), ye, at(sg, di), yb);
+          barge(at(sg, di), yb, at(sg, Wd / 2), yt);
+          barge(at(sg, Wd + o2), ye, at(sg, Wd - di), yb);
+          barge(at(sg, Wd - di), yb, at(sg, Wd / 2), yt);
+          if (e) gableWindow(e, H, y => y < yb ? Wd - 2 * di : 2 * (Wd / 2 - di) * (1 - (y - yb) / (yt - yb)));
+        }
+        ridgeBox(at(-og, Wd / 2), at(L + og, Wd / 2), yt);
+        [r0, r1, ry, top] = [0, L, yt, yt];
+      } else {
+        const og = Math.min(ov, 0.5), ye = H - ov * tan, rise = Wd / 2 * tan, yt = H + rise;
+        roofFace([P3(at(-og, -ov), ye), P3(at(L + og, -ov), ye), P3(at(L + og, Wd / 2), yt), P3(at(-og, Wd / 2), yt)]);
+        roofFace([P3(at(L + og, Wd + ov), ye), P3(at(-og, Wd + ov), ye), P3(at(-og, Wd / 2), yt), P3(at(L + og, Wd / 2), yt)]);
+        for (const s of [0, L]) {
+          const e = gw(s, [P3(at(s, 0), H), P3(at(s, Wd), H), P3(at(s, Wd / 2), yt)]);
+          const sg = s ? L + og : -og;
+          barge(at(sg, -ov), ye, at(sg, Wd / 2), yt);
+          barge(at(sg, Wd + ov), ye, at(sg, Wd / 2), yt);
+          if (e) gableWindow(e, H, y => Wd * (1 - (y - H) / rise));
+        }
+        fascia(at(-og, -ov), at(L + og, -ov), ye);
+        fascia(at(L + og, Wd + ov), at(-og, Wd + ov), ye);
+        ridgeBox(at(-og, Wd / 2), at(L + og, Wd / 2), yt);
+        [r0, r1, ry, top] = [0, L, yt, yt];
+      }
+      if (chimney) {
+        const sc = r0 + (r1 - r0) * (0.25 + 0.5 * ((k * 5.7) % 1)), side = roofKind === 'mansard' ? 0.5 : 0.55, pc = at(sc, Wd / 2 - side);
+        const y0 = ry - side * tan - 0.35, y1 = ry + 0.8, cc = wooden ? lin('#ddd6ca') : S.walls === 'brick' ? W : jitter(S.wc, 0, 0);
+        box('chimney', pc, t, n, 0.31, 0.31, y0, y1, cc);
+        box('chimney', pc, t, n, 0.38, 0.38, y1, y1 + 0.1, dark(cc, 0.85));
+      }
+    } else {                                                 /* не прямоугольник — шатёр */
+      const r = Math.min(...ring.map(p => Math.hypot(p[0] - cx, p[1] - cz))), apex = [cx, H + r * tan, cz];
+      edges.forEach(e => roofFace([P3(e.p, H), P3(e.q, H), apex]));
+      top = H + r * tan;
     }
     return top;
   }
@@ -2270,11 +3302,20 @@ if (!window.L) {
       sample(ring, 60).concat(inPoly(ring, c[0], c[1]) ? [c] : []).forEach(p => feats.push({t: k, x: p[0], z: p[1], w: k === 'w' ? water : ''}));
     });
 
+    /* типы домов: встроенные, из файла и ваши; условные дома берут типы по их месту (в слободе, вне её, во дворах) */
+    const TY = (merged && merged.types) || BUILTIN_TYPES;
+    const pickType = (use, fallback, x) => {
+      const list = Object.keys(TY).filter(id => TY[id].use.includes(use));
+      return list.length ? list[Math.floor(x * list.length) % list.length] : fallback;
+    };
+    const floorsOf = (t, x) => ({1: 1, 2: 2, 3: 3, '1-2': x < 0.65 ? 1 : 2, '2-3': x < 0.65 ? 2 : 3})[t.fl] || 1;
+
     /* ваши дома — первыми, чтобы условные не встали на их место */
     areas.filter(a => a.f.k === 'h' && boxDist(a.rings[0]) < NEAR).forEach(a => {
       const h = a.f.h, ring = a.rings[0], c = ring.reduce((s, p) => [s[0] + p[0] / ring.length, s[1] + p[1] / ring.length], [0, 0]);
-      addHouse(B, ring, h.t, h.fl, h.rf, false, rng(a.f.id)());
-      feats.push({t: h.t, x: c[0], z: c[1]});
+      const id = TY[h.t] ? h.t : 'izba';
+      kitHouse(B, ring, TY[id], {floors: h.fl, roof: h.rf, k: rng(a.f.id)()});
+      feats.push({t: id, x: c[0], z: c[1]});
       const r = Math.max(...ring.map(p => Math.hypot(p[0] - c[0], p[1] - c[1])));
       houses.push([c[0], c[1], r]);
       mine.push([c[0], c[1], r]);
@@ -2286,7 +3327,7 @@ if (!window.L) {
       let s2 = 0;
       ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length]; s2 += p[0] * q[1] - q[0] * p[1]; });
       const sign = s2 > 0 ? 1 : -1, box = a.f.box;
-      const style = insideRings([SLOBODA], (box[0] + box[2]) / 2, (box[1] + box[3]) / 2) ? 'euro' : 'izba';
+      const inS = insideRings([SLOBODA], (box[0] + box[2]) / 2, (box[1] + box[3]) / 2);
       const ok = (cs, x, z, rad) => cs.every(c => insideArea(a, c[0], c[1])) && free(x, z, rad) && !mine.some(h => Math.hypot(h[0] - x, h[1] - z) < h[2] + rad + o.clear) && !onViewer(cs);
       const rect = (p, t, n, s, w, d0, d) => {
         const cx = p[0] + t[0] * (s + w / 2) + n[0] * (d0 + d / 2), cz = p[1] + t[1] * (s + w / 2) + n[1] * (d0 + d / 2);
@@ -2304,16 +3345,18 @@ if (!window.L) {
           for (let d = o.d[1]; d >= o.d[0] && !placed; d -= 1.5) {
             const h = rect(p, t, n, s, w, o.set, d);
             if (!ok(h.cs, h.x, h.z, h.rad)) continue;
-            addHouse(B, h.cs, style, o.fl[Math.floor(k * o.fl.length)], k < 0.25 ? 'hip' : 'gable', !!a.f.proj, k);
+            const id = pickType(inS ? 'sloboda' : 'village', inS ? 'euro' : 'izba', (k * 17.3) % 1);
+            kitHouse(B, h.cs, TY[id], {floors: Math.min(floorsOf(TY[id], (k * 5.9) % 1), o.fl[Math.floor(k * o.fl.length)] + 1), ghost: !!a.f.proj, k});
             houses.push([h.x, h.z, h.rad]);
-            feats.push({t: style, x: h.x, z: h.z});
+            feats.push({t: id, x: h.x, z: h.z});
             placed = true;
             if (o.barns && r() < 0.6) {                                         /* в глубине двора — сарай */
               const bw = 4 + r() * 3, bh = rect(p, t, n, s + (w - bw) * r(), bw, o.set + d + 4 + r() * 6, 3 + r() * 2);
               if (ok(bh.cs, bh.x, bh.z, bh.rad)) {
-                addHouse(B, bh.cs, 'barn', 1, 'gable', !!a.f.proj, r());
+                const kb = r(), id = pickType('yard', 'barn', (kb * 13.1) % 1);
+                kitHouse(B, bh.cs, TY[id], {floors: floorsOf(TY[id], (kb * 5.9) % 1), ghost: !!a.f.proj, k: kb});
                 houses.push([bh.x, bh.z, bh.rad]);
-                feats.push({t: 'barn', x: bh.x, z: bh.z});
+                feats.push({t: id, x: bh.x, z: bh.z});
               }
             }
           }
@@ -2337,14 +3380,15 @@ if (!window.L) {
       size = Math.abs(size);
       feats.push({t: 'church', x: c[0], z: c[1]});
       if (size < 700) {
-        domes.push([c[0], c[1], addHouse(B, ring, 'stone', 3, 'hip', false, 0.6, undefined, true), 1]);
+        domes.push([c[0], c[1], kitHouse(B, ring, CHURCH, {floors: 2, fh: 5.2, roof: 'hip', k: 0.6, church: true}), 1]);
         houses.push([c[0], c[1], Math.sqrt(size) / 1.4]);
         return;
       }
       const s = Math.min(1, Math.sqrt(size) / 40), x = c[0] + 6 * s;
-      domes.push([x, c[1], addHouse(B, box(x, c[1], 12 * s, 12 * s), 'stone', 3, 'hip', false, 0.62, undefined, true), 1]);
-      addHouse(B, box(x - 11 * s, c[1], 10 * s, 9 * s), 'stone', 2, 'gable', false, 0.62, undefined, true);
-      domes.push([x - 19 * s, c[1], addHouse(B, box(x - 19 * s, c[1], 6 * s, 6 * s), 'stone', 5, 'hip', false, 0.62, 72, true), 0.5]);
+      /* четверик в два света, трапезная в один, колокольня в четыре яруса */
+      domes.push([x, c[1], kitHouse(B, box(x, c[1], 12 * s, 12 * s), CHURCH, {floors: 2, fh: 5.2, roof: 'hip', k: 0.62, church: true}), 1]);
+      kitHouse(B, box(x - 11 * s, c[1], 10 * s, 9 * s), CHURCH, {floors: 1, fh: 6, roof: 'gable', k: 0.62, church: true});
+      domes.push([x - 19 * s, c[1], kitHouse(B, box(x - 19 * s, c[1], 6 * s, 6 * s), CHURCH, {floors: 4, fh: 4.4, roof: 'hip', k: 0.62, church: true, pitch: 72}), 0.5]);
       houses.push([c[0], c[1], 22 * s]);
     });
 
@@ -2472,26 +3516,8 @@ if (!window.L) {
       scene.add(mesh);
     }
 
-    /* дома одним махом: по мешу на вид дома и часть (стены, крыши) */
-    const wallTex = {izba: tex.log, euro: tex.plaster, stone: tex.stone, barn: tex.plank};
-    Object.entries(B.parts).forEach(([key, g]) => {
-      const ghost = key.startsWith('ghost:'), [style, part] = (ghost ? key.slice(6) : key).split(':');
-      const bg = geo(new T.BufferGeometry());
-      bg.setAttribute('position', new T.Float32BufferAttribute(g.p, 3));
-      bg.setAttribute('normal', new T.Float32BufferAttribute(g.n, 3));
-      bg.setAttribute('uv', new T.Float32BufferAttribute(g.uv, 2));
-      bg.setAttribute('color', new T.Float32BufferAttribute(g.c, 3));
-      const extra = {door: ['#4d3a2a', tex.plank], chimney: ['#8f5443', tex.plaster]}[style];
-      const m = extra ? mat({color: extra[0], vertexColors: true, side: T.DoubleSide, transparent: AR, opacity: AR ? 0.85 : 1, roughness: 0.95}, extra[1])
-        : mat({color: STYLE[style][part], vertexColors: true, side: T.DoubleSide, transparent: ghost || AR, opacity: ghost ? 0.38 : AR ? 0.85 : 1, depthWrite: !ghost,
-          roughness: part === 'roof' ? (style === 'euro' ? 0.7 : 0.88) : 0.92}, part === 'wall' ? wallTex[style] : tex.roof);
-      const mesh = new T.Mesh(bg, m);
-      mesh.castShadow = !ghost;
-      mesh.receiveShadow = true;
-      mesh.userData.cls = extra || style === 'izba' || style === 'barn' ? 'house' : 'building';
-      mesh.userData.layer = 'model';
-      scene.add(mesh);
-    });
+    /* дома одним махом: по мешу на часть (стены из брёвен, черепица, окна…); цвет каждого дома — в цвете вершин */
+    kitMeshes(T, B, kitMaterials(T, {ar: AR, keep: disposables}), m => scene.add(m), geo);
     /* главы: барабан, луковица и крест; на шатре колокольни — только маленькая главка с крестом */
     const drumG = geo(new T.CylinderGeometry(1.7, 1.7, 3.6, 16)), domeG = geo(new T.SphereGeometry(2.1, 16, 12)), crossG = geo(new T.BoxGeometry(0.16, 2.4, 0.16));
     const drumM = mat({color: '#efe9df'}), domeM = mat({color: '#335a46'}), crossM = mat({color: '#c9a44c'});
@@ -2923,6 +3949,7 @@ if (!window.L) {
       canvas.classList.remove('drag');
     };
     const key = e => {
+      if (e.type === 'keydown' && (!kit.el.hidden || (e.target.closest && e.target.closest('input,textarea,select')))) return;   /* печатают, а не ходят */
       if (/^(Arrow|Key[WASD]$|Shift)/.test(e.code)) {
         st.keys[e.code] = e.type === 'keydown';
         if (!e.code.startsWith('Shift')) e.preventDefault();
@@ -3095,6 +4122,29 @@ if (!window.L) {
     o: 'a vegetable garden', m: 'marshy ground', b: 'a courtyard', h: 'a courtyard', c: 'a churchyard', w: 'the water\'s edge'};
   const COMPASS_EN = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 
+  /* Тип дома по-английски: «a log izba with a plank roof and carved window frames» */
+  const COLOR_EN = [['#75695a', 'weathered grey'], ['#5e5850', 'dark grey'], ['#f2efe8', 'white'], ['#eadfc6', 'cream'], ['#d9b46a', 'ochre'], ['#e5c3b4', 'pink'], ['#c4d3dc', 'pale blue'], ['#cdd3ba', 'pale green'],
+    ['#4f6b52', 'green'], ['#3d5a78', 'blue'], ['#9e4b36', 'red'], ['#7b3b2b', 'dark red'], ['#b8743f', 'orange'], ['#6b4f36', 'brown'], ['#8a857c', 'grey'],
+    ['#2f2a26', 'black'], ['#b39a62', 'straw-coloured'], ['#a27b4f', 'light brown']];
+  const colorEn = hex => {
+    const c = parseInt(hex.slice(1), 16), rgb = [c >> 16, c >> 8 & 255, c & 255];
+    return COLOR_EN.map(([h, n]) => {
+      const d = parseInt(h.slice(1), 16);
+      return [Math.hypot(rgb[0] - (d >> 16), rgb[1] - (d >> 8 & 255), rgb[2] - (d & 255)), n];
+    }).sort((a, b) => a[0] - b[0])[0][1];
+  };
+  function typeEn(S, many) {
+    const barn = S.door === 'gate' && !(S.win > 0), izba = S.walls === 'logs' && S.fl === '1' && !barn;
+    const noun = barn ? 'barn' : izba ? 'izba' : 'house', two = S.fl === '2' || S.fl === '2-3' || S.fl === '3';
+    const walls = {logs: 'log', board: colorEn(S.wc) + ' clapboarded', planks: 'plank', brick: colorEn(S.wc) + ' brick', plaster: colorEn(S.wc) + ' plastered',
+      timber: 'half-timbered'}[S.walls];
+    const roof = {gable: '', hip: 'hipped ', half: 'half-hipped ', mansard: 'mansard '}[S.roof] +
+      {planks: 'plank', tile: colorEn(S.rc) + ' tile', thatch: 'thatched', shingle: 'wooden shingle'}[S.cover] + ' roof' + (many ? 's' : '');
+    const extra = [S.win > 0 && S.trims === 'carved' ? 'carved window frames' : '', S.win > 0 && S.shutters === 'open' ? colorEn(S.sc) + ' shutters' : ''].filter(Boolean);
+    const head = (two ? 'two-storey ' : '') + walls + ' ' + noun + (many ? 's' : '');
+    return (many ? '' : /^[aeiou]/.test(head) ? 'an ' : 'a ') + head + ' with ' + (many ? '' : 'a ') + roof + (extra.length ? ' and ' + extra.join(' and ') : '');
+  }
+
   function describeView(o) {
     const fx = -Math.sin(o.yaw), fz = -Math.cos(o.yaw), rx = Math.cos(o.yaw), rz = -Math.sin(o.yaw), half = o.hfov / 2;
     const near = {left: {}, ahead: {}, right: {}}, count = {left: {}, ahead: {}, right: {}}, names = {left: {}, ahead: {}, right: {}};
@@ -3116,15 +4166,12 @@ if (!window.L) {
     const line = side => {
       const c = o.cover[side], n = near[side], k = count[side], out = [], seen = (cls, min) => (c[cls] || 0) >= min;
       const add = (d, text) => out.push([d === undefined ? 80 : d, text]);
-      if (seen('house', 0.004)) {
-        if (n.izba !== undefined) add(n.izba, (k.izba > 1 ? 'log izbas with plank roofs' : 'a log izba with a plank roof') + far(n.izba));
-        else if (n.barn !== undefined) add(n.barn, 'wooden barns' + far(n.barn));
-      }
-      if (seen('building', 0.004)) {
-        if (n.church !== undefined) add(n.church, 'a white stone church with a green onion dome and a bell tower' + far(n.church));
-        if (n.euro !== undefined) add(n.euro, (k.euro > 1 ? 'European-style houses with steep red tile roofs' : 'a European-style house with a steep red tile roof') + far(n.euro));
-        if (n.stone !== undefined) add(n.stone, 'a white stone house' + far(n.stone));
-      }
+      /* дома — по их типам: деревянные видны как «house», каменные — как «building» */
+      const types = kitTypes();
+      Object.keys(n).filter(t => types[t]).forEach(t => {
+        if (seen(WOODEN[types[t].walls] ? 'house' : 'building', 0.004)) add(n[t], typeEn(types[t], k[t] > 1) + far(n[t]));
+      });
+      if (seen('building', 0.004) && n.church !== undefined) add(n.church, 'a white stone church with a green onion dome and a bell tower' + far(n.church));
       if (seen('water', 0.002)) {
         if (n.stream !== undefined) add(n.stream, names[side].stream + far(n.stream));
         else if (n.w !== undefined) add(n.w, names[side].water + far(n.w));
@@ -3549,6 +4596,472 @@ if (!window.L) {
     document.body.classList.remove('v3dopen');
   }
 
+  /* ---------- Конструктор домов: тип дома — слева 3D-превью, справа (на телефоне — снизу) настройки.
+     Всё сохраняется сразу, в этом браузере вместе с правками разметки. ---------- */
+  const kit = {el: $('#kit'), id: 'izba', spec: null, orig: {}, r: null, dirty: false, changed: false, raf: 0, saveT: 0,
+    view: {az: 0.55, el: 0.22, dist: 0}, ptrs: new Map()};
+  const KIT_PAL = {
+    wood: [['#a27b4f', 'новое дерево'], ['#8b6b47', 'тёмное дерево'], ['#6e5a46', 'старое дерево'], ['#8a8173', 'серое дерево'], ['#8e3b2e', 'красная краска'], ['#55684f', 'зелёная краска']],
+    plaster: [['#efe8da', 'белая'], ['#ebe1cb', 'кремовая'], ['#e3c58f', 'охра'], ['#e8c8b8', 'розовая'], ['#cdd6d8', 'голубая'], ['#cdd3ba', 'зеленоватая']],
+    brick: [['#9e4b36', 'красный'], ['#7f3a2c', 'тёмный'], ['#b9683f', 'оранжевый'], ['#c9a272', 'жёлтый']],
+    roof: [['#75695a', 'серый тёс'], ['#8a6a46', 'новый тёс'], ['#a5553b', 'красная черепица'], ['#7b3b2b', 'тёмная черепица'], ['#b39a62', 'солома'], ['#55645a', 'зелёная'], ['#3f4a55', 'сизая']],
+    trim: [['#f6f1e7', 'белые'], ['#efe6d2', 'кремовые'], ['#c9b48e', 'светлое дерево'], ['#3f5f4a', 'зелёные'], ['#3d5a78', 'синие'], ['#8e3b2e', 'красные']],
+    paint: [['#3f5f4a', 'зелёные'], ['#3d5a78', 'синие'], ['#8e3b2e', 'красные'], ['#5b4532', 'тёмное дерево'], ['#2f2a26', 'чёрные'], ['#c9b48e', 'светлое дерево']],
+    base: [['#8a8378', 'серый камень'], ['#a39a8a', 'светлый камень'], ['#7a3a2c', 'кирпич'], ['#5e564c', 'тёмный камень']],
+    beam: [['#3f3126', 'тёмные'], ['#5b4532', 'коричневые'], ['#7a3a2c', 'красные'], ['#2f3b44', 'сизые']]
+  };
+  const masonry = S => !WOODEN[S.walls];
+  /* настройки: k — свойство типа; chips — выбор одного, multi — нескольких, color — цвет, range — число, text — название */
+  const KIT_UI = [
+    ['Стены', [
+      {k: 'walls', chips: {logs: 'Брёвна', board: 'Обшивка тёсом', planks: 'Доски стоймя', brick: 'Кирпич', plaster: 'Штукатурка', timber: 'Фахверк'}},
+      {k: 'wc', color: S => WOODEN[S.walls] ? 'wood' : S.walls === 'brick' ? 'brick' : 'plaster', label: 'Цвет стен'},
+      {k: 'corner', chips: {round: 'С выпусками брёвен', flush: 'Ровные'}, label: 'Углы', show: S => S.walls === 'logs'},
+      {k: 'xc', color: 'beam', label: 'Цвет балок', show: S => S.walls === 'timber'},
+      {k: 'decor', chips: {none: 'Гладкие', quoins: 'Лопатки и карниз'}, label: 'Углы и карниз', show: masonry},
+      {k: 'fl', chips: [['1', '1'], ['1-2', '1–2'], ['2', '2'], ['2-3', '2–3'], ['3', '3']], label: 'Этажей у условных домов (на превью — больше)'},
+      {k: 'fh', label: 'Высота этажа', fmt: v => v.toFixed(1) + ' м'},
+      {k: 'base', label: 'Цоколь', fmt: v => v ? v.toFixed(2) + ' м' : 'нет'},
+      {k: 'bc', color: 'base', label: 'Цвет цоколя', show: S => S.base > 0.02},
+      {k: 'vary', label: 'Разброс цвета между домами', fmt: v => Math.round(v * 100) + '%'}
+    ]],
+    ['Крыша', [
+      {k: 'roof', chips: {gable: 'Двускатная', hip: 'Вальмовая', half: 'Полувальмовая', mansard: 'Ломаная'}},
+      {k: 'cover', chips: {planks: 'Тёс', tile: 'Черепица', thatch: 'Солома', shingle: 'Гонт'}, label: 'Кровля'},
+      {k: 'rc', color: 'roof', label: 'Цвет кровли'},
+      {k: 'pitch', label: 'Уклон', fmt: v => v + '°'},
+      {k: 'eave', label: 'Свес', fmt: v => v.toFixed(2) + ' м'},
+      {k: 'chimney', chips: {none: 'Без трубы', some: 'У некоторых', all: 'У всех'}, label: 'Печная труба'}
+    ]],
+    ['Окна', [
+      {k: 'win', label: 'Размер окон', fmt: v => v ? Math.round(v * 100) + '%' : 'без окон'},
+      {k: 'step', label: 'Шаг окон', fmt: v => v.toFixed(1) + ' м', show: S => S.win > 0},
+      {k: 'wshape', chips: {rect: 'Прямые', arch: 'Арочные'}, label: 'Форма', show: S => S.win > 0},
+      {k: 'fc', color: 'trim', label: 'Цвет рам', show: S => S.win > 0},
+      {k: 'trims', chips: {none: 'Нет', simple: 'Простые', carved: 'Резные'}, label: 'Наличники', show: S => S.win > 0},
+      {k: 'tc', color: 'trim', label: 'Цвет наличников, лопаток и карниза', show: S => (S.win > 0 && S.trims !== 'none') || (masonry(S) && S.decor === 'quoins')},
+      {k: 'shutters', chips: {none: 'Нет', open: 'Есть'}, label: 'Ставни', show: S => S.win > 0},
+      {k: 'sc', color: 'paint', label: 'Цвет ставен', show: S => S.win > 0 && S.shutters === 'open'}
+    ]],
+    ['Вход', [
+      {k: 'door', chips: {single: 'Дверь', double: 'Двустворчатая', gate: 'Ворота'}},
+      {k: 'dc', color: 'paint', label: 'Цвет двери'},
+      {k: 'porch', chips: {none: 'Только ступени', steps: 'Крыльцо', roofed: 'Крыльцо с навесом'}, label: 'Крыльцо (если есть цоколь)'}
+    ]],
+    ['Где ставить условно', [
+      {k: 'use', multi: {sloboda: 'В слободе', village: 'Вне слободы', yard: 'Во дворах'}, label: 'Там условные дома и постройки будут этого типа (если выбрано несколько типов — вперемешку)'}
+    ]],
+    ['Название и превью', [
+      {k: 'n', text: true},
+      {k: 'w', label: 'Ширина дома на превью', fmt: v => v.toFixed(1) + ' м'},
+      {k: 'd', label: 'Глубина дома на превью', fmt: v => v.toFixed(1) + ' м'}
+    ]]
+  ];
+
+  const kitTypes = () => (merged && merged.types) || BUILTIN_TYPES;
+  const kitBase = id => (fileLayer && fileLayer.types && fileLayer.types[id]) || BUILTIN_TYPES[id] || null;
+
+  function openKit(id) {
+    toastEl.classList.remove('show');
+    kit.el.hidden = false;
+    document.body.classList.add('kitopen');
+    $('#kitLoad').hidden = false;
+    threeLoad = threeLoad || import(THREE_URL);
+    Promise.all([threeLoad, loadLayer()]).then(([T]) => {
+      if (kit.el.hidden) return;
+      const types = kitTypes();
+      kitPick(types[id] ? id : types[kit.id] ? kit.id : 'izba');
+      kitStart(T);
+      $('#kitLoad').hidden = true;
+    }).catch(() => {
+      threeLoad = null;
+      closeKit();
+      toast('Не загрузился 3D-движок. Проверьте интернет и попробуйте ещё раз.', 5000);
+    });
+  }
+
+  function closeKit() {
+    kitFlush();
+    kit.el.hidden = true;
+    document.body.classList.remove('kitopen');
+    cancelAnimationFrame(kit.raf);
+    kit.raf = 0;
+    if (kit.changed) {
+      kit.changed = false;
+      if (v3.ctx && !arState.on) rebuild3D();                 /* 3D под конструктором — собрать заново с новыми домами */
+      if (ed.on) renderEdit();
+    }
+  }
+
+  function kitPick(id) {
+    kitFlush();
+    kit.id = id;
+    kit.spec = cleanType(kitTypes()[id], BUILTIN_TYPES[id]);
+    if (!kit.orig[id]) kit.orig[id] = kit.spec;
+    kitTypesBar();
+    kitPanel();
+    kitFoot();
+    if (kit.T) kitShow();
+  }
+
+  function kitTypesBar() {
+    const types = kitTypes();
+    $('#kitTypes').innerHTML = Object.keys(types).map(id => '<button type="button" class="chip" data-kt="' + id + '" aria-pressed="' + (id === kit.id) + '">' +
+      esc(id === kit.id ? kit.spec.n : types[id].n) + '</button>').join('') +
+      '<button type="button" class="chip" data-kt="+" title="Новый тип — копия этого">＋ Новый тип</button>';
+    const on = $('#kitTypes [aria-pressed=true]');
+    if (on && on.scrollIntoView) on.scrollIntoView({block: 'nearest', inline: 'nearest'});
+  }
+
+  function kitPanel() {
+    const S = kit.spec, row = (label, body) => '<div class="kit-row">' + (label ? '<span>' + label + '</span>' : '') + body + '</div>';
+    $('#kitPanel').innerHTML = KIT_UI.map(([title, items]) => '<h3>' + title + '</h3>' + items.filter(c => !c.show || c.show(S)).map(c => {
+      if (c.chips || c.multi) {
+        const list = c.chips || c.multi;
+        return row(c.label, '<div class="kinds">' + (Array.isArray(list) ? list : Object.entries(list)).map(([v, l]) => '<button type="button" class="chip" data-kk="' + c.k + '" data-v="' + v + '" aria-pressed="' +
+          (c.multi ? S[c.k].includes(v) : String(S[c.k]) === v) + '">' + l + '</button>').join('') + '</div>');
+      }
+      if (c.color) {
+        const pal = KIT_PAL[typeof c.color === 'function' ? c.color(S) : c.color], cur = S[c.k];
+        return row(c.label, '<div class="kit-sw">' + pal.map(([hex, name]) => '<button type="button" data-kk="' + c.k + '" data-v="' + hex + '" title="' + name + '" aria-label="' + name +
+          '" aria-pressed="' + (cur === hex) + '" style="background:' + hex + '"></button>').join('') +
+          '<input type="color" data-kk="' + c.k + '" value="' + cur + '" aria-label="' + c.label + ': свой цвет" title="Свой цвет"></div>');
+      }
+      if (c.text) return row('', '<input class="kit-name" type="text" maxlength="40" data-kk="n" value="' + esc(S.n) + '" aria-label="Название типа">');
+      const [lo, hi, st] = KIT_NUM[c.k];
+      return row('', '<label class="kit-range">' + c.label + '<b data-kv="' + c.k + '">' + c.fmt(S[c.k]) + '</b><input type="range" data-kk="' + c.k + '" min="' + lo +
+        '" max="' + hi + '" step="' + st + '" value="' + S[c.k] + '"></label>');
+    }).join('')).join('');
+  }
+
+  function kitFoot() {
+    const id = kit.id, base = BUILTIN_TYPES[id], fromFile = !!(fileLayer && fileLayer.types && fileLayer.types[id]);
+    const btn = (a, l, cls) => '<button class="btn ' + (cls || 'quiet') + '" type="button" data-kf="' + a + '">' + l + '</button>';
+    $('#kitFoot').innerHTML = (kit.orig[id] && !sameType(kit.orig[id], kit.spec) ? btn('undo', 'Как было') : '') +
+      (base ? (!sameType(base, kit.spec) ? btn('reset', 'Вернуть исходный') : '') : btn('delete', 'Удалить тип')) +
+      (ed.on && ed.sel && ed.sel.area && ed.sel.area.k === 'h' ? btn('assign', ed.sel.area.h.t === id ? 'У выбранного дома этот тип' : 'Поставить выбранному дому', 'primary') : '') +
+      '<small>Сохраняется сразу, в этом браузере вместе с правками разметки. ' + (fromFile ? 'Этот тип уже у всех на сайте.' : 'Пришлите правки, и тип появится у всех.') + '</small>';
+  }
+
+  /* изменение свойства: сразу в превью, в сохранение — чуть погодя */
+  /* сменили материал — цвет по умолчанию для нового (свой цвет можно выбрать потом) */
+  const WALL_FAMILY = w => WOODEN[w] ? 'wood' : w === 'brick' ? 'brick' : 'plaster';
+  const WALL_DEFAULT = {wood: '#8b6b47', brick: '#9e4b36', plaster: '#ebe1cb'};
+  const COVER_DEFAULT = {planks: '#75695a', tile: '#a5553b', thatch: '#b39a62', shingle: '#6b6256'};
+  function kitSet(key, raw) {
+    const S = Object.assign({}, kit.spec);
+    if (key === 'use') S.use = S.use.includes(raw) ? S.use.filter(u => u !== raw) : S.use.concat(raw);
+    else S[key] = KIT_NUM[key] ? Number(raw) : raw;
+    if (key === 'walls' && WALL_FAMILY(raw) !== WALL_FAMILY(kit.spec.walls)) S.wc = WALL_DEFAULT[WALL_FAMILY(raw)];
+    if (key === 'cover' && raw !== kit.spec.cover) S.rc = COVER_DEFAULT[raw];
+    const before = kit.spec;
+    kit.spec = cleanType(S, BUILTIN_TYPES[kit.id]);
+    const shape = KIT_UI.some(([, items]) => items.some(c => (c.show && c.show(before) !== c.show(kit.spec)) || (typeof c.color === 'function' && c.color(before) !== c.color(kit.spec))));
+    if (key === 'n') kitTypesBar();
+    else if (shape || (!KIT_NUM[key] && !KIT_COLORS.includes(key))) kitPanel();
+    else if (KIT_COLORS.includes(key)) {                       /* цвет: только отметить образец — палитра в это время может быть открыта */
+      document.querySelectorAll('#kitPanel [data-kk="' + key + '"]').forEach(b => {
+        if (b.tagName === 'BUTTON') b.setAttribute('aria-pressed', b.dataset.v === kit.spec[key]);
+        else if (b !== document.activeElement) b.value = kit.spec[key];
+      });
+    } else {
+      const b = $('#kitPanel [data-kv="' + key + '"]'), c = KIT_UI.flatMap(x => x[1]).find(x => x.k === key);
+      if (b && c) b.textContent = c.fmt(kit.spec[key]);
+    }
+    if (key !== 'n' && key !== 'use') {
+      kit.needShow = true;                                     /* пересобрать дом в ближайшем кадре */
+      kit.dirty = true;
+    }
+    kitFoot();
+    clearTimeout(kit.saveT);
+    kit.saveT = setTimeout(kitFlush, 350);
+  }
+
+  function kitFlush() {
+    clearTimeout(kit.saveT);
+    if (!kit.spec || !fileLayer || !kitTypes()[kit.id]) return;
+    const id = kit.id, S = kit.spec, base = kitBase(id), cur = edits.types[id];
+    if (base && sameType(base, S)) {                           /* как в файле (или как встроенный) — правка не нужна */
+      if (!(id in edits.types)) return;
+      delete edits.types[id];
+    } else {
+      if (cur && sameType(cur, S)) return;
+      edits.types[id] = S;
+    }
+    merged = mergeLayer(fileLayer, edits);
+    store(EDIT_KEY, JSON.stringify(edits));
+    kit.changed = true;
+  }
+
+  function kitFootAction(a) {
+    const id = kit.id;
+    if (a === 'undo') {
+      kit.spec = kit.orig[id];
+    } else if (a === 'reset') {
+      kitFlush();
+      if (fileLayer.types && fileLayer.types[id]) edits.types[id] = null;
+      else delete edits.types[id];
+      merged = mergeLayer(fileLayer, edits);
+      store(EDIT_KEY, JSON.stringify(edits));
+      kit.changed = true;
+      kit.spec = cleanType(kitTypes()[id], BUILTIN_TYPES[id]);
+      kitPanel();
+      kitFoot();
+      kitShow();
+      return;
+    } else if (a === 'delete') {
+      const btn = $('#kitFoot [data-kf=delete]');
+      if (btn && !btn.classList.contains('confirm')) {
+        btn.classList.add('confirm');
+        btn.textContent = 'Точно удалить?';
+        setTimeout(() => { if (btn.isConnected) kitFoot(); }, 3500);
+        return;
+      }
+      clearTimeout(kit.saveT);
+      if (fileLayer.types && fileLayer.types[id]) edits.types[id] = null;
+      else delete edits.types[id];
+      merged = mergeLayer(fileLayer, edits);
+      store(EDIT_KEY, JSON.stringify(edits));
+      kit.changed = true;
+      kit.spec = null;
+      kitPick('izba');
+      toast('Тип удалён. Дома этого типа стали избами.', 4000);
+      return;
+    } else if (a === 'assign') {
+      kitFlush();
+      setHouseAttr('t', id);
+      kit.changed = true;
+      kitFoot();
+      toast('Готово: у выбранного дома тип «' + kit.spec.n + '».', 3000);
+      return;
+    }
+    kitPanel();
+    kitFoot();
+    kitShow();
+    clearTimeout(kit.saveT);
+    kit.saveT = setTimeout(kitFlush, 350);
+  }
+
+  function kitNew() {
+    kitFlush();
+    const id = newId('t'), S = cleanType(Object.assign({}, kit.spec, {n: (kit.spec.n + ' (копия)').slice(0, 40), use: []}), kit.spec);
+    edits.types[id] = S;
+    merged = mergeLayer(fileLayer, edits);
+    store(EDIT_KEY, JSON.stringify(edits));
+    kit.changed = true;
+    kit.orig[id] = S;
+    kitPick(id);
+    toast('Новый тип — копия прежнего. Поменяйте что нужно; условные дома этого типа появятся, если отметить «Где ставить условно».', 6000);
+  }
+
+  /* ---- превью: дом на лужайке, небо, солнце; человек рядом — для масштаба ---- */
+  function kitStart(T) {
+    const canvas = $('#kitCanvas');
+    if (!kit.r) {
+      try {
+        kit.r = new T.WebGLRenderer({canvas, antialias: true, preserveDrawingBuffer: true});
+      } catch (e) {
+        closeKit();
+        toast('Этот браузер не умеет показывать 3D (нет WebGL).', 5000);
+        return;
+      }
+      kit.T = T;
+      const r = kit.r, scene = kit.scene = new T.Scene();
+      r.shadowMap.enabled = true;
+      r.shadowMap.type = T.PCFSoftShadowMap;
+      r.toneMapping = T.ACESFilmicToneMapping;
+      r.toneMappingExposure = 1.05;
+      v3.skyTex = v3.skyTex || skyTexture(T);
+      const sky = new T.Mesh(new T.SphereGeometry(600, 48, 24), new T.MeshBasicMaterial({map: v3.skyTex, side: T.BackSide, fog: false, toneMapped: false}));
+      scene.add(sky);
+      const pm = new T.PMREMGenerator(r), es = new T.Scene();
+      es.add(new T.Mesh(new T.SphereGeometry(100, 48, 24), new T.MeshBasicMaterial({map: v3.skyTex, side: T.BackSide})));
+      scene.environment = pm.fromScene(es, 0.02, 0.1, 1000).texture;
+      pm.dispose();
+      scene.fog = new T.Fog('#dfe7e4', 120, 520);
+      /* лужайка: трава с пятнами, тропинка к двери, пучки травы */
+      const gc = document.createElement('canvas'), gr = rng('kit-lawn');
+      gc.width = gc.height = 256;
+      const gg = gc.getContext('2d');
+      gg.fillStyle = '#d9d9d9';
+      gg.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 4000; i++) {
+        const v = 170 + gr() * 85;
+        gg.fillStyle = 'rgb(' + Math.round(v * 0.96) + ',' + Math.round(v) + ',' + Math.round(v * 0.86) + ')';
+        gg.fillRect(gr() * 256, gr() * 256, 1 + gr() * 2, 2 + gr() * 4);
+      }
+      const gt = new T.CanvasTexture(gc);
+      gt.wrapS = gt.wrapT = T.RepeatWrapping;
+      gt.colorSpace = T.SRGBColorSpace;
+      gt.repeat.set(60, 60);
+      const ground = new T.Mesh(new T.CircleGeometry(300, 64), new T.MeshStandardMaterial({color: '#7f9c52', map: gt, roughness: 1}));
+      ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
+      scene.add(ground);
+      kit.path = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshStandardMaterial({color: '#8f7d5f', roughness: 1, map: gt, polygonOffset: true, polygonOffsetFactor: -1}));
+      kit.path.rotation.x = -Math.PI / 2;
+      kit.path.receiveShadow = true;
+      scene.add(kit.path);
+      const fol = foliageTextures(T), tg = new T.PlaneGeometry(1, 1);
+      tg.translate(0, 0.5, 0);
+      const tg2 = tg.clone().rotateY(Math.PI / 2), tuft = new T.BufferGeometry();
+      ['position', 'normal', 'uv'].forEach(a => tuft.setAttribute(a, new T.Float32BufferAttribute([...tg.attributes[a].array, ...tg2.attributes[a].array], a === 'uv' ? 2 : 3)));
+      tuft.setIndex([...tg.index.array, ...Array.from(tg2.index.array, i => i + 4)]);
+      kit.tufts = new T.InstancedMesh(tuft, new T.MeshStandardMaterial({map: fol.grass, alphaTest: 0.5, side: T.DoubleSide, roughness: 1, color: '#9cb56a'}), 2600);
+      kit.tufts.receiveShadow = true;
+      scene.add(kit.tufts);
+      /* человек ростом 1,75 м */
+      const man = kit.man = new T.Group(), mm = new T.MeshStandardMaterial({color: '#4a4540', roughness: 0.8});
+      const part = (g, x, y, z, rz) => {
+        const m = new T.Mesh(g, mm);
+        m.position.set(x, y, z);
+        m.rotation.z = rz || 0;
+        m.castShadow = true;
+        man.add(m);
+      };
+      part(new T.CapsuleGeometry(0.18, 0.5, 4, 10), 0, 1.18, 0);                 /* туловище */
+      part(new T.SphereGeometry(0.115, 12, 8), 0, 1.66, 0);                     /* голова */
+      for (const x of [-0.09, 0.09]) part(new T.CapsuleGeometry(0.07, 0.72, 4, 8), x, 0.43, 0);              /* ноги */
+      for (const x of [-0.24, 0.24]) part(new T.CapsuleGeometry(0.055, 0.55, 4, 8), x, 1.12, 0, x * 0.5);   /* руки */
+      scene.add(man);
+      scene.add(new T.HemisphereLight('#dbe7f2', '#6a5f45', 0.7));
+      const sun = kit.sun = new T.DirectionalLight('#fff0d8', 3.1);
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(2048, 2048);
+      sun.shadow.bias = -0.0004;
+      sun.shadow.normalBias = 0.02;
+      scene.add(sun);
+      scene.add(sun.target);
+      kit.cam = new T.PerspectiveCamera(40, 1, 0.1, 1500);
+      kit.mats = kitMaterials(T, {});
+      kitOrbit(canvas);
+      window.addEventListener('resize', () => { if (!kit.el.hidden) kitSize(); });
+    }
+    kitSize();
+    kitShow();
+    const loop = () => {
+      kit.raf = requestAnimationFrame(loop);
+      if (kit.needShow) {
+        kit.needShow = false;
+        kitShow();
+      }
+      if (!kit.dirty) return;
+      kit.dirty = false;
+      const v = kit.view, c = kit.cam, t = kit.target;
+      c.position.set(t[0] + Math.sin(v.az) * Math.cos(v.el) * v.dist, t[1] + Math.sin(v.el) * v.dist, t[2] + Math.cos(v.az) * Math.cos(v.el) * v.dist);
+      c.lookAt(t[0], t[1], t[2]);
+      kit.r.render(kit.scene, c);
+    };
+    cancelAnimationFrame(kit.raf);
+    loop();
+  }
+
+  function kitSize() {
+    const c = $('#kitCanvas'), w = c.clientWidth || 1, h = c.clientHeight || 1;
+    kit.r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    kit.r.setSize(w, h, false);
+    kit.cam.aspect = w / h;
+    kit.cam.fov = w / h < 1 ? 52 : 40;
+    kit.cam.updateProjectionMatrix();
+    kit.dirty = true;
+  }
+
+  /* собрать дом заново по типу: контур w × d с фасадом на юг (к зрителю) */
+  function kitShow() {
+    const T = kit.T, S = kit.spec;
+    if (!T || !S) return;
+    if (kit.group) {
+      kit.scene.remove(kit.group);
+      kit.geos.forEach(g => g.dispose());
+    }
+    const B = batcher(), w = S.w, d = S.d, pts = [[-w / 2, d / 2], [w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]];
+    const floors = {1: 1, 2: 2, 3: 3, '1-2': 2, '2-3': 3}[S.fl] || 1, top = kitHouse(B, pts, S, {floors, k: 0.3});
+    kit.group = new T.Group();
+    kit.geos = [];
+    kitMeshes(T, B, kit.mats, m => kit.group.add(m), g => { kit.geos.push(g); return g; });
+    kit.scene.add(kit.group);
+    const size = Math.max(w, d, top);
+    kit.target = [0, Math.min(top * 0.42, 6), 0];
+    if (!kit.view.dist || kit.view.fit !== size) {
+      kit.view.dist = Math.max(11, size * 2.9);
+      kit.view.fit = size;
+    }
+    const s = kit.sun, R = size * 1.3 + 4;
+    s.position.set(SUN[0] / 10, SUN[1] / 10, SUN[2] / 10);
+    s.target.position.set(0, 0, 0);
+    Object.assign(s.shadow.camera, {left: -R, right: R, top: R, bottom: -R, near: 0.5, far: 80});
+    s.shadow.camera.updateProjectionMatrix();
+    kit.path.scale.set(Math.min(1.6, w * 0.25), 9, 1);
+    kit.path.position.set(0, 0.012, d / 2 + 4.5);
+    kit.man.position.set(Math.min(w / 2 - 0.5, 1.8), 0, d / 2 + 2.4);
+    /* пучки травы — вокруг дома, не в нём */
+    const r = rng('kit-tufts'), m4 = new T.Matrix4(), q = new T.Quaternion(), sc = new T.Vector3(), p = new T.Vector3(), up = new T.Vector3(0, 1, 0);
+    let n = 0;
+    for (let i = 0; i < 6000 && n < kit.tufts.count; i++) {
+      const a = r() * Math.PI * 2, dd = Math.pow(r(), 0.7) * 26, x = Math.sin(a) * dd, z = Math.cos(a) * dd;
+      if (Math.abs(x) < w / 2 + 0.8 && Math.abs(z) < d / 2 + 0.8) continue;
+      if (Math.abs(x) < 1.2 && z > d / 2 && z < d / 2 + 9) continue;
+      q.setFromAxisAngle(up, r() * 6.28);
+      sc.set(0.35 + r() * 0.4, 0.18 + r() * 0.3, 0.35 + r() * 0.4);
+      kit.tufts.setMatrixAt(n++, m4.compose(p.set(x, 0, z), q, sc));
+    }
+    kit.tufts.count = n;
+    kit.tufts.instanceMatrix.needsUpdate = true;
+    kit.dirty = true;
+  }
+
+  function kitOrbit(canvas) {
+    const v = kit.view, P = kit.ptrs;
+    let pinch = 0;
+    canvas.addEventListener('pointerdown', e => {
+      canvas.setPointerCapture(e.pointerId);
+      P.set(e.pointerId, [e.clientX, e.clientY]);
+      canvas.classList.add('drag');
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (!P.has(e.pointerId)) return;
+      const [x0, y0] = P.get(e.pointerId);
+      P.set(e.pointerId, [e.clientX, e.clientY]);
+      if (P.size === 2) {
+        const [a, b] = [...P.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        if (pinch) v.dist = Math.max(4, Math.min(90, v.dist * pinch / d));
+        pinch = d;
+      } else {
+        v.az -= (e.clientX - x0) * 0.008;
+        v.el = Math.max(0.03, Math.min(1.35, v.el + (e.clientY - y0) * 0.006));
+      }
+      kit.dirty = true;
+    });
+    const up = e => {
+      P.delete(e.pointerId);
+      pinch = 0;
+      if (!P.size) canvas.classList.remove('drag');
+    };
+    ['pointerup', 'pointercancel'].forEach(t => canvas.addEventListener(t, up));
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      v.dist = Math.max(4, Math.min(90, v.dist * (1 + Math.sign(e.deltaY) * 0.1)));
+      kit.dirty = true;
+    }, {passive: false});
+    canvas.addEventListener('dblclick', () => {
+      Object.assign(v, {az: 0.55, el: 0.22, fit: 0});
+      kitShow();
+    });
+  }
+
+  kit.el.addEventListener('click', e => {
+    const t = e.target.closest('[data-kit],[data-kt],[data-kk],[data-kf]');
+    if (!t) return;
+    if (t.dataset.kit === 'close') closeKit();
+    else if (t.dataset.kt) t.dataset.kt === '+' ? kitNew() : kitPick(t.dataset.kt);
+    else if (t.dataset.kf) kitFootAction(t.dataset.kf);
+    else if (t.dataset.kk && t.tagName === 'BUTTON') kitSet(t.dataset.kk, t.dataset.v);
+  });
+  kit.el.addEventListener('input', e => {
+    const t = e.target;
+    if (t.dataset && t.dataset.kk && t.tagName === 'INPUT') kitSet(t.dataset.kk, t.value);
+  });
+
   $('#v3dVideo').addEventListener('loadedmetadata', () => { if (v3.ctx) v3.ctx.resize(); });
   /* ▲ ▼: пока держите — идёте (долго держите — бежите) */
   document.querySelectorAll('#v3d [data-v3=fwd], #v3d [data-v3=back]').forEach(b => {
@@ -3569,6 +5082,8 @@ if (!window.L) {
       close3D();
     } else if (a === 'remember') {
       rememberView();
+    } else if (a === 'kit') {
+      openKit(kit.id);
     } else if (a === 'ai') {
       openAi();
     } else if (a === 'aiclose') {
@@ -3645,9 +5160,13 @@ if (!window.L) {
     /* Свойства дома: для нового — те, что выбраны сейчас, для выбранного — его собственные. */
     const hh = sh ? sa.h : m === 'house' ? ed.house : null;
     editHouse.hidden = !hh;
-    if (hh) editHouse.innerHTML = Object.entries({t: 'Тип', fl: 'Этажей', rf: 'Крыша', src: 'Откуда известно'}).map(([key, label]) => '<b>' + label + '</b>' +
-      HOUSE[key].map(val => '<button type="button" class="chip" data-ed="hattr" data-key="' + key + '" data-val="' + val + '" aria-pressed="' + (hh[key] === val) + '">' +
-        HOUSE_CHIP[key][val] + '</button>').join('')).join('');
+    if (hh) {
+      const types = kitTypes(), vals = {t: Object.keys(types), fl: HOUSE.fl, rf: HOUSE.rf, src: HOUSE.src};
+      editHouse.innerHTML = Object.entries({t: 'Тип', fl: 'Этажей', rf: 'Крыша', src: 'Откуда известно'}).map(([key, label]) => '<b>' + label + '</b>' +
+        vals[key].map(val => '<button type="button" class="chip" data-ed="hattr" data-key="' + key + '" data-val="' + val + '" aria-pressed="' + (hh[key] === val) + '">' +
+          (key === 't' ? esc(types[val].n) : HOUSE_CHIP[key][val]) + '</button>').join('') +
+        (key === 't' ? '<button type="button" class="chip kitlink" data-ed="kit">Конструктор домов…</button>' : '')).join('');
+    }
     editName.hidden = !(m === 'street' || ss || m === 'view');
     editName.placeholder = m === 'view' ? 'Название точки, например «У кирхи»' : 'Название улицы, если известно';
     if (ss && document.activeElement !== editName) editName.value = ss.n;
@@ -3668,7 +5187,7 @@ if (!window.L) {
       editText.innerHTML = '<b>Точка обзора' + (sv.n ? ' «' + esc(sv.n) + '»' : '') + '</b> — смотрит на ' + compass(sv.az) + '.';
       editBtns.innerHTML = btn('look3d', 'Посмотреть в 3D', 'primary') + btn('delete', 'Удалить') + btn('close', 'Закрыть');
     } else if (sa) {
-      editText.innerHTML = '<b>' + (sh ? HOUSE_T[sa.h.t] : KINDS[sa.k].name) + '</b> — ' + (sa.id[0] === 'a' ? 'автоматическая разметка' : 'ваша разметка') +
+      editText.innerHTML = '<b>' + (sh ? esc(typeOf(sa.h.t).n) : KINDS[sa.k].name) + '</b> — ' + (sa.id[0] === 'a' ? 'автоматическая разметка' : 'ваша разметка') +
         '.<small>' + (sh ? 'Тип, этажи, крышу и источник можно поменять.' : 'Нажмите другой цвет, чтобы перекрасить.') + '</small>';
       editBtns.innerHTML = btn('delete', 'Удалить') + btn('close', 'Закрыть');
     } else if (ss) {
@@ -3988,6 +5507,9 @@ if (!window.L) {
       }
     } else if (a === 'hattr') {
       setHouseAttr(t.dataset.key, t.dataset.val);
+    } else if (a === 'kit') {
+      const hh = ed.sel && ed.sel.area && ed.sel.area.k === 'h' ? ed.sel.area.h : ed.house;
+      openKit(hh.t);
     } else if (a === 'look3d') {
       if (ed.sel && ed.sel.view) open3D(ed.sel.view);
     } else if (a === 'area' || a === 'street' || a === 'house' || a === 'view') {
@@ -4284,7 +5806,8 @@ if (!window.L) {
   });
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
-    if (v3.view && !ai.el.hidden) closeAi();
+    if (!kit.el.hidden) closeKit();
+    else if (v3.view && !ai.el.hidden) closeAi();
     else if (v3.view) close3D();
     else if (sheet.classList.contains('open')) closeSheet();
     else if (cal.on) stopCalib();
@@ -4358,6 +5881,9 @@ if (!window.L) {
       history.replaceState(null, '', location.pathname + location.search);
       if (planReady) startCalib();
       else plan.once('load', () => startCalib());
+    } else if (id === 'kit') {
+      history.replaceState(null, '', location.pathname + location.search);
+      openKit('izba');
     } else if (PLACES.some(p => p.id === id)) {
       openPlace(id);
     }

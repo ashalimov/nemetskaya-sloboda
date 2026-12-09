@@ -26,6 +26,10 @@ function applyEdits(d, e) {
   for (const s of e.st || []) {
     if (!d.s.some(x => x[0] === s.id)) d.s.push([s.id, s.n || '', s.p.map(x => Math.round(x * q))]);
   }
+  for (const [id, t] of Object.entries(e.types || {})) {          // типы домов из конструктора; null — убрать
+    if (t === null) { if (d.types) delete d.types[id]; } else (d.types = d.types || {})[id] = t;
+  }
+  if (d.types && !Object.keys(d.types).length) delete d.types;
   return d;
 }
 
@@ -35,8 +39,9 @@ if (require.main === module) {
   const t = fs.readFileSync(editsPath, 'utf8');
   const e = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
   if (!e.layer1739edits) throw new Error('not an edits file');
-  const before = [d.f.length, (d.s || []).length, (d.vp || []).length];
+  const before = [d.f.length, (d.s || []).length, (d.vp || []).length, Object.keys(d.types || {}).length];
   fs.writeFileSync(layerPath, JSON.stringify(applyEdits(d, e)));
-  console.log(`areas ${before[0]} → ${d.f.length}, streets ${before[1]} → ${d.s.length}, views ${before[2]} → ${(d.vp || []).length}`);
+  console.log(`areas ${before[0]} → ${d.f.length}, streets ${before[1]} → ${d.s.length}, views ${before[2]} → ${(d.vp || []).length}, ` +
+    `house types ${before[3]} → ${Object.keys(d.types || {}).length}`);
 }
 module.exports = {applyEdits};

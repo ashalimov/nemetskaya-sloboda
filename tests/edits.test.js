@@ -5,7 +5,7 @@ const assert = require('assert');
 const html = fs.readFileSync(process.argv[2], 'utf8');
 const cut = (a, b) => html.slice(html.indexOf(a), html.indexOf(b));
 const code = cut('/* MATH-BEGIN', '/* MATH-END */') + cut('/* LAYER-BEGIN', '/* LAYER-END */');
-const L = new Function('"use strict";\n' + code + '\nreturn {PLAN, parseLayerFile, cleanEdits, mergeLayer, editsText, parseEditsText, editsCount, noEdits};')();
+const L = new Function('"use strict";\n' + code + '\nreturn {PLAN, parseLayerFile, cleanEdits, mergeLayer, editsText, parseEditsText, editsCount, noEdits, cleanType, BUILTIN_TYPES, KIT, KIT_NUM};')();
 const {applyEdits} = require(require('path').resolve('tools/apply_edits.js'));
 const raw = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
 const file = L.parseLayerFile(raw);
@@ -84,7 +84,7 @@ test('houses keep their kind (type, floors, roof, source); viewpoints keep place
           {id: 'u6', k: 'h', rs: [square(970, 650, 6)], h: {t: 'castle', fl: 9}}],
     vp: [{id: 'v1', n: 'У кирхи', p: [960, 700], az: -45}, {id: 'v2', p: [1, 2, 3, 4], az: 0}, {id: 'v3', p: [960, 700], az: 'север'}]}, file);
   assert.deepStrictEqual(e.add[0].h, {t: 'euro', fl: 2, rf: 'hip', src: 'doc'});
-  assert.deepStrictEqual(e.add[1].h, {t: 'izba', fl: 1, rf: 'gable', src: 'guess'});     // unknown values fall back to defaults
+  assert.deepStrictEqual(e.add[1].h, {t: 'izba', fl: 1, rf: 'type', src: 'guess'});      // unknown values fall back to defaults (roof «by type»)
   assert.deepStrictEqual(e.vp, [{id: 'v1', n: 'У кирхи', p: [960, 700], az: 315, pt: 0}]);
   assert.strictEqual(L.editsCount(e), 3);
   assert.deepStrictEqual(L.cleanEdits(L.parseEditsText(L.editsText(e)), file), e);
@@ -120,6 +120,59 @@ test('«Запомнить вид»: a viewpoint may look up or down; the tilt s
   const moved = L.cleanEdits({layer1739edits: 1, del: ['v7'], vp: [{id: 'v10', n: 'Купол', p: [970, 705], az: 20, pt: 5}]}, L.parseLayerFile(baked));
   const m = L.mergeLayer(L.parseLayerFile(baked), moved);
   assert.deepStrictEqual(m.views.map(v => [v.id, v.az, v.pt]), [['v8', 0, -60], ['v9', 0, 0], ['v10', 20, 5]]);
+});
+
+test('house types: built-ins are complete; bad values fall back; your types and changes survive copying, merging and baking', () => {
+  const ids = Object.keys(L.BUILTIN_TYPES);
+  assert.deepStrictEqual(ids, ['izba', 'euro', 'brick', 'stone', 'barn']);
+  for (const id of ids) {
+    const t = L.BUILTIN_TYPES[id];
+    assert.deepStrictEqual(L.cleanType(t, t), t, id + ' is already clean');
+    for (const [k, list] of Object.entries(L.KIT)) assert(list.includes(t[k]), id + '.' + k);
+    for (const [k, [lo, hi]] of Object.entries(L.KIT_NUM)) assert(t[k] >= lo && t[k] <= hi, id + '.' + k);
+  }
+  const bad = L.cleanType({n: '  Мой амбар  ', walls: 'glass', roof: 'mansard', pitch: 99, win: '0.6', fh: null, wc: 'red', rc: '#ABCDEF', use: ['yard', 'moon'], extra: 1});
+  assert.strictEqual(bad.n, 'Мой амбар');
+  assert.strictEqual(bad.walls, 'logs');                 // unknown material → base (izba-like)
+  assert.strictEqual(bad.roof, 'mansard');
+  assert.strictEqual(bad.pitch, 60);                     // clamped
+  assert.strictEqual(bad.win, 0.6);
+  assert.strictEqual(bad.fh, 2.7);                       // null → base
+  assert.strictEqual(bad.wc, '#8b6b47');
+  assert.strictEqual(bad.rc, '#abcdef');
+  assert.deepStrictEqual(bad.use, ['yard']);
+  assert(!('extra' in bad));
+  const mine = {...L.BUILTIN_TYPES.izba, n: 'Изба с резьбой', shutters: 'open', use: []};
+  const e = L.cleanEdits({layer1739edits: 1, types: {
+    tq1w2e3: mine,                                       // your own type
+    euro: {...L.BUILTIN_TYPES.euro, cover: 'thatch'},    // a changed built-in
+    izba: L.BUILTIN_TYPES.izba,                          // unchanged built-in: not an edit
+    castle: mine, tx: mine,                              // bad ids
+    t0000ff: 'дом', t0000fe: null                        // garbage; deleting what is not in the file
+  }, add: [{id: 'u9', k: 'h', rs: [square(950, 650, 6)], h: {t: 'tq1w2e3', fl: 2}}]}, file);
+  assert.deepStrictEqual(Object.keys(e.types), ['tq1w2e3', 'euro']);
+  assert.strictEqual(e.types.euro.cover, 'thatch');
+  assert.strictEqual(e.add[0].h.t, 'tq1w2e3');
+  assert.strictEqual(L.editsCount(e), 3);
+  assert.deepStrictEqual(L.cleanEdits(L.parseEditsText(L.editsText(e)), file), e);
+  const m = L.mergeLayer(file, e);
+  assert.strictEqual(m.types.tq1w2e3.n, 'Изба с резьбой');
+  assert.strictEqual(m.types.euro.cover, 'thatch');
+  assert.strictEqual(m.types.brick.walls, 'brick');       // untouched built-ins are there too
+  const baked = applyEdits(JSON.parse(JSON.stringify(raw)), e);
+  assert.deepStrictEqual(Object.keys(baked.types), ['tq1w2e3', 'euro']);
+  const file2 = L.parseLayerFile(baked);
+  assert.deepStrictEqual(file2.types.tq1w2e3, e.types.tq1w2e3);
+  assert.strictEqual(L.editsCount(L.cleanEdits(e, file2)), 0);                  // all of it is in the file now
+  // removing your type from the file, and returning a built-in to its original look
+  const e2 = L.cleanEdits({layer1739edits: 1, types: {tq1w2e3: null, euro: null}}, file2);
+  assert.deepStrictEqual(e2.types, {tq1w2e3: null, euro: null});
+  const m2 = L.mergeLayer(file2, e2);
+  assert(!m2.types.tq1w2e3);
+  assert.deepStrictEqual(m2.types.euro, L.BUILTIN_TYPES.euro);
+  const baked2 = applyEdits(JSON.parse(JSON.stringify(baked)), e2);
+  assert.strictEqual(baked2.types, undefined);
+  assert.deepStrictEqual(L.mergeLayer(L.parseLayerFile(baked2), L.noEdits()).types, L.BUILTIN_TYPES);
 });
 
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
