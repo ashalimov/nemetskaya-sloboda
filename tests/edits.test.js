@@ -10,6 +10,8 @@ const {applyEdits} = require(require('path').resolve('tools/apply_edits.js'));
 const raw = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
 const file = L.parseLayerFile(raw);
 let failures = 0;
+const sameSet = (a, b) => assert.deepStrictEqual([...a].sort(), [...b].sort());
+const topLast = m => m.areas.filter(a => !a.depth).slice(-1)[0].id;      // nested areas are drawn after the top-level ones
 const test = (name, fn) => { try { fn(); console.log('ok   ', name); } catch (e) { failures++; console.log('FAIL ', name, '\n     ', e.message); } };
 
 test('file parses: ids, kinds, rings in plan pixels', () => {
@@ -37,10 +39,10 @@ test('merge: deleted area gone, new area on top, hiding auto keeps only yours', 
   const e = L.cleanEdits(sample, file);
   const m = L.mergeLayer(file, e);
   assert(!m.areas.some(a => a.id === 'a3'));
-  assert.strictEqual(m.areas[m.areas.length - 1].id, 'u1');
+  assert.strictEqual(topLast(m), 'u1');                           // the new area is on top of the others
   assert.strictEqual(m.areas.length, file.areas.length);          // −1 deleted, +1 new
   const hidden = L.mergeLayer(file, {...e, hideAuto: true});
-  assert.deepStrictEqual(hidden.areas.map(a => a.id), [...baked0, 'u1']);   // areas already baked into the file stay
+  sameSet(hidden.areas.map(a => a.id), [...baked0, 'u1']);        // areas already baked into the file stay
   assert.strictEqual(hidden.streets[0].n, 'Немецкая');
 });
 
@@ -74,8 +76,9 @@ test('baking into the file, then the same edits in a browser are recognised as d
   const file2 = L.parseLayerFile(baked);
   assert.strictEqual(L.editsCount(L.cleanEdits(e, file2)), 1);   // only the hideAuto flag remains, which no longer hides anything
   const m = L.mergeLayer(file2, L.cleanEdits(e, file2));
-  assert.deepStrictEqual(m.areas.map(a => a.id), [...baked0, 'u1']);   // baked user areas are not "automatic"
-  assert.strictEqual(m.areas[m.areas.length - 1].rings[0][0], 900);
+  sameSet(m.areas.map(a => a.id), [...baked0, 'u1']);             // baked user areas are not "automatic"
+  assert.strictEqual(topLast(m), 'u1');
+  assert.strictEqual(m.areas.find(a => a.id === 'u1').rings[0][0], 900);
 });
 
 test('houses keep their kind (type, floors, roof, source); viewpoints keep place and direction; both bake into the file', () => {
@@ -160,7 +163,7 @@ test('house types: built-ins are complete; bad values fall back; your types and 
   assert.strictEqual(m.types.euro.cover, 'thatch');
   assert.strictEqual(m.types.brick.walls, 'brick');       // untouched built-ins are there too
   const baked = applyEdits(JSON.parse(JSON.stringify(raw)), e);
-  assert.deepStrictEqual(Object.keys(baked.types), ['tq1w2e3', 'euro']);
+  sameSet(Object.keys(baked.types), ['tq1w2e3', 'euro']);
   const file2 = L.parseLayerFile(baked);
   assert.deepStrictEqual(file2.types.tq1w2e3, e.types.tq1w2e3);
   assert.strictEqual(L.editsCount(L.cleanEdits(e, file2)), 0);                  // all of it is in the file now
