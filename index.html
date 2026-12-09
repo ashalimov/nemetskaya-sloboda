@@ -44,6 +44,8 @@ body{margin:0;background:#e8e2d8;color:var(--ink);font:16px/1.5 "PT Sans",system
 .fade b{color:var(--brick)}
 input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--brick);background:transparent}
 .me{background:var(--yauza);color:#fff;display:flex;align-items:center;gap:8px}
+.btn.ar[aria-pressed=true]{background:var(--brick);color:#fff}
+.leaflet-container.pick3d{cursor:crosshair}
 .me i{width:12px;height:12px;border-radius:50%;border:2px solid #fff}
 .me.on i{background:#fff}
 .sheet{position:fixed;z-index:1100;left:0;right:0;bottom:0;max-height:min(64vh,600px);overflow:auto;background:var(--paper);color:var(--ink);border-radius:20px 20px 0 0;box-shadow:0 -8px 30px rgba(20,14,8,.25);padding:20px 18px calc(env(safe-area-inset-bottom,0px) + 22px);transform:translateY(110%);transition:transform .28s ease;overscroll-behavior:contain}
@@ -240,6 +242,7 @@ body.kitopen .toast{z-index:1700;top:calc(env(safe-area-inset-top,0px) + 84px)}
     <input id="fade" type="range" min="0" max="100" value="75" aria-label="Насколько виден план 1739 года">
     <span><b>1739</b></span>
   </label>
+  <button class="btn ar" id="btn3D" type="button" aria-pressed="false" title="3D: нажмите на карту — и окажетесь там">3D</button>
   <button class="btn ar" id="btnAR" type="button" title="Пробное AR: слобода поверх камеры телефона">AR</button>
   <button class="btn me" id="btnMe" type="button"><i></i>Где я</button>
 </div>
@@ -3742,6 +3745,23 @@ if (!window.L) {
       stats: {houses: houses.length, mine: mine.length, trees: trees.length, fences: fences.length, areas: areas.length}};
   }
 
+  /* Куда смотреть, попав в 3D с карты: в сторону, где рядом больше всего домов (ближние и церкви весят больше); никого — на север. */
+  function aimAz(feats) {
+    const types = kitTypes(), score = new Array(16).fill(0);
+    for (const f of feats) {
+      if (!(types[f.t] || f.t === 'church')) continue;
+      const d = Math.hypot(f.x, f.z);
+      if (d < 3 || d > 150) continue;
+      score[Math.round(((Math.atan2(f.x, -f.z) * 180 / Math.PI + 360) % 360) / 22.5) % 16] += (f.t === 'church' ? 3 : 1) / (d + 15);
+    }
+    let best = 0, bk = 0;
+    for (let k = 0; k < 16; k++) {
+      const s = score[k] + 0.5 * (score[(k + 1) % 16] + score[(k + 15) % 16]);
+      if (s > best) [best, bk] = [s, k];
+    }
+    return bk * 22.5;
+  }
+
   function open3D(view, opts) {
     const isAR = !!(opts && opts.ar);
     if (v3.ctx) close3D();
@@ -3749,7 +3769,7 @@ if (!window.L) {
     v3.el.hidden = false;
     document.body.classList.add('v3dopen');
     $('#v3dLoad').hidden = false;
-    $('#v3dTitle').textContent = isAR ? 'Пробное AR' : view.n ? '«' + view.n + '»' : 'Точка обзора';
+    $('#v3dTitle').textContent = isAR ? 'Пробное AR' : view.n ? '«' + view.n + '»' : view.id === 'tap' ? 'Прогулка' : 'Точка обзора';
     if (!isAR) $('#v3dDir').textContent = 'Смотрит на ' + compass(view.az);
     threeLoad = threeLoad || import(THREE_URL);
     Promise.all([threeLoad, loadLayer()]).then(([T]) => {
@@ -3783,6 +3803,7 @@ if (!window.L) {
     renderer.toneMapping = T.ACESFilmicToneMapping;         /* как у фотоаппарата: мягкие света и тени */
     renderer.toneMappingExposure = 1.05;
     const {scene, disposables, follow, stats, feats, groundAt, areaAt, toLL, fromLL, plant, blocks} = build3D(T, view, opts);
+    if (opts && opts.aim) view.az = aimAz(feats);           /* попали сюда с карты — смотреть туда, где рядом больше домов */
     if (!v3.env) {                                           /* отражения неба: окружение снимается с неба один раз */
       const pm = new T.PMREMGenerator(renderer), es = new T.Scene();
       const sk = new T.Mesh(new T.SphereGeometry(100, 48, 24), new T.MeshBasicMaterial({map: v3.skyTex, side: T.BackSide}));
@@ -4245,7 +4266,7 @@ if (!window.L) {
 
   /* «Запомнить вид»: точка обзора переезжает туда, где вы стоите в 3D, и смотрит, куда смотрите вы. Это правка, как все. */
   function rememberView() {
-    const c = v3.ctx, view = v3.view;
+    const c = v3.ctx, view = v3.view, fromMap = view && view.id === 'tap';
     if (!c || !view) return;
     const pose = c.pose(), ll = c.toLL(pose.x, pose.z), pl = warp.toPlan(ll[0], ll[1]);
     const p = [r10(pl[0]), r10(pl[1])], az = normAz(-pose.yaw * 180 / Math.PI), pt = cleanPt(pose.pitch * 180 / Math.PI);
@@ -4253,7 +4274,7 @@ if (!window.L) {
       toast('Отсюда вид не сохранить: точка за краем плана.', 4000);
       return;
     }
-    if (Math.abs(p[0] - view.p[0]) < 0.15 && Math.abs(p[1] - view.p[1]) < 0.15 && az === normAz(view.az) && pt === (view.pt || 0)) {
+    if (!fromMap && Math.abs(p[0] - view.p[0]) < 0.15 && Math.abs(p[1] - view.p[1]) < 0.15 && az === normAz(view.az) && pt === (view.pt || 0)) {
       toast('Этот вид уже запомнен.', 2500);
       return;
     }
@@ -4264,14 +4285,15 @@ if (!window.L) {
       Object.assign(mine, {p, az, pt});
     } else {
       id = newId('v');
-      edits.del.push(view.id);
+      if ((fileLayer.views || []).some(v => v.id === view.id)) edits.del.push(view.id);     /* прогулка с карты — новый человечек */
       edits.vp.push({id, n: view.n || '', p, az, pt});
     }
     editsChanged();
     v3.view = merged.views.find(x => x.id === id) || v3.view;
+    if (fromMap) $('#v3dTitle').textContent = 'Точка обзора';
     c.rebase();
     if (ed.on && ed.sel && ed.sel.view) reselect({view: id});
-    toast(ed.on ? 'Вид запомнен — он в ваших правках.' : 'Вид запомнен в ваших правках. Отправить их: «?» → «Править разметку» → «Готово».', 5000);
+    toast((fromMap ? 'Здесь теперь человечек — точка обзора. ' : 'Вид запомнен. ') + (ed.on ? 'Он в ваших правках.' : 'Он в ваших правках; отправить их: «?» → «Править разметку» → «Готово».'), 5000);
   }
 
   /* «Для ИИ»: снять набор и показать его — картинку и подсказку можно скопировать, всё вместе — скачать архивом. */
@@ -5074,6 +5096,27 @@ if (!window.L) {
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => b.addEventListener(t, stop));
   });
   $('#btnAR').addEventListener('click', startAR);
+
+  /* «3D»: нажать кнопку, потом место на карте — и оказаться там в 3D. Смотрим туда, где рядом больше домов. */
+  const pick3D = {on: false};
+  function setPick3D(on) {
+    pick3D.on = on;
+    $('#btn3D').setAttribute('aria-pressed', on);
+    map.getContainer().classList.toggle('pick3d', on);
+    if (on) toast('Нажмите на карту — там вы окажетесь в 3D. Передумали — ещё раз «3D».', 8000);
+    else toastEl.classList.remove('show');
+  }
+  $('#btn3D').addEventListener('click', () => setPick3D(!pick3D.on));
+  function drop3D(ll) {
+    loadLayer().then(() => {
+      const uv = warp.toPlan(ll.lat, ll.lng), p = uv ? [r10(uv[0]), r10(uv[1])] : null;
+      if (!p || !okRing(p, 1)) {
+        toast('Здесь нет плана 1739 года. Нажмите «3D» ещё раз и выберите место на плане.', 5000);
+        return;
+      }
+      open3D({id: 'tap', n: '', p, az: 0, pt: 0}, {aim: true});
+    });
+  }
   v3.el.addEventListener('click', e => {
     const b = e.target.closest('[data-v3]');
     if (!b) return;
@@ -5800,13 +5843,17 @@ if (!window.L) {
   $('#btnList').addEventListener('click', openList);
   $('#btnAbout').addEventListener('click', () => openSheet(aboutHtml()));
   map.on('click', e => {
-    if (sheet.classList.contains('open')) closeSheet();
+    if (pick3D.on) {
+      setPick3D(false);
+      drop3D(e.latlng);
+    } else if (sheet.classList.contains('open')) closeSheet();
     else if (ed.on) editTap(e.latlng);
     else if (!cal.on && planReady) whatWasHere(e.latlng);
   });
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
-    if (!kit.el.hidden) closeKit();
+    if (pick3D.on) setPick3D(false);
+    else if (!kit.el.hidden) closeKit();
     else if (v3.view && !ai.el.hidden) closeAi();
     else if (v3.view) close3D();
     else if (sheet.classList.contains('open')) closeSheet();
