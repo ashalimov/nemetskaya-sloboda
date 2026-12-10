@@ -193,6 +193,7 @@ body.v3dopen .toast{z-index:1600;top:calc(env(safe-area-inset-top,0px) + 84px)}
 .kit-foot small{flex-basis:100%;color:var(--muted);font-size:12px;line-height:1.3}
 .chip.kitlink{box-shadow:inset 0 0 0 1.5px var(--brick);background:none;color:var(--brick)}
 body.kitopen .toast{z-index:1700;top:calc(env(safe-area-inset-top,0px) + 84px)}
+body.kitopen .toast.show{pointer-events:none}  /* подсказки конструктора без кнопок — не мешают крутить дом под ними */
 @media (min-width:900px){.kit{flex-direction:row}.kit-view{flex:1;min-height:0}.kit-side{flex:0 0 400px;border-left:1px solid var(--line)}}
 
 .kinds.house b{width:100%;margin:4px 0 0;color:var(--muted);font:700 12px/1.2 "PT Sans",system-ui,sans-serif}
@@ -4891,8 +4892,8 @@ if (!window.L) {
 
   /* ---------- Конструктор домов: тип дома — слева 3D-превью, справа (на телефоне — снизу) настройки.
      Всё сохраняется сразу, в этом браузере вместе с правками разметки. ---------- */
-  const kit = {el: $('#kit'), id: 'izba', spec: null, orig: {}, r: null, dirty: false, changed: false, raf: 0, saveT: 0,
-    view: {az: 0.55, el: 0.22, dist: 0}, ptrs: new Map()};
+  const kit = {el: $('#kit'), id: 'izba', spec: null, r: null, dirty: false, changed: false, raf: 0, saveT: 0,
+    undo: [], undoKey: '', undoAt: 0, closedAt: null, view: {az: 0.55, el: 0.22, dist: 0}, ptrs: new Map()};
   const KIT_PAL = {
     wood: [['#a27b4f', 'новое дерево'], ['#8b6b47', 'тёмное дерево'], ['#6e5a46', 'старое дерево'], ['#8a8173', 'серое дерево'], ['#8e3b2e', 'красная краска'], ['#55684f', 'зелёная краска']],
     plaster: [['#efe8da', 'белая'], ['#ebe1cb', 'кремовая'], ['#e3c58f', 'охра'], ['#e8c8b8', 'розовая'], ['#cdd6d8', 'голубая'], ['#cdd3ba', 'зеленоватая']],
@@ -4951,6 +4952,12 @@ if (!window.L) {
     ]]
   ];
 
+  /* что отменили — для подсказки «Отменено: …» */
+  const KIT_WHAT = {walls: 'материал стен', wc: 'цвет стен', corner: 'углы', xc: 'цвет балок', decor: 'углы и карниз', fl: 'этажи', fh: 'высота этажа',
+    base: 'цоколь', bc: 'цвет цоколя', vary: 'разброс цвета', roof: 'форма крыши', cover: 'кровля', rc: 'цвет кровли', pitch: 'уклон крыши', eave: 'свес',
+    chimney: 'печная труба', win: 'размер окон', step: 'шаг окон', wshape: 'форма окон', fc: 'цвет рам', trims: 'наличники', tc: 'цвет наличников',
+    shutters: 'ставни', sc: 'цвет ставен', door: 'дверь', dc: 'цвет двери', porch: 'крыльцо', use: 'где ставить условно', n: 'название',
+    w: 'ширина на превью', d: 'глубина на превью'};
   const kitTypes = () => (merged && merged.types) || BUILTIN_TYPES;
   const kitBase = id => (fileLayer && fileLayer.types && fileLayer.types[id]) || BUILTIN_TYPES[id] || null;
 
@@ -4962,6 +4969,8 @@ if (!window.L) {
     threeLoad = threeLoad || import(THREE_URL);
     Promise.all([threeLoad, loadLayer()]).then(([T]) => {
       if (kit.el.hidden) return;
+      if (kit.closedAt !== null && kit.closedAt !== JSON.stringify(edits)) kit.undo = [];   /* правки менялись без конструктора — старые шаги не годятся */
+      kit.undoKey = '';
       const types = kitTypes();
       kitPick(types[id] ? id : types[kit.id] ? kit.id : 'izba');
       kitStart(T);
@@ -4975,6 +4984,7 @@ if (!window.L) {
 
   function closeKit() {
     kitFlush();
+    kit.closedAt = JSON.stringify(edits);
     kit.el.hidden = true;
     document.body.classList.remove('kitopen');
     cancelAnimationFrame(kit.raf);
@@ -4991,7 +5001,6 @@ if (!window.L) {
     kitFlush();
     kit.id = id;
     kit.spec = cleanType(kitTypes()[id], BUILTIN_TYPES[id]);
-    if (!kit.orig[id]) kit.orig[id] = kit.spec;
     kitTypesBar();
     kitPanel();
     kitFoot();
@@ -5031,7 +5040,9 @@ if (!window.L) {
   function kitFoot() {
     const id = kit.id, base = BUILTIN_TYPES[id], fromFile = !!(fileLayer && fileLayer.types && fileLayer.types[id]);
     const btn = (a, l, cls) => '<button class="btn ' + (cls || 'quiet') + '" type="button" data-kf="' + a + '">' + l + '</button>';
-    $('#kitFoot').innerHTML = (kit.orig[id] && !sameType(kit.orig[id], kit.spec) ? btn('undo', 'Как было') : '') +
+    const last = kit.undo[kit.undo.length - 1];
+    $('#kitFoot').innerHTML = '<button class="btn quiet" type="button" data-kf="undo"' + (last ? ' title="Отменить: ' + esc(last.what) + '"' : ' disabled title="Пока нечего отменять"') +
+      '>↶ Отменить</button>' +
       (base ? (!sameType(base, kit.spec) ? btn('reset', 'Вернуть исходный') : '') : btn('delete', 'Удалить тип')) +
       (ed.on && ed.sel && ed.sel.area && ed.sel.area.k === 'h' ? btn('assign', ed.sel.area.h.t === id ? 'У выбранного дома этот тип' : 'Поставить выбранному дому', 'primary') : '') +
       '<small>Сохраняется сразу, в этом браузере вместе с правками разметки. ' + (fromFile ? 'Этот тип уже у всех на сайте.' : 'Пришлите правки, и тип появится у всех.') + '</small>';
@@ -5042,14 +5053,17 @@ if (!window.L) {
   const WALL_FAMILY = w => WOODEN[w] ? 'wood' : w === 'brick' ? 'brick' : 'plaster';
   const WALL_DEFAULT = {wood: '#8b6b47', brick: '#9e4b36', plaster: '#ebe1cb'};
   const COVER_DEFAULT = {planks: '#75695a', tile: '#a5553b', thatch: '#b39a62', shingle: '#6b6256'};
-  function kitSet(key, raw) {
+  function kitSet(key, raw, live) {
     const S = Object.assign({}, kit.spec);
     if (key === 'use') S.use = S.use.includes(raw) ? S.use.filter(u => u !== raw) : S.use.concat(raw);
     else S[key] = KIT_NUM[key] ? Number(raw) : raw;
     if (key === 'walls' && WALL_FAMILY(raw) !== WALL_FAMILY(kit.spec.walls)) S.wc = WALL_DEFAULT[WALL_FAMILY(raw)];
     if (key === 'cover' && raw !== kit.spec.cover) S.rc = COVER_DEFAULT[raw];
+    const next = cleanType(S, BUILTIN_TYPES[kit.id]);
+    if (sameType(next, kit.spec)) return;                      /* нажали то, что уже выбрано, — ни правки, ни шага отмены */
+    kitMark(KIT_WHAT[key] || key, live ? kit.id + '|' + key : '');
     const before = kit.spec;
-    kit.spec = cleanType(S, BUILTIN_TYPES[kit.id]);
+    kit.spec = next;
     const shape = KIT_UI.some(([, items]) => items.some(c => (c.show && c.show(before) !== c.show(kit.spec)) || (typeof c.color === 'function' && c.color(before) !== c.color(kit.spec))));
     if (key === 'n') kitTypesBar();
     else if (shape || (!KIT_NUM[key] && !KIT_COLORS.includes(key))) kitPanel();
@@ -5071,6 +5085,43 @@ if (!window.L) {
     kit.saveT = setTimeout(kitFlush, 350);
   }
 
+  /* «↶ Отменить»: перед каждым изменением в конструкторе — снимок правок (типы и, для «Поставить выбранному дому», разметка).
+     Ползунок, свой цвет и название, пока их меняют без пауз дольше 1,5 с, — один шаг. Шаги живут, пока открыта страница;
+     если правки тем временем менялись в редакторе, при открытии конструктора они забываются. */
+  function kitMark(what, group) {
+    kitFlush();
+    const now = performance.now();
+    if (group && group === kit.undoKey && now - kit.undoAt < 1500) {
+      kit.undoAt = now;
+      return;
+    }
+    kit.undo.push({edits: JSON.stringify(edits), id: kit.id, what, sel: ed.on && ed.sel && ed.sel.area ? ed.sel.area.id : null});
+    if (kit.undo.length > 100) kit.undo.shift();
+    kit.undoKey = group || '';
+    kit.undoAt = now;
+  }
+  function kitUndo() {
+    const s = kit.undo.pop();
+    if (!s) return;
+    clearTimeout(kit.saveT);
+    const markup = e => JSON.stringify(Object.assign({}, e, {types: null}));
+    const was = markup(edits);
+    edits = cleanEdits(JSON.parse(s.edits), fileLayer);
+    kit.changed = true;
+    kit.undoKey = '';
+    if (markup(edits) !== was) {                               /* отменили «Поставить выбранному дому» — карта и редактор тоже */
+      if (ed.undo[ed.undo.length - 1] === s.edits) ed.undo.pop();
+      editsChanged();
+      if (ed.on) reselect(s.sel ? {area: s.sel} : null);
+    } else {
+      merged = mergeLayer(fileLayer, edits);
+      store(EDIT_KEY, JSON.stringify(edits));
+    }
+    kit.spec = null;                                           /* не сохранять показанное поверх восстановленного */
+    kitPick(kitTypes()[s.id] ? s.id : 'izba');
+    toast('Отменено: ' + s.what + '.', 2500);
+  }
+
   function kitFlush() {
     clearTimeout(kit.saveT);
     if (!kit.spec || !fileLayer || !kitTypes()[kit.id]) return;
@@ -5090,9 +5141,10 @@ if (!window.L) {
   function kitFootAction(a) {
     const id = kit.id;
     if (a === 'undo') {
-      kit.spec = kit.orig[id];
+      kitUndo();
+      return;
     } else if (a === 'reset') {
-      kitFlush();
+      kitMark('возврат к исходному виду «' + kit.spec.n + '»');
       if (fileLayer.types && fileLayer.types[id]) edits.types[id] = null;
       else delete edits.types[id];
       merged = mergeLayer(fileLayer, edits);
@@ -5111,7 +5163,7 @@ if (!window.L) {
         setTimeout(() => { if (btn.isConnected) kitFoot(); }, 3500);
         return;
       }
-      clearTimeout(kit.saveT);
+      kitMark('удаление типа «' + kit.spec.n + '»');
       if (fileLayer.types && fileLayer.types[id]) edits.types[id] = null;
       else delete edits.types[id];
       merged = mergeLayer(fileLayer, edits);
@@ -5119,31 +5171,25 @@ if (!window.L) {
       kit.changed = true;
       kit.spec = null;
       kitPick('izba');
-      toast('Тип удалён. Дома этого типа стали избами.', 4000);
+      toast('Тип удалён, дома этого типа стали избами. Передумали — «↶ Отменить».', 5000);
       return;
     } else if (a === 'assign') {
-      kitFlush();
+      if (!(ed.sel && ed.sel.area) || ed.sel.area.h.t === id) return;
+      kitMark('тип у выбранного дома');
       setHouseAttr('t', id);
       kit.changed = true;
       kitFoot();
       toast('Готово: у выбранного дома тип «' + kit.spec.n + '».', 3000);
-      return;
     }
-    kitPanel();
-    kitFoot();
-    kitShow();
-    clearTimeout(kit.saveT);
-    kit.saveT = setTimeout(kitFlush, 350);
   }
 
   function kitNew() {
-    kitFlush();
+    kitMark('новый тип');
     const id = newId('t'), S = cleanType(Object.assign({}, kit.spec, {n: (kit.spec.n + ' (копия)').slice(0, 40), use: []}), kit.spec);
     edits.types[id] = S;
     merged = mergeLayer(fileLayer, edits);
     store(EDIT_KEY, JSON.stringify(edits));
     kit.changed = true;
-    kit.orig[id] = S;
     kitPick(id);
     toast('Новый тип — копия прежнего. Поменяйте что нужно; условные дома этого типа появятся, если отметить «Где ставить условно».', 6000);
   }
@@ -5353,7 +5399,7 @@ if (!window.L) {
   });
   kit.el.addEventListener('input', e => {
     const t = e.target;
-    if (t.dataset && t.dataset.kk && t.tagName === 'INPUT') kitSet(t.dataset.kk, t.value);
+    if (t.dataset && t.dataset.kk && t.tagName === 'INPUT') kitSet(t.dataset.kk, t.value, true);
   });
 
   $('#v3dVideo').addEventListener('loadedmetadata', () => { if (v3.ctx) v3.ctx.resize(); });
