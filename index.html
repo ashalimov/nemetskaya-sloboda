@@ -130,6 +130,8 @@ body.editing .place .pin{opacity:.55}
 .v3d video[hidden]{display:none}
 .v3d.ar{background:#000}
 .v3d.ar .v3d-walk,.v3d.ar .v3d-foot{display:none}
+.v3d .gps-only,.v3d.gps .v3d-note{display:none}
+.v3d.gps .v3d-acts .gps-only{display:inline-flex}
 .v3d.ar .v3d-title span{white-space:normal}
 .ar-panel{display:none}
 .v3d.ar .ar-panel{position:absolute;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);display:flex;flex-direction:column;align-items:center;gap:8px}
@@ -242,7 +244,7 @@ body.kitopen .toast{z-index:1700;top:calc(env(safe-area-inset-top,0px) + 84px)}
     <input id="fade" type="range" min="0" max="100" value="75" aria-label="Насколько виден план 1739 года">
     <span><b>1739</b></span>
   </label>
-  <button class="btn ar" id="btn3D" type="button" aria-pressed="false" title="3D: нажмите на карту — и окажетесь там">3D</button>
+  <button class="btn ar" id="btn3D" type="button" aria-pressed="false" title="3D: нажмите на карту — и окажетесь там; с включённым «Где я» — прогулка по GPS">3D</button>
   <button class="btn ar" id="btnAR" type="button" title="Пробное AR: слобода поверх камеры телефона">AR</button>
   <button class="btn me" id="btnMe" type="button"><i></i>Где я</button>
 </div>
@@ -286,6 +288,7 @@ body.kitopen .toast{z-index:1700;top:calc(env(safe-area-inset-top,0px) + 84px)}
       <button class="btn" type="button" data-v3="ai" title="Кадр, глубина, «что где» и подсказка для модели"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3l1.9 5.1L17 10l-5.1 1.9L10 17l-1.9-5.1L3 10l5.1-1.9zM18 14l.9 2.1L21 17l-2.1.9L18 20l-.9-2.1L15 17l2.1-.9z"/></svg>Для ИИ</button>
       <button class="btn" type="button" data-v3="save">Сохранить кадр</button>
       <button class="btn" type="button" data-v3="kit" title="Конструктор домов: из чего стены, какая крыша, окна, крыльцо"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z"/></svg>Дома</button>
+      <button class="btn gps-only" type="button" data-v3="arreset" title="Убрать сдвиг и поворот, которыми вы поправляли GPS и компас">Сброс поправок</button>
     </div>
     <p class="v3d-note">Макет по разметке плана 1739 года. Дома, которых нет в разметке, — условные; полупрозрачные — задуманные по проекту.</p>
   </div>
@@ -3763,14 +3766,14 @@ if (!window.L) {
   }
 
   function open3D(view, opts) {
-    const isAR = !!(opts && opts.ar);
+    const isAR = !!(opts && opts.ar), isGPS = !!(opts && opts.gps);
     if (v3.ctx) close3D();
     v3.view = view;
     v3.el.hidden = false;
     document.body.classList.add('v3dopen');
     $('#v3dLoad').hidden = false;
-    $('#v3dTitle').textContent = isAR ? 'Пробное AR' : view.n ? '«' + view.n + '»' : view.id === 'tap' ? 'Прогулка' : 'Точка обзора';
-    if (!isAR) $('#v3dDir').textContent = 'Смотрит на ' + compass(view.az);
+    $('#v3dTitle').textContent = isAR ? 'Пробное AR' : isGPS ? 'Прогулка по GPS' : view.n ? '«' + view.n + '»' : view.id === 'tap' ? 'Прогулка' : 'Точка обзора';
+    if (!isAR) $('#v3dDir').textContent = isGPS ? 'Ищу вас по GPS…' : 'Смотрит на ' + compass(view.az);
     threeLoad = threeLoad || import(THREE_URL);
     Promise.all([threeLoad, loadLayer()]).then(([T]) => {
       if (v3.view !== view) return;
@@ -3783,7 +3786,7 @@ if (!window.L) {
   }
 
   function start3D(T, view, opts) {
-    const canvas = $('#v3dCanvas'), AR = !!(opts && opts.ar);
+    const canvas = $('#v3dCanvas'), AR = !!(opts && opts.ar), GPS = !!(opts && opts.gps), LIVE = AR || GPS;
     if (!v3.renderer) {
       try {
         /* alpha — чтобы в AR сквозь сцену была видна камера; в обычном 3D небо всё равно закрывает фон */
@@ -3829,7 +3832,8 @@ if (!window.L) {
       if (!w || !h) return;
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
-      camera.fov = AR ? arFov(w, h) : fovFor(camera.aspect);
+      /* AR — как у камеры; по GPS — как у камеры телефона без видео: по длинной стороне экрана 64° */
+      camera.fov = AR ? arFov(w, h) : GPS ? 2 * Math.atan(Math.tan(32 * Math.PI / 180) * h / Math.max(w, h)) * 180 / Math.PI : fovFor(camera.aspect);
       camera.updateProjectionMatrix();
       st.dirty = true;
     };
@@ -3838,14 +3842,20 @@ if (!window.L) {
     const zee = new T.Vector3(0, 0, 1), yAxis = new T.Vector3(0, 1, 0), eul = new T.Euler(), q0 = new T.Quaternion(), qYaw = new T.Quaternion();
     const q1 = new T.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)), look = new T.Vector3();
     const arPose = () => {
-      const a = arState, d = Math.PI / 180, here = a.fix ? fromLL(a.fix.lat, a.fix.lon) : [0, 0];
-      st.x = here[0] + a.shift[0];
-      st.z = here[1] + a.shift[1];
+      const a = arState, d = Math.PI / 180;
+      if (AR) {                                        /* в AR стоим ровно там, где GPS; по GPS идём плавно — см. glide */
+        const here = a.fix ? fromLL(a.fix.lat, a.fix.lon) : [0, 0];
+        st.x = here[0] + a.shift[0];
+        st.z = here[1] + a.shift[1];
+      }
       camera.position.set(st.x, 1.5, st.z);
       if (a.ori) {
         eul.set(a.ori.beta * d, (a.ori.alpha + (a.corr || 0)) * d, -a.ori.gamma * d, 'YXZ');
         camera.quaternion.setFromEuler(eul).multiply(q1).multiply(q0.setFromAxisAngle(zee, -screenAngle() * d));
         camera.quaternion.premultiply(qYaw.setFromAxisAngle(yAxis, -a.offset * d));
+        camera.getWorldDirection(look);                /* куда смотрит телефон — в yaw и pitch: для «Запомнить вид», «Для ИИ» и подписи */
+        st.yaw = Math.atan2(-look.x, -look.z);
+        st.pitch = Math.asin(Math.max(-1, Math.min(1, look.y)));
       } else {
         camera.rotation.set(st.pitch, st.yaw, 0);
       }
@@ -3870,7 +3880,7 @@ if (!window.L) {
         (d ? ' · ' + d + ' м от точки' : '');
     };
     const draw = () => {
-      if (AR) {
+      if (LIVE) {
         arPose();
       } else {
         camera.position.set(st.x, 1.6, st.z);
@@ -3895,6 +3905,40 @@ if (!window.L) {
       return d;
     };
     const blocked = (x, z) => clear(x, z) < 0.6;
+    /* по GPS вы можете оказаться внутри дома 1739 года — сейчас там улица. Тогда картинка ждёт у ближайшей стены снаружи, в 60 см от неё:
+       дом перед вами, а не вокруг вас. Так же отодвигаем от стены ближе 60 см. */
+    const outside = (x, z) => {
+      for (let it = 0; it < 4; it++) {
+        let best = null;
+        for (const b of blocks) {
+          if (Math.abs(b[0][0] - x) > 40 || Math.abs(b[0][1] - z) > 40) continue;
+          const inside = inPoly(b, x, z);
+          for (let i = 0, j = b.length - 1; i < b.length; j = i++) {
+            const p = b[j], q = b[i], dx = q[0] - p[0], dz = q[1] - p[1], l2 = dx * dx + dz * dz || 1;
+            const t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / l2));
+            const cx = p[0] + dx * t, cz = p[1] + dz * t, d = Math.hypot(x - cx, z - cz), s = inside ? d - 1000 : d;
+            if ((inside || d < 0.6) && (!best || s < best.s)) best = {s, cx, cz, inside, dx, dz, b};
+          }
+        }
+        if (!best) break;
+        let ux = best.inside ? best.cx - x : x - best.cx, uz = best.inside ? best.cz - z : z - best.cz, l = Math.hypot(ux, uz);
+        if (l < 1e-6) {                                         /* ровно на стене — наружу по нормали */
+          const n = Math.hypot(best.dx, best.dz) || 1;
+          [ux, uz, l] = [best.dz / n, -best.dx / n, 1];
+          if (inPoly(best.b, best.cx + ux * 0.05, best.cz + uz * 0.05)) [ux, uz] = [-ux, -uz];
+        }
+        x = best.cx + ux / l * 0.6;
+        z = best.cz + uz / l * 0.6;
+      }
+      return [x, z];
+    };
+    /* прямой путь от a до b идёт сквозь дом? */
+    const through = (x0, z0, x1, z1) => {
+      const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.5);
+      for (let i = 1; i < n; i++) if (clear(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n) < 0) return true;
+      return false;
+    };
+    if (GPS) [st.x, st.z] = outside(st.x, st.z);
     const walk = m => {
       const nx = st.x - Math.sin(st.yaw) * m, nz = st.z - Math.cos(st.yaw) * m, c0 = AR ? -1 : clear(st.x, st.z);
       const can = (x, z) => {
@@ -3911,16 +3955,43 @@ if (!window.L) {
       }
       st.dirty = true;
     };
+    /* прогулка по GPS: картинка плавно идёт к точке GPS (плюс ваш сдвиг) — с шагом пешехода, пока отставание небольшое;
+       мелкую дрожь (меньше 1,2 м или 12% точности) не замечаем. Дом 1739 года на пути (сейчас там улица) не держит:
+       пока вы «в нём», картинка ждёт у стены, а когда вы вышли с другой стороны — быстро проходит сквозь него.
+       Поправка больше 30 м (экран был выключен, GPS долго ошибался) — переносим сразу, а не летим через полслободы. */
+    const glide = dt => {
+      const a = arState;
+      if (!a.fix || !(dt > 0)) return;
+      const tg = fromLL(a.fix.lat, a.fix.lon), go = outside(tg[0] + a.shift[0], tg[1] + a.shift[1]);
+      const dx = go[0] - st.x, dz = go[1] - st.z, d = Math.hypot(dx, dz);
+      if (d > 30) {
+        [st.x, st.z] = go;
+        st.gliding = false;
+        st.dirty = true;
+        toast('GPS уточнил, где вы, — переношу на ' + Math.round(d) + ' м.', 3000);
+        return;
+      }
+      if (!st.gliding && d < Math.max(1.2, a.acc * 0.12)) return;
+      st.gliding = d > 0.3;
+      if (!st.gliding) return;
+      let v = Math.min(d * 0.9, 1.6 + Math.max(0, d - 6) * 0.5);
+      if (d > 1 && through(st.x, st.z, go[0], go[1])) v = Math.max(v, 6);
+      const step = Math.min(d, v * dt);
+      st.x += dx / d * step;
+      st.z += dz / d * step;
+      st.dirty = true;
+    };
     const frame = now => {
-      const k = st.keys, dtS = Math.min(0.1, ((now || 0) - (st.last || now || 0)) / 1000);
+      const k = st.keys, raw = ((now || 0) - (st.last || now || 0)) / 1000, dtS = Math.min(0.1, raw);
       st.last = now || 0;
-      const turn = (k.ArrowLeft || k.KeyA ? 1 : 0) - (k.ArrowRight || k.KeyD ? 1 : 0);
+      if (GPS) glide(Math.min(0.4, raw));                               /* на медленном телефоне картинка не отстаёт от вас */
+      const turn = GPS ? 0 : (k.ArrowLeft || k.KeyA ? 1 : 0) - (k.ArrowRight || k.KeyD ? 1 : 0);
       if (turn) {
         st.yaw += turn * 1.2 * dtS;
         st.dirty = true;
       }
       const run = k.ShiftLeft || k.ShiftRight ? 3 : 1;
-      const fwd = (k.ArrowUp || k.KeyW ? 1 : 0) - (k.ArrowDown || k.KeyS ? 1 : 0) + st.hold;
+      const fwd = GPS ? 0 : (k.ArrowUp || k.KeyW ? 1 : 0) - (k.ArrowDown || k.KeyS ? 1 : 0) + st.hold;
       if (fwd && dtS > 0) {
         const held = st.hold ? (performance.now() - st.holdAt) / 1000 : 0;
         walk(fwd * dtS * 1.5 * run * (held > 1.2 ? Math.min(3, 1 + (held - 1.2)) : 1));   /* шаг 1,5 м/с, долгое нажатие — бегом */
@@ -3933,16 +4004,18 @@ if (!window.L) {
       }
       if (!AR && Math.hypot(st.x, st.z) > 250 && !st.rebuilding) {      /* ушли далеко — сцена пересобирается вокруг вас */
         st.rebuilding = true;
-        setTimeout(() => rebuild3D(), 0);
+        setTimeout(() => (GPS ? gpsRebuild() : rebuild3D()), 0);
       }
-      if (st.dirty) {
+      if (st.dirty && (!GPS || (now || 0) - (st.drawAt || 0) > 30)) {   /* по GPS — не чаще 30 кадров в секунду, бережём батарею */
+        st.drawAt = now || 0;
         st.dirty = false;
         draw();
-        if (!AR) dirText();
+        if (!LIVE) dirText();
       }
-      if (AR && performance.now() - (st.textAt || 0) > 400) {
+      if (LIVE && performance.now() - (st.textAt || 0) > 400) {
         st.textAt = performance.now();
-        arText();
+        if (AR) arText();
+        else gpsText();
       }
       st.raf = requestAnimationFrame(frame);
     };
@@ -3953,7 +4026,7 @@ if (!window.L) {
     };
     const move = e => {
       if (!st.drag) return;
-      if (AR && arState.ori) {                         /* в AR палец поворачивает старую слободу: 0,1° на точку экрана */
+      if (LIVE && arState.ori) {                       /* с компасом палец поворачивает старую слободу: 0,1° на точку экрана */
         arState.offset = angDiff(arState.offset - (e.clientX - st.drag[0]) * 0.1, 0);
         st.drag = [e.clientX, e.clientY];
         st.dirty = true;
@@ -4081,7 +4154,8 @@ if (!window.L) {
     };
     v3.ctx = {
       stats, walk, aiPack, toLL, setMode, arForward, resize: size,
-      hold: (dir) => {                                 /* ▲ ▼ держат — идём; отпустили — стоим */
+      hold: (dir) => {                                 /* ▲ ▼ держат — идём; отпустили — стоим (по GPS идём ногами) */
+        if (GPS) return;
         if (dir && !st.hold) st.holdAt = performance.now();
         st.hold = dir;
       },
@@ -4090,7 +4164,7 @@ if (!window.L) {
       arTick: () => { st.dirty = true; },
       arMoved: () => {
         const a = arState, here = a.fix ? fromLL(a.fix.lat, a.fix.lon) : [0, 0];
-        if (Math.hypot(here[0], here[1]) > 250 && !a.rebuilding) {       /* ушли далеко от середины сцены — пересобрать вокруг себя */
+        if (AR && Math.hypot(here[0], here[1]) > 250 && !a.rebuilding) {     /* ушли далеко от середины сцены — пересобрать вокруг себя */
           a.rebuilding = true;
           setTimeout(arRebuild, 0);
         }
@@ -4122,7 +4196,12 @@ if (!window.L) {
     size();
     $('#v3dLoad').hidden = true;
     frame();
-    if (AR) {
+    if (GPS) {
+      if (!store('gpsTip')) {
+        store('gpsTip', '1');
+        toast('Поднимите телефон и смотрите вокруг. Идите — картинка пойдёт с вами, плавно, по GPS. Палец влево-вправо — подправить север, ▲ ▼ — сдвинуть себя на 2 м, если GPS ошибается.', 10000);
+      }
+    } else if (AR) {
       if (!store('arTip')) {
         store('arTip', '1');
         toast('Пальцем влево-вправо — повернуть старую слободу, стрелки — сдвинуть на 2 м, «−» и «+» — масштаб. Совместите старую улицу с настоящей.', 9000);
@@ -4266,7 +4345,7 @@ if (!window.L) {
 
   /* «Запомнить вид»: точка обзора переезжает туда, где вы стоите в 3D, и смотрит, куда смотрите вы. Это правка, как все. */
   function rememberView() {
-    const c = v3.ctx, view = v3.view, fromMap = view && view.id === 'tap';
+    const c = v3.ctx, view = v3.view, fromMap = view && (view.id === 'tap' || view.id === 'gps');
     if (!c || !view) return;
     const pose = c.pose(), ll = c.toLL(pose.x, pose.z), pl = warp.toPlan(ll[0], ll[1]);
     const p = [r10(pl[0]), r10(pl[1])], az = normAz(-pose.yaw * 180 / Math.PI), pt = cleanPt(pose.pitch * 180 / Math.PI);
@@ -4290,7 +4369,7 @@ if (!window.L) {
     }
     editsChanged();
     v3.view = merged.views.find(x => x.id === id) || v3.view;
-    if (fromMap) $('#v3dTitle').textContent = 'Точка обзора';
+    if (fromMap && view.id === 'tap') $('#v3dTitle').textContent = 'Точка обзора';
     c.rebase();
     if (ed.on && ed.sel && ed.sel.view) reselect({view: id});
     toast((fromMap ? 'Здесь теперь человечек — точка обзора. ' : 'Вид запомнен. ') + (ed.on ? 'Он в ваших правках.' : 'Он в ваших правках; отправить их: «?» → «Править разметку» → «Готово».'), 5000);
@@ -4372,8 +4451,10 @@ if (!window.L) {
   /* Пробное AR: камера телефона, компас и GPS, поверх — слобода из разметки. Компас показывает на магнитный север,
      а карта — на настоящий: в Москве разница около 11,5° к востоку. Остальное подгоняется пальцем и стрелками. */
   const MAG_DECL = 11.5;
-  const arState = {on: false, stream: null, watch: null, fix: null, acc: 0, test: false, ori: null, absolute: false, corr: null,
-    noCompass: false, offset: 0, shift: [0, 0], fovL: 64, mode: 'both', started: 0, rebuilding: false};
+  /* arState — общее для AR и прогулки по GPS (kind: 'ar' или 'gps'): датчики, точка GPS, ручные поправки */
+  const arState = {on: false, kind: 'ar', stream: null, watch: null, fix: null, acc: 0, test: false, ori: null, absolute: false, corr: null,
+    noCompass: false, offset: 0, shift: [0, 0], fovL: 64, mode: 'both', started: 0, rebuilding: false,
+    g: {ref: null}, mw: [], motion: false, still: false, movingAt: 0, base: null};
   const screenAngle = () => screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : Number(window.orientation) || 0;
   const angDiff = (a, b) => ((a - b) % 360 + 540) % 360 - 180;
   /* куда смотрит задняя камера, градусы по часовой от севера, если считать alpha от севера */
@@ -4455,8 +4536,9 @@ if (!window.L) {
     const perm = window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function'
       ? DeviceOrientationEvent.requestPermission().catch(() => 'denied') : Promise.resolve('granted');
     const cam = navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: {ideal: 'environment'}, width: {ideal: 1280}, height: {ideal: 720}}});
-    Object.assign(a, {on: true, fix: null, acc: 0, test: false, ori: null, absolute: false, corr: null, noCompass: false, denied: false, offset: 0, shift: [0, 0],
+    Object.assign(a, {on: true, kind: 'ar', fix: null, acc: 0, test: false, ori: null, absolute: false, corr: null, noCompass: false, denied: false, offset: 0, shift: [0, 0],
       started: performance.now(), rebuilding: false});
+    keepAwake(true);
     const wait = {id: 'ar-wait'};
     v3.view = wait;
     v3.el.classList.add('ar');
@@ -4530,21 +4612,210 @@ if (!window.L) {
     v3.view = view;
     start3D(v3.T, view, {ar: true});
   }
+  /* экран не гаснет, пока вы гуляете (AR и прогулка по GPS); браузер снимает запрет, когда страница скрыта, — вернулись, ставим снова */
+  const wake = {lock: null};
+  function keepAwake(on) {
+    if (!on) {
+      if (wake.lock) wake.lock.release().catch(() => {});
+      wake.lock = null;
+      return;
+    }
+    if (wake.lock || !navigator.wakeLock || document.visibilityState !== 'visible') return;
+    navigator.wakeLock.request('screen').then(l => {
+      wake.lock = l;
+      l.addEventListener('release', () => { if (wake.lock === l) wake.lock = null; });
+      if (!arState.on) keepAwake(false);
+    }).catch(() => {});
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && arState.on) keepAwake(true);
+  });
   function stopAR() {
     const a = arState;
     if (!a.on) return;
     a.on = false;
+    keepAwake(false);
     if (a.watch !== null && a.watch !== undefined && navigator.geolocation) navigator.geolocation.clearWatch(a.watch);
     a.watch = null;
     window.removeEventListener('deviceorientationabsolute', arOrientation);
     window.removeEventListener('deviceorientation', arOrientation);
+    window.removeEventListener('devicemotion', gpsMotion);
     if (a.stream) a.stream.getTracks().forEach(t => t.stop());
     a.stream = null;
     const v = $('#v3dVideo');
     v.srcObject = null;
     v.hidden = true;
-    v3.el.classList.remove('ar');
+    v3.el.classList.remove('ar', 'gps');
     $('#v3dLoad').textContent = 'Строю макет…';
+  }
+  /* ---------- Прогулка по GPS: вы в слободе там же, где стоите на самом деле, телефон — окно в 1739 год.
+     Смотреть — поднимая и поворачивая телефон (компас и гироскоп, как в AR); идти — пешком. GPS сглаживается,
+     скачки и дрожь отбрасываются, а картинка едет плавно, с шагом пешехода. ---------- */
+  const M_LAT = 110540, M_LON = lat => 111320 * Math.cos(lat * Math.PI / 180);
+  /* шаги — по датчику ускорения: разброс его величины за 1,6 с больше 0,45 м/с² — идёте; 2,5 с без этого — стоите */
+  function gpsMotion(e) {
+    const a = arState, g = e.accelerationIncludingGravity;
+    if (!a.on || a.kind !== 'gps' || !g || typeof g.x !== 'number') return;
+    const t = performance.now(), w = a.mw;
+    w.push([t, Math.hypot(g.x, g.y || 0, g.z || 0)]);
+    while (w.length && t - w[0][0] > 1600) w.shift();
+    if (w.length < 8) return;
+    const mean = w.reduce((s, x) => s + x[1], 0) / w.length, sd = Math.sqrt(w.reduce((s, x) => s + (x[1] - mean) ** 2, 0) / w.length);
+    a.motion = true;
+    if (sd > 0.45) {
+      a.movingAt = t;
+      a.still = false;
+    } else if (t - a.movingAt > 2500) a.still = true;
+  }
+  /* точка GPS → куда идти (a.fix). Оценка — метры от первой точки, сглаживание тем сильнее, чем хуже точность.
+     Слабый сигнал (хуже ±40 м) не берём до 20 с; скачок быстрее 4 м/с — не верим, пока три точки подряд не скажут одно и то же;
+     стоите — не двигаемся, пока сдвиг меньше точности. */
+  function gpsOnPos(p) {
+    const a = arState, g = a.g;
+    if (!a.on || a.kind !== 'gps' || !p || !p.coords) return;
+    const lat = p.coords.latitude, lon = p.coords.longitude, acc = Math.max(3, p.coords.accuracy || 30), t = p.timestamp || Date.now();
+    a.acc = acc;
+    if (!g.ref) {
+      Object.assign(g, {ref: {lat, lon}, est: [0, 0], t, okAt: t, out: [], poor: acc > 40});
+      gpsFix();
+      return;
+    }
+    const m = [(lon - g.ref.lon) * M_LON(g.ref.lat), (lat - g.ref.lat) * M_LAT], dt = Math.max(0.2, (t - g.t) / 1000);
+    if (g.poor && acc <= 40) {                                 /* первая точка была грубой — первая хорошая сразу её заменяет */
+      Object.assign(g, {est: m, poor: false, out: [], t, okAt: t});
+      gpsFix();
+      return;
+    }
+    const jump = Math.hypot(m[0] - g.est[0], m[1] - g.est[1]);
+    if (acc > 40 && t - g.okAt < 20000) return;
+    if (dt > 20 && acc <= 40) {                                /* экран был выключен, вы ушли — верим новой точке сразу */
+      Object.assign(g, {est: m, out: [], t, okAt: t});
+      gpsFix();
+      return;
+    }
+    if (jump > 8 + acc * 0.5 && jump / dt > 4) {
+      g.out.push(m);
+      if (g.out.length > 4) g.out.shift();
+      const c = g.out.reduce((s, q) => [s[0] + q[0] / g.out.length, s[1] + q[1] / g.out.length], [0, 0]);
+      if (g.out.length < 3 || g.out.some(q => Math.hypot(q[0] - c[0], q[1] - c[1]) > 10)) return;
+      g.est = c;                                               /* три точки подряд в одном месте — значит, ошибались раньше */
+      g.out = [];
+    } else {
+      g.out = [];
+      if (a.still && jump < Math.max(6, acc)) {
+        g.t = t;
+        return;
+      }
+      const k = Math.max(0.15, Math.min(0.6, 8 / (acc + 8)));
+      g.est = [g.est[0] + (m[0] - g.est[0]) * k, g.est[1] + (m[1] - g.est[1]) * k];
+    }
+    g.t = t;
+    g.okAt = t;
+    gpsFix();
+  }
+  /* куда идти: от первой точки GPS (в пробе — от центра карты) на оценку в метрах */
+  function gpsFix() {
+    const a = arState, b = a.base || a.g.ref, e = a.g.est || [0, 0];
+    if (!b) return;
+    a.fix = {lat: b.lat + e[1] / M_LAT, lon: b.lon + e[0] / M_LON(b.lat)};
+    if (v3.ctx && v3.ctx.arMoved) v3.ctx.arMoved();
+  }
+  function gpsText() {
+    const a = arState, out = [], c = v3.ctx;
+    if (!a.ori && !a.noCompass && performance.now() - a.started > 4000) a.noCompass = true;
+    out.push(a.test ? 'проба: вы далеко — шаги ведут от центра карты' : !a.acc ? 'ищу GPS…' : 'GPS ±' + Math.round(a.acc) + ' м' + (a.acc > 25 ? ', слабый' : ''));
+    if (a.motion) out.push(a.still ? 'стоите' : 'идёте');
+    out.push(a.ori ? (a.corr !== null ? 'компас' : 'компас без севера — поверните пальцем')
+      : a.noCompass ? (a.denied ? 'нет доступа к компасу — ведите пальцем' : 'компаса нет — ведите пальцем') : 'жду компас…');
+    const w = c && c.where ? c.where() : null, d = w ? Math.round(L.latLng(w.ll[0], w.ll[1]).distanceTo(L.latLng(w.home[0], w.home[1]))) : 0;
+    if (d) out.push(d + ' м от начала');
+    const sh = Math.round(Math.hypot(a.shift[0], a.shift[1]));
+    if (sh) out.push('сдвиг ' + sh + ' м');
+    if (Math.round(a.offset)) out.push('поворот ' + (a.offset > 0 ? '+' : '') + Math.round(a.offset) + '°');
+    $('#v3dDir').textContent = out.join(' · ');
+  }
+  /* «Где я» + «3D»: начать прогулку там, где вы (ll0 — последняя точка «Где я», если уже есть) */
+  function startGPS3D(ll0, acc0) {
+    if (!('geolocation' in navigator) || !window.isSecureContext) {
+      toast('Прогулке по GPS нужна геолокация и страница по адресу https://.', 6000);
+      return;
+    }
+    if (v3.view) close3D();
+    const a = arState;
+    /* iPhone спрашивает разрешение на компас и датчик шагов только прямо по нажатию — поэтому первым делом */
+    const ask = E => window[E] && typeof window[E].requestPermission === 'function' ? window[E].requestPermission().catch(() => 'denied') : Promise.resolve('granted');
+    const perm = ask('DeviceOrientationEvent');
+    ask('DeviceMotionEvent');
+    Object.assign(a, {on: true, kind: 'gps', fix: null, acc: 0, test: false, ori: null, absolute: false, corr: null, noCompass: false, denied: false, offset: 0,
+      shift: [0, 0], started: performance.now(), rebuilding: false, g: {ref: null}, mw: [], motion: false, still: false, movingAt: 0, base: null});
+    keepAwake(true);
+    const wait = {id: 'gps-wait'};
+    v3.view = wait;
+    v3.el.classList.add('gps');
+    v3.el.hidden = false;
+    document.body.classList.add('v3dopen');
+    $('#v3dTitle').textContent = 'Прогулка по GPS';
+    $('#v3dDir').textContent = 'Ищу вас по GPS…';
+    $('#v3dLoad').textContent = 'Ищу вас по GPS…';
+    $('#v3dLoad').hidden = false;
+    perm.then(r => { a.denied = r !== 'granted'; });
+    window.addEventListener('deviceorientationabsolute', arOrientation);
+    window.addEventListener('deviceorientation', arOrientation);
+    window.addEventListener('devicemotion', gpsMotion);
+    a.watch = navigator.geolocation.watchPosition(gpsOnPos, err => {
+      if (err.code === 1 && a.on && a.kind === 'gps') {
+        close3D();
+        toast('Нет доступа к геолокации — разрешите её для этого сайта в настройках браузера.', 7000);
+      }
+    }, {enableHighAccuracy: true, maximumAge: 1000, timeout: 20000});
+    if (ll0) gpsOnPos({coords: {latitude: ll0.lat, longitude: ll0.lng, accuracy: acc0 || 30}, timestamp: Date.now()});
+    const t0 = performance.now(), go = () => {
+      if (!a.on || v3.view !== wait) return;
+      const el = performance.now() - t0;
+      if ((!a.fix && el < 12000) || (a.g.poor && el < 6000)) {       /* нет точки — ждём до 12 с, грубая (хуже ±40 м) — до 6 с */
+        if (a.g.poor) $('#v3dLoad').textContent = 'Уточняю, где вы: GPS ±' + Math.round(a.acc) + ' м…';
+        setTimeout(go, 250);
+        return;
+      }
+      const center = area.getCenter();
+      if (!a.fix || L.latLng(a.fix.lat, a.fix.lon).distanceTo(center) > 2500) {
+        /* далеко от слободы или без GPS: проба — стоите в центре карты, а шаги по GPS ведут вас по слободе от этой точки */
+        a.test = true;
+        const c = map.getCenter(), at = c.distanceTo(center) < 2500 ? c : center;
+        a.base = {lat: at.lat, lon: at.lng};
+        a.fix = {lat: at.lat, lon: at.lng};
+        gpsFix();
+        toast('Вы далеко от слободы — пробная прогулка: вы в центре карты, а ваши шаги по GPS ведут вас по слободе.', 8000);
+      }
+      const pl = warp.toPlan(a.fix.lat, a.fix.lon);
+      $('#v3dLoad').textContent = 'Строю макет…';
+      open3D({id: 'gps', n: '', p: [pl[0], pl[1]], az: 0}, {gps: true, aim: true, home: [a.fix.lat, a.fix.lon]});
+    };
+    go();
+  }
+  /* ушли от середины сцены дальше чем на 250 м — собрать её заново вокруг вас, прогулка продолжается */
+  function gpsRebuild() {
+    const c = v3.ctx, T = v3.T, a = arState;
+    if (!c || !T || !a.on || a.kind !== 'gps') return;
+    const w = c.where(), pl = warp.toPlan(w.ll[0], w.ll[1]), view = {id: 'gps', n: '', p: [pl[0], pl[1]], az: w.az};
+    $('#v3dLoad').textContent = 'Достраиваю слободу…';
+    $('#v3dLoad').hidden = false;
+    setTimeout(() => {
+      if (v3.ctx !== c) return;
+      c.stop();
+      v3.ctx = null;
+      v3.view = view;
+      start3D(T, view, {gps: true, home: w.home});
+      $('#v3dLoad').textContent = 'Строю макет…';
+    }, 30);
+  }
+  /* ▲ ▼ в прогулке по GPS: сдвинуть себя на 2 м вперёд или назад, если GPS ошибается */
+  function gpsNudge(dir) {
+    const a = arState, c = v3.ctx;
+    if (!c) return;
+    const f = c.arForward();
+    a.shift = [a.shift[0] + f[0] * 2 * dir, a.shift[1] + f[1] * 2 * dir];
+    c.arTick();
   }
   function saveBlob(blob, name) {
     const link = document.createElement('a');
@@ -4711,6 +4982,7 @@ if (!window.L) {
     if (kit.changed) {
       kit.changed = false;
       if (v3.ctx && !arState.on) rebuild3D();                 /* 3D под конструктором — собрать заново с новыми домами */
+      else if (v3.ctx && arState.kind === 'gps') gpsRebuild();
       if (ed.on) renderEdit();
     }
   }
@@ -5106,7 +5378,11 @@ if (!window.L) {
     if (on) toast('Нажмите на карту — там вы окажетесь в 3D. Передумали — ещё раз «3D».', 8000);
     else toastEl.classList.remove('show');
   }
-  $('#btn3D').addEventListener('click', () => setPick3D(!pick3D.on));
+  $('#btn3D').addEventListener('click', () => {
+    if (pick3D.on) setPick3D(false);
+    else if (watchId !== null) startGPS3D(me ? me.getLatLng() : null, meRing ? meRing.getRadius() : 30);   /* «Где я» включено — гулять там, где вы */
+    else setPick3D(true);
+  });
   function drop3D(ll) {
     loadLayer().then(() => {
       const uv = warp.toPlan(ll.lat, ll.lng), p = uv ? [r10(uv[0]), r10(uv[1])] : null;
@@ -5135,6 +5411,8 @@ if (!window.L) {
       arAction(a, b);
     } else if (a.startsWith('ai')) {
       aiAction(a);
+    } else if ((a === 'fwd' || a === 'back') && v3.ctx && arState.on && arState.kind === 'gps') {
+      gpsNudge(a === 'fwd' ? 1 : -1);
     } else if ((a === 'fwd' || a === 'back') && v3.ctx) {
       const held = performance.now() - Number(b.dataset.t || 0);      /* короткое нажатие или клавиатура — шаг на 2 м */
       if (held < 250 || held > 5000) v3.ctx.walk(a === 'fwd' ? 2 : -2);
@@ -5890,7 +6168,7 @@ if (!window.L) {
       const d = ll.distanceTo(area.getCenter());
       if (d < 3000) {
         map.setView(ll, Math.max(map.getZoom(), 17), {animate: !calm});
-        toast('Вы здесь. Точность — около ' + Math.round(acc) + ' м.', 4000);
+        toast('Вы здесь. Точность — около ' + Math.round(acc) + ' м. «3D» — пройтись тут по слободе 1739 года.', 6000);
       } else {
         toast('Вы в ' + (d / 1000).toFixed(1).replace('.', ',') + ' км от слободы, карта остаётся на ней.', 6000);
       }
@@ -5900,7 +6178,7 @@ if (!window.L) {
     if (err.code === 1) {
       stopWatch();
       toast('Нет доступа к геолокации — разрешите её для этого сайта в настройках браузера.', 7000);
-    } else {
+    } else if (firstFix && !v3.view) {                         /* GPS уже ловил — пропуск точки не повод тревожить, тем более посреди прогулки */
       toast('Не удаётся определить местоположение. На улице GPS ловит лучше.', 6000);
     }
   };
