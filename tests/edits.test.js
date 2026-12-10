@@ -163,7 +163,8 @@ test('house types: built-ins are complete; bad values fall back; your types and 
   assert.strictEqual(m.types.euro.cover, 'thatch');
   assert.strictEqual(m.types.brick.walls, 'brick');       // untouched built-ins are there too
   const baked = applyEdits(JSON.parse(JSON.stringify(raw)), e);
-  sameSet(Object.keys(baked.types), ['tq1w2e3', 'euro']);
+  const inFile = Object.keys(raw.types || {});                                   // types already baked into layer1739.json stay
+  sameSet(Object.keys(baked.types), [...new Set([...inFile, 'tq1w2e3', 'euro'])]);
   const file2 = L.parseLayerFile(baked);
   assert.deepStrictEqual(file2.types.tq1w2e3, e.types.tq1w2e3);
   assert.strictEqual(L.editsCount(L.cleanEdits(e, file2)), 0);                  // all of it is in the file now
@@ -174,8 +175,12 @@ test('house types: built-ins are complete; bad values fall back; your types and 
   assert(!m2.types.tq1w2e3);
   assert.deepStrictEqual(m2.types.euro, L.BUILTIN_TYPES.euro);
   const baked2 = applyEdits(JSON.parse(JSON.stringify(baked)), e2);
-  assert.strictEqual(baked2.types, undefined);
-  assert.deepStrictEqual(L.mergeLayer(L.parseLayerFile(baked2), L.noEdits()).types, L.BUILTIN_TYPES);
+  const rest = inFile.filter(id => id !== 'euro' && id !== 'tq1w2e3');
+  if (rest.length) sameSet(Object.keys(baked2.types), rest);
+  else assert.strictEqual(baked2.types, undefined);                             // nothing left — no "types" in the file
+  const m3 = L.mergeLayer(L.parseLayerFile(baked2), L.noEdits()).types;
+  sameSet(Object.keys(m3), Object.keys(L.BUILTIN_TYPES));
+  for (const id of Object.keys(m3)) assert.deepStrictEqual(m3[id], rest.includes(id) ? file.types[id] : L.BUILTIN_TYPES[id], id);
 });
 
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
