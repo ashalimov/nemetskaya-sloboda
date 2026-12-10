@@ -130,7 +130,7 @@ body.editing .place .pin{opacity:.55}
 .v3d video[hidden]{display:none}
 .v3d.ar{background:#000}
 .v3d.ar .v3d-walk,.v3d.ar .v3d-foot{display:none}
-.v3d .gps-only,.v3d.gps .v3d-note{display:none}
+.v3d .v3d-acts .gps-only,.v3d.gps .v3d-note{display:none}
 .v3d.gps .v3d-acts .gps-only{display:inline-flex}
 .v3d.ar .v3d-title span{white-space:normal}
 .ar-panel{display:none}
@@ -148,6 +148,18 @@ body.v3dopen .toast{z-index:1600;top:calc(env(safe-area-inset-top,0px) + 84px)}
 .v3d-title span{font-weight:400;font-size:13px;color:#5a5349}
 .v3d-walk{position:absolute;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 64px);display:flex;flex-direction:column;gap:8px}
 .v3d-walk .btn{width:48px;height:48px;padding:0;font-size:18px}
+/* мини-карта: сегодняшняя карта вокруг вас, север сверху, сектор — куда смотрите; над ▲ ▼ */
+.v3d-mini{position:absolute;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 180px);width:min(120px,var(--mini-room,120px));height:min(120px,var(--mini-room,120px));border:2px solid rgba(255,251,233,.95);border-radius:14px;overflow:hidden;isolation:isolate;background:#e9e5da;box-shadow:0 2px 10px rgba(0,0,0,.28);cursor:pointer;-webkit-tap-highlight-color:transparent;outline-offset:2px}
+.v3d-mini.big{width:min(78vw,340px);height:min(78vw,340px,var(--mini-room,340px))}   /* низкий экран — крупная карта шире, чем выше */
+.v3d-mini-map{position:absolute;inset:0;z-index:0;background:#e9e5da}
+.v3d-mini-map.leaflet-container{cursor:pointer}
+.v3d-mini-cone{position:absolute;left:50%;top:50%;z-index:1;width:96px;height:96px;margin:-48px 0 0 -48px;overflow:visible;pointer-events:none}
+.v3d-mini-cone path{fill:rgba(142,59,46,.32);stroke:#8e3b2e;stroke-width:2;stroke-linejoin:round}
+.v3d-mini-cone circle{fill:#8e3b2e;stroke:#fff;stroke-width:3}
+.v3d-mini-n{position:absolute;z-index:2;top:3px;left:50%;transform:translateX(-50%);padding:1px 5px;border-radius:6px;background:rgba(255,251,233,.88);color:#1d1a16;font:700 11px/1.2 "PT Sans",system-ui,sans-serif;pointer-events:none}
+.v3d-mini-att{position:absolute;z-index:2;right:3px;bottom:2px;padding:0 3px;border-radius:4px;background:rgba(255,251,233,.8);color:#3b352d;font:9px/1.3 system-ui,sans-serif;pointer-events:none}
+.v3d.ar .v3d-mini{display:none}
+@media (min-width:700px){.v3d-mini{width:min(180px,var(--mini-room,180px));height:min(180px,var(--mini-room,180px))}.v3d-mini.big{width:min(78vw,360px);height:min(78vw,360px,var(--mini-room,360px))}}
 .v3d-foot{position:absolute;left:12px;right:76px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);display:flex;flex-direction:column;align-items:flex-start;gap:8px}
 .v3d-acts{display:flex;flex-wrap:wrap;gap:8px}
 .v3d-acts .btn{display:inline-flex;align-items:center;gap:6px}
@@ -304,6 +316,12 @@ body.kitopen .toast.show{pointer-events:none}  /* подсказки конст�
       <button class="btn" type="button" data-v3="arbig" title="Крупнее" aria-label="Крупнее">+</button>
     </div>
     <div class="ar-row"><button class="btn" type="button" data-v3="arreset">Сброс</button><button class="btn primary" type="button" data-v3="arshot">Снимок</button></div>
+  </div>
+  <div class="v3d-mini" id="v3dMini" role="button" tabindex="0" aria-label="Карта сегодня: где вы и куда смотрите. Нажмите — крупнее или мельче" title="Где вы на сегодняшней карте и куда смотрите. Нажмите — крупнее или мельче">
+    <div class="v3d-mini-map" id="v3dMiniMap"></div>
+    <svg class="v3d-mini-cone" viewBox="-50 -50 100 100" aria-hidden="true"><path id="v3dMiniFov" d=""/><circle r="6"/></svg>
+    <span class="v3d-mini-n" aria-hidden="true">С</span>
+    <span class="v3d-mini-att">© OpenStreetMap</span>
   </div>
   <div class="v3d-ai" id="v3dAi" hidden>
     <div class="v3d-ai-card" role="dialog" aria-label="Набор для ИИ">
@@ -3766,6 +3784,64 @@ if (!window.L) {
     return bk * 22.5;
   }
 
+  /* Мини-карта в 3D: сегодняшняя карта (OpenStreetMap) с вами в середине, север сверху; сектор — куда вы смотрите
+     и сколько видно по горизонтали. Нажатие — крупнее или мельче. Обновляется с картинкой, не чаще 12 раз в секунду. */
+  const mini = {map: null, el: $('#v3dMini'), fov: $('#v3dMiniFov'), ll: null, az: 0, hf: 60, hfShown: null, at: 0, timer: 0};
+  /* место: над ▲ ▼ и над кнопками внизу (их высота зависит от ширины экрана и режима), не выше строки сверху */
+  function miniPlace() {
+    if (v3.el.hidden) return;
+    const H = v3.el.clientHeight, top = sel => { const r = $(sel).getBoundingClientRect(); return r.height ? r.top : H; };
+    const low = Math.min(top('#v3d .v3d-walk'), top('#v3d .v3d-foot')), bar = $('#v3d .v3d-bar').getBoundingClientRect().bottom;
+    mini.el.style.bottom = Math.max(0, Math.round(H - low + 10)) + 'px';
+    mini.el.style.setProperty('--mini-room', Math.max(60, Math.round(low - bar - 20)) + 'px');
+  }
+  window.addEventListener('resize', miniPlace);
+  if (window.ResizeObserver) new ResizeObserver(miniPlace).observe($('#v3d .v3d-foot'));
+  function miniOpen() {
+    miniPlace();
+    if (!mini.map) {
+      mini.map = L.map('v3dMiniMap', {zoomControl: false, attributionControl: false, dragging: false, touchZoom: false, scrollWheelZoom: false,
+        doubleClickZoom: false, boxZoom: false, keyboard: false, zoomSnap: 0, inertia: false, fadeAnimation: false, zoomAnimation: false});
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, keepBuffer: 1}).addTo(mini.map);
+      mini.map.setView(map.getCenter(), 16);
+    }
+    mini.map.invalidateSize({pan: false});
+  }
+  function miniApply() {
+    clearTimeout(mini.timer);
+    mini.timer = 0;
+    if (!mini.map || !mini.ll || v3.el.hidden) return;
+    mini.at = performance.now();
+    mini.map.setView(mini.ll, 16, {animate: false});
+    const hf = Math.round(mini.hf);
+    if (hf !== mini.hfShown) {                                  /* сектор шириной в угол обзора */
+      mini.hfShown = hf;
+      const h = hf * Math.PI / 360, r = 44, x = (r * Math.sin(h)).toFixed(1), y = (-r * Math.cos(h)).toFixed(1);
+      mini.fov.setAttribute('d', 'M0 0L-' + x + ' ' + y + 'A' + r + ' ' + r + ' 0 0 1 ' + x + ' ' + y + 'Z');
+    }
+    mini.fov.setAttribute('transform', 'rotate(' + mini.az + ')');
+  }
+  function miniUpdate(ll, az, hf) {
+    mini.ll = ll;
+    mini.az = az;
+    mini.hf = hf;
+    const wait = 80 - (performance.now() - mini.at);
+    if (wait <= 0) miniApply();
+    else if (!mini.timer) mini.timer = setTimeout(miniApply, wait);
+  }
+  function miniToggle() {
+    mini.el.classList.toggle('big');
+    miniPlace();
+    if (mini.map) mini.map.invalidateSize({pan: false});
+    miniApply();
+  }
+  mini.el.addEventListener('click', miniToggle);
+  mini.el.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    miniToggle();
+  });
+
   function open3D(view, opts) {
     const isAR = !!(opts && opts.ar), isGPS = !!(opts && opts.gps);
     if (v3.ctx) close3D();
@@ -3819,6 +3895,7 @@ if (!window.L) {
     }
     scene.environment = v3.env.texture;
     const camera = new T.PerspectiveCamera(60, 1, 0.3, 2500);
+    if (!AR) miniOpen();                                     /* мини-карта: в AR не нужна — там и так видно, где вы */
     camera.rotation.order = 'YXZ';
     /* yaw — поворот камеры: 0 смотрит на север (−z), азимут растёт по часовой стрелке; pitch — вверх плюс.
        ox, oz — где стоит человечек (от него считаются «м от точки»); после пересборки сцены он в других координатах. */
@@ -3889,6 +3966,7 @@ if (!window.L) {
       }
       follow(st.x, st.z);
       renderer.render(scene, camera);
+      if (!AR) miniUpdate(toLL(st.x, st.z), normAz(-st.yaw * 180 / Math.PI), 2 * Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) * 180 / Math.PI);
     };
     /* в дом не войти: ближе 60 см к стене не подойти (ближе стена расплывается), отойти от стены можно всегда;
        если точка обзора оказалась внутри дома (ваш дом поверх неё) — идём свободно, чтобы выйти. clear — расстояние до стены, внутри −1. */
