@@ -159,6 +159,11 @@ body.v3dopen .toast{z-index:1600;top:calc(env(safe-area-inset-top,0px) + 84px)}
 .v3d-mini-n{position:absolute;z-index:2;top:3px;left:50%;transform:translateX(-50%);padding:1px 5px;border-radius:6px;background:rgba(255,251,233,.88);color:#1d1a16;font:700 11px/1.2 "PT Sans",system-ui,sans-serif;pointer-events:none}
 .v3d-mini-att{position:absolute;z-index:2;right:3px;bottom:2px;padding:0 3px;border-radius:4px;background:rgba(255,251,233,.8);color:#3b352d;font:9px/1.3 system-ui,sans-serif;pointer-events:none}
 .v3d.ar .v3d-mini{display:none}
+.v3d-mini button{position:absolute;z-index:3;top:4px;display:flex;align-items:center;justify-content:center;margin:0;border:0;border-radius:8px;background:rgba(255,251,233,.94);color:#1d1a16;font:700 12px/1 "PT Sans",system-ui,sans-serif;box-shadow:0 1px 3px rgba(0,0,0,.22);cursor:pointer}
+.v3d-mini-mode{left:4px;min-width:44px;height:26px;padding:0 7px}
+.v3d-mini-mode[aria-pressed=true]{background:#8e3b2e;color:#fff}
+.v3d-mini-close{right:4px;width:30px;height:30px;font-size:20px;font-weight:400}
+.v3d-mini:not(.big) .v3d-mini-close{display:none}
 @media (min-width:700px){.v3d-mini{width:min(180px,var(--mini-room,180px));height:min(180px,var(--mini-room,180px))}.v3d-mini.big{width:min(78vw,360px);height:min(78vw,360px,var(--mini-room,360px))}}
 .v3d-foot{position:absolute;left:12px;right:76px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);display:flex;flex-direction:column;align-items:flex-start;gap:8px}
 .v3d-acts{display:flex;flex-wrap:wrap;gap:8px}
@@ -322,6 +327,8 @@ body.kitopen .toast.show{pointer-events:none}  /* подсказки конст�
     <svg class="v3d-mini-cone" viewBox="-50 -50 100 100" aria-hidden="true"><path id="v3dMiniFov" d=""/><circle r="6"/></svg>
     <span class="v3d-mini-n" aria-hidden="true">С</span>
     <span class="v3d-mini-att">© OpenStreetMap</span>
+    <button class="v3d-mini-mode" type="button" data-mini="mode" aria-pressed="false" title="Показать на мини-карте разметку 1739 года">1739</button>
+    <button class="v3d-mini-close" type="button" data-mini="close" aria-label="Свернуть карту" title="Свернуть">×</button>
   </div>
   <div class="v3d-ai" id="v3dAi" hidden>
     <div class="v3d-ai-card" role="dialog" aria-label="Набор для ИИ">
@@ -3786,7 +3793,8 @@ if (!window.L) {
 
   /* Мини-карта в 3D: сегодняшняя карта (OpenStreetMap) с вами в середине, север сверху; сектор — куда вы смотрите
      и сколько видно по горизонтали. Нажатие — крупнее или мельче. Обновляется с картинкой, не чаще 12 раз в секунду. */
-  const mini = {map: null, el: $('#v3dMini'), fov: $('#v3dMiniFov'), ll: null, az: 0, hf: 60, hfShown: null, at: 0, timer: 0};
+  const mini = {map: null, el: $('#v3dMini'), fov: $('#v3dMiniFov'), ll: null, az: 0, hf: 60, hfShown: null, at: 0, timer: 0,
+    tiles: null, mode: store('miniMode') === '1739' ? '1739' : 'now', mark: null, markFor: null, renderer: null};
   /* место: над ▲ ▼ и над кнопками внизу (их высота зависит от ширины экрана и режима), не выше строки сверху */
   function miniPlace() {
     if (v3.el.hidden) return;
@@ -3802,16 +3810,47 @@ if (!window.L) {
     if (!mini.map) {
       mini.map = L.map('v3dMiniMap', {zoomControl: false, attributionControl: false, dragging: false, touchZoom: false, scrollWheelZoom: false,
         doubleClickZoom: false, boxZoom: false, keyboard: false, zoomSnap: 0, inertia: false, fadeAnimation: false, zoomAnimation: false});
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, keepBuffer: 1}).addTo(mini.map);
+      mini.tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, keepBuffer: 1}).addTo(mini.map);
       mini.map.setView(map.getCenter(), 16);
     }
     mini.map.invalidateSize({pan: false});
+    miniMode(mini.mode);
+  }
+  /* «1739»: поверх сегодняшней карты (она бледнее) — разметка, как в слое «Что было»: участки, дома, улицы, речки */
+  function miniMarkup() {
+    if (mini.mark) mini.mark.remove();
+    mini.renderer = mini.renderer || L.canvas({padding: 0.3});
+    const o = {renderer: mini.renderer, interactive: false};
+    const items = merged.areas.map(f => L.polygon(f.rings.concat(f.cut).map(ringLatLngs), Object.assign({}, o, {
+      color: KINDS[f.k].color, weight: f.k === 'h' ? 1 : 0.8, opacity: 0.9, dashArray: f.proj ? '5 4' : null,
+      fillColor: KINDS[f.k].color, fillOpacity: f.k === 'h' ? 0.85 : f.proj ? 0.25 : 0.5})));
+    merged.streets.forEach(st => {
+      const ll = ringLatLngs(st.pts);
+      items.push(L.polyline(ll, Object.assign({}, o, {color: '#5b4636', weight: 5, opacity: 0.6, lineCap: 'round', lineJoin: 'round'})),
+        L.polyline(ll, Object.assign({}, o, {color: '#fbf6ea', weight: 3, opacity: 1, lineCap: 'round', lineJoin: 'round'})));
+    });
+    SEGS.forEach(x => items.push(...segLines(x.s, o, 3)));
+    mini.mark = L.layerGroup(items);
+    mini.markFor = merged;
+  }
+  function miniMode(m) {
+    mini.mode = m;
+    const b = $('#v3dMini [data-mini=mode]');
+    b.setAttribute('aria-pressed', String(m === '1739'));
+    b.title = m === '1739' ? 'Показать на мини-карте сегодняшнюю карту без разметки' : 'Показать на мини-карте разметку 1739 года';
+    if (!mini.map) return;
+    mini.tiles.setOpacity(m === '1739' ? 0.45 : 1);
+    if (m === '1739' && merged) {
+      if (!mini.mark || mini.markFor !== merged) miniMarkup();     /* разметку правили — перерисовать */
+      if (!mini.map.hasLayer(mini.mark)) mini.mark.addTo(mini.map);
+    } else if (mini.mark) mini.mark.remove();
   }
   function miniApply() {
     clearTimeout(mini.timer);
     mini.timer = 0;
     if (!mini.map || !mini.ll || v3.el.hidden) return;
     mini.at = performance.now();
+    if (mini.mode === '1739' && mini.markFor !== merged) miniMode('1739');
     mini.map.setView(mini.ll, 16, {animate: false});
     const hf = Math.round(mini.hf);
     if (hf !== mini.hfShown) {                                  /* сектор шириной в угол обзора */
@@ -3829,17 +3868,48 @@ if (!window.L) {
     if (wait <= 0) miniApply();
     else if (!mini.timer) mini.timer = setTimeout(miniApply, wait);
   }
-  function miniToggle() {
-    mini.el.classList.toggle('big');
+  function miniBig(on) {
+    mini.el.classList.toggle('big', on);
     miniPlace();
     if (mini.map) mini.map.invalidateSize({pan: false});
     miniApply();
+    if (on && !arState.on && !store('miniTip')) {
+      store('miniTip', '1');
+      toast('Нажмите место на карте — окажетесь там. «×» — свернуть.', 5000);
+    }
   }
-  mini.el.addEventListener('click', miniToggle);
+  /* крупная карта: нажали место — вы там (дом на этом месте — встанете у стены); по GPS вы там, где стоите */
+  function miniJump(e) {
+    const c = v3.ctx;
+    if (!c || !mini.map || !c.jump) return;
+    if (arState.on) {
+      miniBig(false);
+      toast('В прогулке по GPS вы там, где стоите на самом деле.', 3000);
+      return;
+    }
+    const ll = mini.map.mouseEventToLatLng(e), uv = warp.toPlan(ll.lat, ll.lng);
+    if (!uv || !okRing([uv[0], uv[1]], 1)) {
+      toast('Здесь нет плана 1739 года — выберите место на плане.', 3500);
+      return;
+    }
+    c.jump(ll.lat, ll.lng);
+    mini.ll = c.where().ll;                                    /* карта — сразу на новом месте, не дожидаясь кадра */
+    miniBig(false);
+  }
+  mini.el.addEventListener('click', e => {
+    const b = e.target.closest('[data-mini]');
+    if (b) {
+      if (b.dataset.mini === 'mode') {
+        miniMode(mini.mode === '1739' ? 'now' : '1739');
+        store('miniMode', mini.mode);
+      } else miniBig(false);
+    } else if (!mini.el.classList.contains('big')) miniBig(true);
+    else miniJump(e);
+  });
   mini.el.addEventListener('keydown', e => {
-    if (e.key !== 'Enter' && e.key !== ' ') return;
+    if (e.target !== mini.el || (e.key !== 'Enter' && e.key !== ' ')) return;
     e.preventDefault();
-    miniToggle();
+    miniBig(!mini.el.classList.contains('big'));
   });
 
   function open3D(view, opts) {
@@ -4239,6 +4309,13 @@ if (!window.L) {
         st.hold = dir;
       },
       where: () => ({ll: toLL(st.x, st.z), home: toLL(st.ox, st.oz), az: normAz(-st.yaw * 180 / Math.PI), pt: cleanPt(st.pitch * 180 / Math.PI)}),
+      /* перенестись (с мини-карты): смотрим туда же; в доме — к стене снаружи; далеко от середины сцены — она соберётся заново вокруг вас */
+      jump: (lat, lon) => {
+        const p = fromLL(lat, lon);
+        [st.x, st.z] = outside(p[0], p[1]);
+        st.gliding = false;
+        st.dirty = true;
+      },
       here: () => areaAt(st.x, st.z),
       arTick: () => { st.dirty = true; },
       arMoved: () => {
