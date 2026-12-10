@@ -12,7 +12,7 @@ function applyEdits(d, e) {
   for (const a of e.add || []) {
     if (d.f.some(f => f[0] === a.id)) continue;
     d.f.push([a.id, a.k, ...a.rs.map(r => r.map(x => Math.round(x * q)))]);
-    if (a.k === 'h') (d.houses = d.houses || {})[a.id] = a.h;      // дом: тип, этажи, крыша, источник
+    if (a.k === 'h') (d.houses = d.houses || {})[a.id] = a.h;      // дом: тип, этажи, крыша, источник, свой вид (d)
   }
   d.vp = (d.vp || []).filter(v => !del.has(v[0]));                 // точки обзора: [id, название, [u, v], азимут, наклон взгляда]
   for (const v of e.vp || []) {
@@ -30,6 +30,11 @@ function applyEdits(d, e) {
     if (t === null) { if (d.types) delete d.types[id]; } else (d.types = d.types || {})[id] = t;
   }
   if (d.types && !Object.keys(d.types).length) delete d.types;
+  for (const [id, m] of Object.entries(e.mix || {})) {             // какие дома ставить условно на участке; пусто — как обычно
+    if (Array.isArray(m) && m.length) (d.mix = d.mix || {})[id] = m; else if (d.mix) delete d.mix[id];
+  }
+  if (d.mix) for (const id of Object.keys(d.mix)) if (!d.f.some(f => f[0] === id)) delete d.mix[id];
+  if (d.mix && !Object.keys(d.mix).length) delete d.mix;
   return d;
 }
 
@@ -39,9 +44,9 @@ if (require.main === module) {
   const t = fs.readFileSync(editsPath, 'utf8');
   const e = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
   if (!e.layer1739edits) throw new Error('not an edits file');
-  const before = [d.f.length, (d.s || []).length, (d.vp || []).length, Object.keys(d.types || {}).length];
+  const before = [d.f.length, (d.s || []).length, (d.vp || []).length, Object.keys(d.types || {}).length, Object.keys(d.mix || {}).length];
   fs.writeFileSync(layerPath, JSON.stringify(applyEdits(d, e)));
   console.log(`areas ${before[0]} → ${d.f.length}, streets ${before[1]} → ${d.s.length}, views ${before[2]} → ${(d.vp || []).length}, ` +
-    `house types ${before[3]} → ${Object.keys(d.types || {}).length}`);
+    `house types ${before[3]} → ${Object.keys(d.types || {}).length}, areas with chosen houses ${before[4]} → ${Object.keys(d.mix || {}).length}`);
 }
 module.exports = {applyEdits};

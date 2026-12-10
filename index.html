@@ -192,6 +192,11 @@ body.v3dopen .toast{z-index:1600;top:calc(env(safe-area-inset-top,0px) + 84px)}
 .kit-side{flex:1;min-height:0;display:flex;flex-direction:column}
 .kit-types{flex:none;display:flex;gap:6px;overflow-x:auto;padding:10px 12px 8px;border-bottom:1px solid var(--line);scrollbar-width:none}
 .kit-types .chip{flex:none}
+.kit-tabs{flex:none;display:flex;gap:6px;padding:10px 12px 0}
+.kit-tabs button{flex:1;min-height:38px;padding:6px 10px;border:0;border-radius:10px;background:rgba(30,27,24,.07);color:var(--ink);font:700 14px/1.2 "PT Sans",system-ui,sans-serif;cursor:pointer}
+.kit-tabs button[aria-selected=true]{background:var(--brick);color:#fff}
+.kit-lbl{flex:none;align-self:center;color:var(--muted);font-size:13px}
+.kit-note{margin:12px 0 0;padding:8px 10px;border-radius:10px;background:rgba(143,44,35,.08);font-size:13px;line-height:1.35}
 .kit-panel{flex:1;min-height:0;overflow:auto;padding:0 14px 14px;overscroll-behavior:contain}
 .kit-panel h3{margin:16px 0 8px;font:700 12px/1.2 "PT Sans",system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .kit-row{margin:0 0 10px}
@@ -273,6 +278,7 @@ body.kitopen .toast.show{pointer-events:none}  /* подсказки конст�
 <section class="panel calib edit" id="edit" hidden aria-live="polite">
   <div class="kinds" id="editKinds" hidden></div>
   <div class="kinds house" id="editHouse" hidden></div>
+  <div class="kinds house" id="editMix" hidden></div>
   <p id="editText"></p>
   <input id="editName" type="text" maxlength="80" placeholder="Название улицы, если известно" hidden>
   <div class="row" id="editBtns"></div>
@@ -357,6 +363,7 @@ body.kitopen .toast.show{pointer-events:none}  /* подсказки конст�
     <p class="v3d-load" id="kitLoad">Собираю дом…</p>
   </div>
   <div class="kit-side">
+    <div class="kit-tabs" id="kitTabs" role="tablist" aria-label="Что рисуем" hidden></div>
     <div class="kit-types" id="kitTypes" role="group" aria-label="Типы домов"></div>
     <div class="kit-panel" id="kitPanel"></div>
     <div class="kit-foot" id="kitFoot"></div>
@@ -723,15 +730,20 @@ const parsePairs = text => cleanPairs(String(text).split(/\r?\n/).map(s => s.tri
    поэтому этот кусок тоже проверяется отдельно. Координаты — пиксели картинки плана. */
 const KIND_CODES = ['v', 'o', 'g', 'p', 'l', 'h', 'b', 'c', 'w', 'm'];
 /* Дом (вид 'h'): тип, этажей, крыша и откуда известно. Тип — встроенный или свой из конструктора домов (id вида t…);
-   крыша «по типу» берётся из типа, остальные значения её заменяют. */
+   крыша «по типу» берётся из типа, остальные значения её заменяют. d — свой вид дома из конструктора (все свойства, как у типа):
+   с ним дом от типа больше не зависит, тип остаётся как «на основе чего». */
 const HOUSE = {t: ['izba', 'euro', 'brick', 'stone', 'barn'], fl: [1, 2, 3], rf: ['type', 'gable', 'hip', 'half', 'mansard'], src: ['plan', 'doc', 'guess']};
 const typeIdOk = id => typeof id === 'string' && (HOUSE.t.includes(id) || /^t[a-z0-9]{3,20}$/.test(id));
 const houseDefaults = () => ({t: 'izba', fl: 1, rf: 'type', src: 'guess'});
 function cleanHouse(h) {
   const d = houseDefaults(), o = h && typeof h === 'object' ? h : {};
-  return {t: typeIdOk(o.t) ? o.t : d.t, fl: HOUSE.fl.includes(o.fl) ? o.fl : d.fl,
+  const out = {t: typeIdOk(o.t) ? o.t : d.t, fl: HOUSE.fl.includes(o.fl) ? o.fl : d.fl,
     rf: HOUSE.rf.includes(o.rf) ? o.rf : d.rf, src: HOUSE.src.includes(o.src) ? o.src : d.src};
+  if (o.d && typeof o.d === 'object' && !Array.isArray(o.d)) out.d = Object.assign(cleanType(o.d, BUILTIN_TYPES[out.t] || KIT_BASE), {use: []});
+  return out;
 }
+/* Какие дома ставить условно на участке (поселение, постройки): список типов, вперемешку; пусто — как обычно, по месту. */
+const cleanMix = m => Array.isArray(m) ? [...new Set(m.filter(typeIdOk))].slice(0, 16) : [];
 
 /* Конструктор домов: тип дома — из чего стены, какая крыша, окна, вход и где такие дома ставить условно.
    Числа — метры и градусы: [меньше, больше, шаг]. Цвета — #rrggbb. */
@@ -806,10 +818,12 @@ function parseLayerFile(d) {
   const proj = new Set(Array.isArray(d.proj) ? d.proj.map(String) : []);
   /* houses — свойства домов: {id: {t, fl, rf, src}}; vp — точки обзора: [id, название, [u, v], азимут, наклон взгляда (если не 0)]. */
   const houses = d.houses && typeof d.houses === 'object' && !Array.isArray(d.houses) ? d.houses : {};
+  /* mix — какие дома ставить условно на участке: {id: [типы]} */
+  const mixes = d.mix && typeof d.mix === 'object' && !Array.isArray(d.mix) ? d.mix : {};
   const areas = (d.f || []).filter(f => KIND_CODES.includes(f[1])).map(f => {
-    const rings = f.slice(2).map(r => Float64Array.from(r, x => x / q)), id = String(f[0]);
+    const rings = f.slice(2).map(r => Float64Array.from(r, x => x / q)), id = String(f[0]), mix = cleanMix(mixes[id]);
     return {id, k: f[1], rings, box: ringBox(rings[0]), note: typeof notes[id] === 'string' ? notes[id] : '', proj: proj.has(id),
-      h: f[1] === 'h' ? cleanHouse(houses[id]) : null};
+      h: f[1] === 'h' ? cleanHouse(houses[id]) : null, mix: mix.length ? mix : null};
   });
   const streets = (d.s || []).map(s => ({id: String(s[0]), n: String(s[1] || ''), pts: Float64Array.from(s[2], x => x / q)}));
   const views = (Array.isArray(d.vp) ? d.vp : []).filter(v => Array.isArray(v) && Array.isArray(v[2]) && okRing(v[2].map(x => x / q), 1))
@@ -822,7 +836,7 @@ function parseLayerFile(d) {
   return {box: d.box, areas, streets, views, types};
 }
 
-const noEdits = () => ({hideAuto: false, del: [], add: [], st: [], vp: [], types: {}});
+const noEdits = () => ({hideAuto: false, del: [], add: [], st: [], vp: [], types: {}, mix: {}});
 const r10 = x => Math.round(x * 10) / 10;
 const okRing = (r, min) => Array.isArray(r) && r.length >= 2 * min && r.length % 2 === 0 &&
   r.every((x, i) => Number.isFinite(x) && x >= 0 && x <= (i % 2 ? PLAN.h : PLAN.w));
@@ -858,17 +872,27 @@ function cleanEdits(e, file) {
       if (ft[id] ? !sameType(ft[id], c) : !(BUILTIN_TYPES[id] && sameType(BUILTIN_TYPES[id], c))) out.types[id] = c;
     }
   }
+  /* какие дома на участке: [] — «как обычно» поверх выбора в файле; то же, что в файле, — не правка; участка нет — забыть */
+  if (e.mix && typeof e.mix === 'object' && !Array.isArray(e.mix)) {
+    const was = new Map(file.areas.map(a => [a.id, a.mix || []])), mine = new Set(out.add.map(a => a.id));
+    for (const [id, m] of Object.entries(e.mix)) {
+      if (!was.has(id) && !mine.has(id)) continue;
+      const list = cleanMix(m);
+      if (JSON.stringify(list) !== JSON.stringify(was.get(id) || [])) out.mix[id] = list;
+    }
+  }
   return out;
 }
 
 /* Что видно на карте: участки файла (кроме удалённых и, если скрыта, автоматической разметки),
    а поверх — ваши. Улицы так же. */
 function mergeLayer(file, e) {
-  const del = new Set(e.del);
+  const del = new Set(e.del), em = e.mix || {}, mix = (id, was) => id in em ? (em[id].length ? em[id] : null) : was;
   const areas = file.areas.filter(a => !del.has(a.id) && !(e.hideAuto && a.id[0] === 'a'))
+    .map(a => a.id in em ? Object.assign({}, a, {mix: mix(a.id, a.mix)}) : a)
     .concat(e.add.map(a => {
       const rings = a.rs.map(r => Float64Array.from(r));
-      return {id: a.id, k: a.k, rings, box: ringBox(rings[0]), h: a.k === 'h' ? cleanHouse(a.h) : null};
+      return {id: a.id, k: a.k, rings, box: ringBox(rings[0]), h: a.k === 'h' ? cleanHouse(a.h) : null, mix: mix(a.id, null)};
     }));
   const streets = file.streets.filter(s => !del.has(s.id))
     .concat(e.st.map(s => ({id: s.id, n: s.n, pts: Float64Array.from(s.p)})));
@@ -930,8 +954,10 @@ function nestAreas(areas) {
   return out.map((f, i) => [f, i]).sort((x, y) => x[0].depth - y[0].depth || x[1] - y[1]).map(x => x[0]);
 }
 
-const editsCount = e => e.add.length + e.st.length + (e.vp || []).length + e.del.length + Object.keys(e.types || {}).length + (e.hideAuto ? 1 : 0);
-const editsText = e => JSON.stringify({layer1739edits: 1, hideAuto: e.hideAuto, del: e.del, add: e.add, st: e.st, vp: e.vp || [], types: e.types || {}});
+const editsCount = e => e.add.length + e.st.length + (e.vp || []).length + e.del.length + Object.keys(e.types || {}).length +
+  Object.keys(e.mix || {}).length + (e.hideAuto ? 1 : 0);
+const editsText = e => JSON.stringify({layer1739edits: 1, hideAuto: e.hideAuto, del: e.del, add: e.add, st: e.st, vp: e.vp || [], types: e.types || {},
+  mix: e.mix || {}});
 
 function parseEditsText(text) {
   const t = String(text), a = t.indexOf('{'), b = t.lastIndexOf('}');
@@ -1308,6 +1334,9 @@ if (!window.L) {
   const ROOF_RU = {gable: 'двускатная', hip: 'вальмовая', half: 'полувальмовая', mansard: 'ломаная'};
   const COVER_RU = {planks: 'тёсом', tile: 'черепицей', thatch: 'соломой', shingle: 'гонтом'};
   const typeOf = t => kitTypes()[t] || BUILTIN_TYPES.izba;
+  /* этажей у дома, поставленного по типу «как есть»: у типа может быть «1–2» — берём больше, как на превью */
+  const tplFloors = S => ({1: 1, '1-2': 2, 2: 2, '2-3': 3, 3: 3})[S.fl] || 1;
+  const mixText = ids => ids.map(id => typeOf(id).n).join(', ');
   const typeText = (S, rf) => WALLS_RU[S.walls] + ', ' + ROOF_RU[rf && rf !== 'type' ? rf : S.roof] + ' крыша, крытая ' + COVER_RU[S.cover];
   const HOUSE_SRC = {plan: 'Нарисован по плану 1739 года', doc: 'По письменному или изобразительному источнику', guess: 'Предположение: так могло быть'};
   const floorsText = n => n + ' ' + (n === 1 ? 'этаж' : 'этажа');
@@ -1560,8 +1589,9 @@ if (!window.L) {
           '<br><button type="button" class="lnk" data-view="' + esc(vw.id) + '">Посмотреть в 3D</button>' +
           '<small>Вид с высоты человеческого роста — макет по разметке</small>';
       } else if (f && f.k === 'h') {
-        html = '<b>' + esc(typeOf(f.h.t).n) + '</b> <span class="m">· ' + floorsText(f.h.fl) + ' · ' + fmtArea(areaOf(f)) + '</span>' +
-          '<br>' + typeText(typeOf(f.h.t), f.h.rf) + '.<small>' + HOUSE_SRC[f.h.src] + '</small>';
+        html = '<b>' + (f.h.d ? 'Свой дом' : esc(typeOf(f.h.t).n)) + '</b> <span class="m">· ' + (f.h.d ? 'на основе «' + esc(typeOf(f.h.t).n) + '» · ' : '') +
+          floorsText(f.h.fl) + ' · ' + fmtArea(areaOf(f)) + '</span>' +
+          '<br>' + typeText(f.h.d || typeOf(f.h.t), f.h.rf) + '.<small>' + HOUSE_SRC[f.h.src] + '</small>';
       } else if (c) {
         html = '<b>' + c.p.name + '</b><br>' + c.p.tap + ' <button type="button" class="lnk" data-place="' + c.p.id + '">Подробнее</button>' +
           '<small>' + c.s.note + '</small>';
@@ -1573,7 +1603,8 @@ if (!window.L) {
         let area = mine || ['v', 'g', 'p', 'l'].includes(f.k) ? areaOf(f) : 0;
         if (!mine && area > (f.k === 'v' ? 30000 : 300000)) area = 0;
         html = '<b>' + KINDS[f.k].name + '</b>' + (f.proj ? ' <span class="m">· по проекту</span>' : area ? ' <span class="m">· около ' + fmtArea(area) + '</span>' : '') +
-          '<br>' + KINDS[f.k].text + '<small>' + esc(f.note || (f.proj ? PROJ_NOTE[f.k] || PROJ_NOTE.b : mine ? 'Размечено по плану 1739 года вручную' : 'По раскраске плана 1739 года')) + '</small>';
+          '<br>' + KINDS[f.k].text + (f.mix && f.mix.some(id => kitTypes()[id]) ? '<br>В 3D здесь: ' + esc(mixText(f.mix.filter(id => kitTypes()[id]))) + '.' : '') +
+          '<small>' + esc(f.note || (f.proj ? PROJ_NOTE[f.k] || PROJ_NOTE.b : mine ? 'Размечено по плану 1739 года вручную' : 'По раскраске плана 1739 года')) + '</small>';
       } else if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) {
         html = '<b>Здесь разметки пока нет</b><small>Слой «Что было» охватывает Немецкую и Басманную слободы и Лефортово.</small>';
       } else {
@@ -3342,12 +3373,12 @@ if (!window.L) {
     };
     const floorsOf = (t, x) => ({1: 1, 2: 2, 3: 3, '1-2': x < 0.65 ? 1 : 2, '2-3': x < 0.65 ? 2 : 3})[t.fl] || 1;
 
-    /* ваши дома — первыми, чтобы условные не встали на их место */
+    /* ваши дома — первыми, чтобы условные не встали на их место; у дома со своим видом — он, иначе — его тип */
     areas.filter(a => a.f.k === 'h' && boxDist(a.rings[0]) < NEAR).forEach(a => {
       const h = a.f.h, ring = a.rings[0], c = ring.reduce((s, p) => [s[0] + p[0] / ring.length, s[1] + p[1] / ring.length], [0, 0]);
-      const id = TY[h.t] ? h.t : 'izba';
-      kitHouse(B, ring, TY[id], {floors: h.fl, roof: h.rf, k: rng(a.f.id)()});
-      feats.push({t: id, x: c[0], z: c[1]});
+      const id = TY[h.t] ? h.t : 'izba', S = h.d || TY[id];
+      kitHouse(B, ring, S, {floors: h.fl, roof: h.rf, k: rng(a.f.id)()});
+      feats.push(h.d ? {t: 'own:' + a.f.id, S, x: c[0], z: c[1]} : {t: id, x: c[0], z: c[1]});
       const r = Math.max(...ring.map(p => Math.hypot(p[0] - c[0], p[1] - c[1])));
       houses.push([c[0], c[1], r]);
       mine.push([c[0], c[1], r]);
@@ -3358,7 +3389,7 @@ if (!window.L) {
       const r = rng(a.f.id), ring = a.rings[0];
       let s2 = 0;
       ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length]; s2 += p[0] * q[1] - q[0] * p[1]; });
-      const sign = s2 > 0 ? 1 : -1, box = a.f.box;
+      const sign = s2 > 0 ? 1 : -1, box = a.f.box, mix = (a.f.mix || []).filter(id => TY[id]);   /* на участке выбраны дома — только они */
       const inS = insideRings([SLOBODA], (box[0] + box[2]) / 2, (box[1] + box[3]) / 2);
       const ok = (cs, x, z, rad) => cs.every(c => insideArea(a, c[0], c[1])) && free(x, z, rad) && !mine.some(h => Math.hypot(h[0] - x, h[1] - z) < h[2] + rad + o.clear) && !onViewer(cs);
       const rect = (p, t, n, s, w, d0, d) => {
@@ -3377,7 +3408,7 @@ if (!window.L) {
           for (let d = o.d[1]; d >= o.d[0] && !placed; d -= 1.5) {
             const h = rect(p, t, n, s, w, o.set, d);
             if (!ok(h.cs, h.x, h.z, h.rad)) continue;
-            const id = pickType(inS ? 'sloboda' : 'village', inS ? 'euro' : 'izba', (k * 17.3) % 1);
+            const id = mix.length ? mix[Math.floor(((k * 17.3) % 1) * mix.length) % mix.length] : pickType(inS ? 'sloboda' : 'village', inS ? 'euro' : 'izba', (k * 17.3) % 1);
             kitHouse(B, h.cs, TY[id], {floors: Math.min(floorsOf(TY[id], (k * 5.9) % 1), o.fl[Math.floor(k * o.fl.length)] + 1), ghost: !!a.f.proj, k});
             houses.push([h.x, h.z, h.rad]);
             feats.push({t: id, x: h.x, z: h.z});
@@ -4402,7 +4433,8 @@ if (!window.L) {
   }
 
   function describeView(o) {
-    const fx = -Math.sin(o.yaw), fz = -Math.cos(o.yaw), rx = Math.cos(o.yaw), rz = -Math.sin(o.yaw), half = o.hfov / 2;
+    const fx = -Math.sin(o.yaw), fz = -Math.cos(o.yaw), rx = Math.cos(o.yaw), rz = -Math.sin(o.yaw), half = o.hfov / 2, own = {};
+    o.feats.forEach(f => { if (f.S) own[f.t] = f.S; });
     const near = {left: {}, ahead: {}, right: {}}, count = {left: {}, ahead: {}, right: {}}, names = {left: {}, ahead: {}, right: {}};
     o.feats.forEach(f => {
       const dx = f.x - o.x, dz = f.z - o.z, a = dx * fx + dz * fz, d = Math.hypot(dx, dz);
@@ -4422,8 +4454,8 @@ if (!window.L) {
     const line = side => {
       const c = o.cover[side], n = near[side], k = count[side], out = [], seen = (cls, min) => (c[cls] || 0) >= min;
       const add = (d, text) => out.push([d === undefined ? 80 : d, text]);
-      /* дома — по их типам: деревянные видны как «house», каменные — как «building» */
-      const types = kitTypes();
+      /* дома — по их типам (у домов со своим видом — по нему): деревянные видны как «house», каменные — как «building» */
+      const types = Object.assign({}, kitTypes(), own);
       Object.keys(n).filter(t => types[t]).forEach(t => {
         if (seen(WOODEN[types[t].walls] ? 'house' : 'building', 0.004)) add(n[t], typeEn(types[t], k[t] > 1) + far(n[t]));
       });
@@ -5047,8 +5079,11 @@ if (!window.L) {
 
   /* ---------- Конструктор домов: тип дома — слева 3D-превью, справа (на телефоне — снизу) настройки.
      Всё сохраняется сразу, в этом браузере вместе с правками разметки. ---------- */
+  /* Конструктор: «Образцы» — правка типа (меняются все дома по нему); «Этот дом» — открыт у выбранного дома, правка только его:
+     дом по образцу (own: false) или со своим видом (own: true, вид — в spec); этажи (hfl) и крыша (hrf) — у дома всегда свои. */
   const kit = {el: $('#kit'), id: 'izba', spec: null, r: null, dirty: false, changed: false, raf: 0, saveT: 0,
-    undo: [], undoKey: '', undoAt: 0, closedAt: null, view: {az: 0.55, el: 0.22, dist: 0}, ptrs: new Map()};
+    undo: [], undoKey: '', undoAt: 0, closedAt: null, view: {az: 0.55, el: 0.22, dist: 0}, ptrs: new Map(),
+    house: null, mode: 'types', own: false, hfl: 1, hrf: 'type', outline: null, edUndo: false};
   const KIT_PAL = {
     wood: [['#a27b4f', 'новое дерево'], ['#8b6b47', 'тёмное дерево'], ['#6e5a46', 'старое дерево'], ['#8a8173', 'серое дерево'], ['#8e3b2e', 'красная краска'], ['#55684f', 'зелёная краска']],
     plaster: [['#efe8da', 'белая'], ['#ebe1cb', 'кремовая'], ['#e3c58f', 'охра'], ['#e8c8b8', 'розовая'], ['#cdd6d8', 'голубая'], ['#cdd3ba', 'зеленоватая']],
@@ -5116,8 +5151,12 @@ if (!window.L) {
   const kitTypes = () => (merged && merged.types) || BUILTIN_TYPES;
   const kitBase = id => (fileLayer && fileLayer.types && fileLayer.types[id]) || BUILTIN_TYPES[id] || null;
 
-  function openKit(id) {
+  function openKit(id, houseId) {
     toastEl.classList.remove('show');
+    kit.spec = null;                                           /* прошлый раз всё записано при закрытии */
+    kit.house = houseId ? {id: houseId} : null;
+    kit.mode = houseId ? 'house' : 'types';
+    kit.edUndo = false;
     kit.el.hidden = false;
     document.body.classList.add('kitopen');
     $('#kitLoad').hidden = false;
@@ -5127,7 +5166,11 @@ if (!window.L) {
       if (kit.closedAt !== null && kit.closedAt !== JSON.stringify(edits)) kit.undo = [];   /* правки менялись без конструктора — старые шаги не годятся */
       kit.undoKey = '';
       const types = kitTypes();
-      kitPick(types[id] ? id : types[kit.id] ? kit.id : 'izba');
+      if (kit.house && kitHouseArea()) houseLoad();
+      else {
+        Object.assign(kit, {house: null, mode: 'types'});
+        kitPick(types[id] ? id : types[kit.id] ? kit.id : 'izba');
+      }
       kitStart(T);
       $('#kitLoad').hidden = true;
     }).catch(() => {
@@ -5156,24 +5199,81 @@ if (!window.L) {
     kitFlush();
     kit.id = id;
     kit.spec = cleanType(kitTypes()[id], BUILTIN_TYPES[id]);
+    kitTabs();
     kitTypesBar();
     kitPanel();
     kitFoot();
     if (kit.T) kitShow();
   }
 
+  /* «Этот дом»: всё — с самого дома: тип, свой вид, этажи, крыша и настоящий контур для превью */
+  const kitHouseArea = () => kit.house && merged ? merged.areas.find(a => a.id === kit.house.id && a.k === 'h') : null;
+  function houseLoad() {
+    const a = kitHouseArea(), h = a.h, types = kitTypes();
+    kit.mode = 'house';
+    kit.id = types[h.t] ? h.t : 'izba';
+    kit.own = !!h.d;
+    kit.spec = cleanType(h.d || types[kit.id], BUILTIN_TYPES[kit.id]);
+    kit.hfl = h.fl;
+    kit.hrf = h.rf;
+    kit.outline = houseOutline(a);
+    kitTabs();
+    kitTypesBar();
+    kitPanel();
+    kitFoot();
+    if (kit.T) kitShow();
+  }
+  /* контур дома в метрах, фасадом (первая сторона) к зрителю, серединой в начале координат */
+  function houseOutline(a) {
+    const r = a.rings[0], ll = [];
+    for (let i = 0; i < r.length; i += 2) ll.push(warp.toMap(r[i], r[i + 1]));
+    const lat0 = ll.reduce((s, p) => s + p[0], 0) / ll.length, lon0 = ll.reduce((s, p) => s + p[1], 0) / ll.length, k = 111320 * Math.cos(lat0 * Math.PI / 180);
+    let pts = ll.map(p => [(p[1] - lon0) * k, (lat0 - p[0]) * 110540]);
+    const ang = Math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0]), c = Math.cos(-ang), sn = Math.sin(-ang);
+    pts = pts.map(p => [p[0] * c - p[1] * sn, p[0] * sn + p[1] * c]);
+    if (pts.length > 2 && pts[2][1] > pts[0][1]) pts = pts.map(p => [-p[0], -p[1]]);   /* дом — за фасадом */
+    const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]), cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+    return {pts: pts.map(p => [p[0] - cx, p[1] - cz]), w: Math.max(...xs) - Math.min(...xs), d: Math.max(...zs) - Math.min(...zs)};
+  }
+  function kitTabs() {
+    const el = $('#kitTabs');
+    el.hidden = !kit.house;
+    if (kit.house) el.innerHTML = [['house', 'Этот дом'], ['types', 'Образцы']].map(([m, l]) =>
+      '<button type="button" role="tab" data-ktab="' + m + '" aria-selected="' + (kit.mode === m) + '">' + l + '</button>').join('');
+  }
+  function kitTab(m) {
+    if (m === kit.mode) return;
+    kitFlush();
+    if (m === 'house' && kitHouseArea()) houseLoad();
+    else {
+      kit.mode = 'types';
+      kit.spec = null;                                         /* вид дома — не образец: не записать его в тип */
+      kitPick(kit.id);
+    }
+  }
+
   function kitTypesBar() {
-    const types = kitTypes();
-    $('#kitTypes').innerHTML = Object.keys(types).map(id => '<button type="button" class="chip" data-kt="' + id + '" aria-pressed="' + (id === kit.id) + '">' +
-      esc(id === kit.id ? kit.spec.n : types[id].n) + '</button>').join('') +
-      '<button type="button" class="chip" data-kt="+" title="Новый тип — копия этого">＋ Новый тип</button>';
+    const types = kitTypes(), H = kit.mode === 'house';
+    $('#kitTypes').innerHTML = (H ? '<span class="kit-lbl">Образец:</span>' +
+      (kit.own ? '<button type="button" class="chip" aria-pressed="true" title="У этого дома свой вид">Свой вид</button>' : '') : '') +
+      Object.keys(types).map(id => '<button type="button" class="chip" data-kt="' + id + '" aria-pressed="' + (id === kit.id && !(H && kit.own)) + '">' +
+        esc(id === kit.id && !H ? kit.spec.n : types[id].n) + '</button>').join('') +
+      (H ? '' : '<button type="button" class="chip" data-kt="+" title="Новый тип — копия этого">＋ Новый тип</button>');
     const on = $('#kitTypes [aria-pressed=true]');
     if (on && on.scrollIntoView) on.scrollIntoView({block: 'nearest', inline: 'nearest'});
   }
+  const kitNoteHTML = () => kit.mode === 'house'
+    ? (kit.own ? 'Свой вид — только у этого дома, другие дома не меняются.'
+      : 'Дом по образцу «' + esc(kitTypes()[kit.id].n) + '». Поменяете что-нибудь — у дома станет свой вид, другие дома не изменятся.')
+    : 'Это образец «' + esc(kit.spec.n) + '»: правка меняет все дома по нему' + (kit.spec.use.length ? ' и условные дома, где он стоит' : '') + '.';
 
+  const HOUSE_FL = {k: 'fl', chips: [['1', '1'], ['2', '2'], ['3', '3']], label: 'Этажей'};
   function kitPanel() {
-    const S = kit.spec, row = (label, body) => '<div class="kit-row">' + (label ? '<span>' + label + '</span>' : '') + body + '</div>';
-    $('#kitPanel').innerHTML = KIT_UI.map(([title, items]) => '<h3>' + title + '</h3>' + items.filter(c => !c.show || c.show(S)).map(c => {
+    const H = kit.mode === 'house', row = (label, body) => '<div class="kit-row">' + (label ? '<span>' + label + '</span>' : '') + body + '</div>';
+    const S = H ? Object.assign({}, kit.spec, {roof: kit.hrf !== 'type' ? kit.hrf : kit.spec.roof, fl: String(kit.hfl)}) : kit.spec;   /* что показать выбранным */
+    const ui = H ? KIT_UI.filter(([title]) => title !== 'Где ставить условно' && title !== 'Название и превью')
+      .map(([title, items]) => [title, items.filter(c => c.k !== 'vary').map(c => c.k === 'fl' ? HOUSE_FL : c)]) : KIT_UI;
+    $('#kitPanel').innerHTML = '<p class="kit-note">' + kitNoteHTML() + '</p>' + ui.map(([title, items]) => '<h3>' + title + '</h3>' + items.filter(c => !c.show || c.show(S)).map(c => {
       if (c.chips || c.multi) {
         const list = c.chips || c.multi;
         return row(c.label, '<div class="kinds">' + (Array.isArray(list) ? list : Object.entries(list)).map(([v, l]) => '<button type="button" class="chip" data-kk="' + c.k + '" data-v="' + v + '" aria-pressed="' +
@@ -5196,10 +5296,14 @@ if (!window.L) {
     const id = kit.id, base = BUILTIN_TYPES[id], fromFile = !!(fileLayer && fileLayer.types && fileLayer.types[id]);
     const btn = (a, l, cls) => '<button class="btn ' + (cls || 'quiet') + '" type="button" data-kf="' + a + '">' + l + '</button>';
     const last = kit.undo[kit.undo.length - 1];
-    $('#kitFoot').innerHTML = '<button class="btn quiet" type="button" data-kf="undo"' + (last ? ' title="Отменить: ' + esc(last.what) + '"' : ' disabled title="Пока нечего отменять"') +
-      '>↶ Отменить</button>' +
-      (base ? (!sameType(base, kit.spec) ? btn('reset', 'Вернуть исходный') : '') : btn('delete', 'Удалить тип')) +
-      (ed.on && ed.sel && ed.sel.area && ed.sel.area.k === 'h' ? btn('assign', ed.sel.area.h.t === id ? 'У выбранного дома этот тип' : 'Поставить выбранному дому', 'primary') : '') +
+    const undo = '<button class="btn quiet" type="button" data-kf="undo"' + (last ? ' title="Отменить: ' + esc(last.what) + '"' : ' disabled title="Пока нечего отменять"') +
+      '>↶ Отменить</button>';
+    if (kit.mode === 'house') {
+      $('#kitFoot').innerHTML = undo + (kit.own ? btn('tpl', 'Вернуть к образцу') + btn('maketpl', 'Сделать образцом') : '') +
+        '<small>Меняется только этот дом. Сохраняется сразу, в этом браузере вместе с правками разметки; пришлите правки — и дом станет таким у всех.</small>';
+      return;
+    }
+    $('#kitFoot').innerHTML = undo + (base ? (!sameType(base, kit.spec) ? btn('reset', 'Вернуть исходный') : '') : btn('delete', 'Удалить тип')) +
       '<small>Сохраняется сразу, в этом браузере вместе с правками разметки. ' + (fromFile ? 'Этот тип уже у всех на сайте.' : 'Пришлите правки, и тип появится у всех.') + '</small>';
   }
 
@@ -5209,6 +5313,20 @@ if (!window.L) {
   const WALL_DEFAULT = {wood: '#8b6b47', brick: '#9e4b36', plaster: '#ebe1cb'};
   const COVER_DEFAULT = {planks: '#75695a', tile: '#a5553b', thatch: '#b39a62', shingle: '#6b6256'};
   function kitSet(key, raw, live) {
+    if (kit.mode === 'house' && (key === 'fl' || key === 'roof')) {       /* этажи и крыша — свои у дома, вид от них не «отрывается» */
+      const v = key === 'fl' ? Number(raw) : raw, cur = key === 'fl' ? kit.hfl : kit.hrf !== 'type' ? kit.hrf : kit.spec.roof;
+      if (v === cur) return;
+      kitMark(KIT_WHAT[key], '');
+      if (key === 'fl') kit.hfl = v;
+      else kit.hrf = v;
+      kitPanel();
+      kitFoot();
+      kit.needShow = true;
+      kit.dirty = true;
+      clearTimeout(kit.saveT);
+      kit.saveT = setTimeout(kitFlush, 350);
+      return;
+    }
     const S = Object.assign({}, kit.spec);
     if (key === 'use') S.use = S.use.includes(raw) ? S.use.filter(u => u !== raw) : S.use.concat(raw);
     else S[key] = KIT_NUM[key] ? Number(raw) : raw;
@@ -5216,9 +5334,15 @@ if (!window.L) {
     if (key === 'cover' && raw !== kit.spec.cover) S.rc = COVER_DEFAULT[raw];
     const next = cleanType(S, BUILTIN_TYPES[kit.id]);
     if (sameType(next, kit.spec)) return;                      /* нажали то, что уже выбрано, — ни правки, ни шага отмены */
-    kitMark(KIT_WHAT[key] || key, live ? kit.id + '|' + key : '');
+    kitMark(KIT_WHAT[key] || key, live ? kit.mode + '|' + kit.id + '|' + key : '');
     const before = kit.spec;
     kit.spec = next;
+    if (kit.mode === 'house' && !kit.own) {                      /* первая правка вида — у дома теперь свой вид */
+      kit.own = true;
+      kitTypesBar();
+      const n = $('#kitPanel .kit-note');
+      if (n) n.innerHTML = kitNoteHTML();
+    }
     const shape = KIT_UI.some(([, items]) => items.some(c => (c.show && c.show(before) !== c.show(kit.spec)) || (typeof c.color === 'function' && c.color(before) !== c.color(kit.spec))));
     if (key === 'n') kitTypesBar();
     else if (shape || (!KIT_NUM[key] && !KIT_COLORS.includes(key))) kitPanel();
@@ -5250,7 +5374,8 @@ if (!window.L) {
       kit.undoAt = now;
       return;
     }
-    kit.undo.push({edits: JSON.stringify(edits), id: kit.id, what, sel: ed.on && ed.sel && ed.sel.area ? ed.sel.area.id : null});
+    kit.undo.push({edits: JSON.stringify(edits), id: kit.id, what, sel: ed.on && ed.sel && ed.sel.area ? ed.sel.area.id : null,
+      mode: kit.mode, house: kit.house ? kit.house.id : null});
     if (kit.undo.length > 100) kit.undo.shift();
     kit.undoKey = group || '';
     kit.undoAt = now;
@@ -5264,8 +5389,11 @@ if (!window.L) {
     edits = cleanEdits(JSON.parse(s.edits), fileLayer);
     kit.changed = true;
     kit.undoKey = '';
-    if (markup(edits) !== was) {                               /* отменили «Поставить выбранному дому» — карта и редактор тоже */
-      if (ed.undo[ed.undo.length - 1] === s.edits) ed.undo.pop();
+    if (markup(edits) !== was) {                               /* отменили правку дома — карта и редактор тоже */
+      if (ed.undo[ed.undo.length - 1] === s.edits) {
+        ed.undo.pop();
+        kit.edUndo = false;
+      }
       editsChanged();
       if (ed.on) reselect(s.sel ? {area: s.sel} : null);
     } else {
@@ -5273,13 +5401,39 @@ if (!window.L) {
       store(EDIT_KEY, JSON.stringify(edits));
     }
     kit.spec = null;                                           /* не сохранять показанное поверх восстановленного */
-    kitPick(kitTypes()[s.id] ? s.id : 'izba');
+    if (s.mode === 'house' && s.house && kit.house) {
+      kit.house.id = s.house;
+      if (kitHouseArea()) houseLoad();
+    } else {
+      kit.mode = 'types';
+      kitPick(kitTypes()[s.id] ? s.id : 'izba');
+    }
     toast('Отменено: ' + s.what + '.', 2500);
   }
 
+  /* дом пишется целиком: тип, этажи, крыша и свой вид (если он есть); в редакторе вся работа над домом — один шаг «Отменить» */
+  function houseFlush() {
+    const a = kitHouseArea();
+    if (!a) return;
+    const h = cleanHouse({t: kit.id, fl: kit.hfl, rf: kit.hrf, src: a.h.src, d: kit.own ? kit.spec : null});
+    if (JSON.stringify(h) === JSON.stringify(a.h)) return;
+    if (!kit.edUndo) {
+      pushUndo();
+      kit.edUndo = true;
+    }
+    kit.house.id = putHouse(a, h);
+    kit.changed = true;
+    editsChanged();
+    if (ed.on) reselect({area: kit.house.id});
+  }
   function kitFlush() {
     clearTimeout(kit.saveT);
-    if (!kit.spec || !fileLayer || !kitTypes()[kit.id]) return;
+    if (!kit.spec || !fileLayer) return;
+    if (kit.mode === 'house') {
+      houseFlush();
+      return;
+    }
+    if (!kitTypes()[kit.id]) return;
     const id = kit.id, S = kit.spec, base = kitBase(id), cur = edits.types[id];
     if (base && sameType(base, S)) {                           /* как в файле (или как встроенный) — правка не нужна */
       if (!(id in edits.types)) return;
@@ -5328,14 +5482,40 @@ if (!window.L) {
       kitPick('izba');
       toast('Тип удалён, дома этого типа стали избами. Передумали — «↶ Отменить».', 5000);
       return;
-    } else if (a === 'assign') {
-      if (!(ed.sel && ed.sel.area) || ed.sel.area.h.t === id) return;
-      kitMark('тип у выбранного дома');
-      setHouseAttr('t', id);
-      kit.changed = true;
-      kitFoot();
-      toast('Готово: у выбранного дома тип «' + kit.spec.n + '».', 3000);
+    } else if (a === 'tpl') {
+      houseToTemplate(id);
+    } else if (a === 'maketpl') {
+      houseMakeTemplate();
     }
+  }
+
+  /* «Этот дом»: образец «как есть» — вид, крыша и этажи как у него; свой вид уходит */
+  function houseToTemplate(id) {
+    const S = kitTypes()[id];
+    if (!S || (!kit.own && kit.id === id && kit.hrf === 'type' && kit.hfl === tplFloors(S))) return;
+    kitMark(kit.own ? 'свой вид дома' : 'образец дома');
+    Object.assign(kit, {id, own: false, spec: cleanType(S, BUILTIN_TYPES[id]), hrf: 'type', hfl: tplFloors(S)});
+    kitTypesBar();
+    kitPanel();
+    kitFoot();
+    kitShow();
+    kitFlush();
+  }
+  /* свой вид дома — в образцы: его можно ставить другим домам и участкам; сам дом теперь по этому образцу */
+  function houseMakeTemplate() {
+    kitMark('новый образец');
+    const types = kitTypes(), base = (kit.spec.n || 'Дом').replace(/ \(свой( \d+)?\)$/, '');
+    let n = (base + ' (свой)').slice(0, 40), i = 2;
+    while (Object.values(types).some(t => t.n === n)) n = (base + ' (свой ' + i++ + ')').slice(0, 40);
+    const id = newId('t');
+    edits.types[id] = cleanType(Object.assign({}, kit.spec, {n, use: []}), kit.spec);
+    merged = mergeLayer(fileLayer, edits);
+    Object.assign(kit, {id, own: false, spec: edits.types[id]});
+    kitFlush();
+    kitTypesBar();
+    kitPanel();
+    kitFoot();
+    toast('Готово: образец «' + n + '». Его можно ставить другим домам и участкам; переименовать — во вкладке «Образцы».', 6000);
   }
 
   function kitNew() {
@@ -5469,8 +5649,9 @@ if (!window.L) {
       kit.scene.remove(kit.group);
       kit.geos.forEach(g => g.dispose());
     }
-    const B = batcher(), w = S.w, d = S.d, pts = [[-w / 2, d / 2], [w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]];
-    const floors = {1: 1, 2: 2, 3: 3, '1-2': 2, '2-3': 3}[S.fl] || 1, top = kitHouse(B, pts, S, {floors, k: 0.3});
+    const H = kit.mode === 'house' && kit.outline, B = batcher(), w = H ? H.w : S.w, d = H ? H.d : S.d;
+    const pts = H ? H.pts : [[-w / 2, d / 2], [w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]];
+    const floors = H ? kit.hfl : {1: 1, 2: 2, 3: 3, '1-2': 2, '2-3': 3}[S.fl] || 1, top = kitHouse(B, pts, S, {floors, roof: H ? kit.hrf : null, k: 0.3});
     kit.group = new T.Group();
     kit.geos = [];
     kitMeshes(T, B, kit.mats, m => kit.group.add(m), g => { kit.geos.push(g); return g; });
@@ -5545,9 +5726,11 @@ if (!window.L) {
   }
 
   kit.el.addEventListener('click', e => {
-    const t = e.target.closest('[data-kit],[data-kt],[data-kk],[data-kf]');
+    const t = e.target.closest('[data-kit],[data-kt],[data-kk],[data-kf],[data-ktab]');
     if (!t) return;
     if (t.dataset.kit === 'close') closeKit();
+    else if (t.dataset.ktab) kitTab(t.dataset.ktab);
+    else if (t.dataset.kt && kit.mode === 'house') houseToTemplate(t.dataset.kt);
     else if (t.dataset.kt) t.dataset.kt === '+' ? kitNew() : kitPick(t.dataset.kt);
     else if (t.dataset.kf) kitFootAction(t.dataset.kf);
     else if (t.dataset.kk && t.tagName === 'BUTTON') kitSet(t.dataset.kk, t.dataset.v);
@@ -5633,7 +5816,7 @@ if (!window.L) {
 
   /* «Править разметку»: участки обводятся по точкам крестиком, улицы проводятся линией.
      Всё хранится в браузере; кнопкой «Скопировать» правки отдаются текстом. */
-  const editPanel = $('#edit'), editKinds = $('#editKinds'), editHouse = $('#editHouse'), editText = $('#editText'), editName = $('#editName'), editBtns = $('#editBtns');
+  const editPanel = $('#edit'), editKinds = $('#editKinds'), editHouse = $('#editHouse'), editMix = $('#editMix'), editText = $('#editText'), editName = $('#editName'), editBtns = $('#editBtns');
   const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const pushUndo = () => {
     ed.undo.push(JSON.stringify(edits));
@@ -5658,7 +5841,8 @@ if (!window.L) {
   const savedEdits = () => {
     try {
       const e = JSON.parse(store(EDIT_KEY) || 'null');
-      return e ? (e.add || []).length + (e.st || []).length + (e.vp || []).length + (e.del || []).length + (e.hideAuto ? 1 : 0) : 0;
+      return e ? (e.add || []).length + (e.st || []).length + (e.vp || []).length + (e.del || []).length + Object.keys(e.types || {}).length +
+        Object.keys(e.mix || {}).length + (e.hideAuto ? 1 : 0) : 0;
     } catch (x) {
       return 0;
     }
@@ -5683,11 +5867,23 @@ if (!window.L) {
     const hh = sh ? sa.h : m === 'house' ? ed.house : null;
     editHouse.hidden = !hh;
     if (hh) {
-      const types = kitTypes(), vals = {t: Object.keys(types), fl: HOUSE.fl, rf: HOUSE.rf, src: HOUSE.src};
+      /* свой вид дома: ни один тип не выбран, крыша «по типу» — как нарисована в конструкторе */
+      const types = kitTypes(), vals = {t: Object.keys(types), fl: HOUSE.fl, rf: HOUSE.rf, src: HOUSE.src}, own = !!hh.d;
       editHouse.innerHTML = Object.entries({t: 'Тип', fl: 'Этажей', rf: 'Крыша', src: 'Откуда известно'}).map(([key, label]) => '<b>' + label + '</b>' +
-        vals[key].map(val => '<button type="button" class="chip" data-ed="hattr" data-key="' + key + '" data-val="' + val + '" aria-pressed="' + (hh[key] === val) + '">' +
-          (key === 't' ? esc(types[val].n) : HOUSE_CHIP[key][val]) + '</button>').join('') +
-        (key === 't' ? '<button type="button" class="chip kitlink" data-ed="kit">Конструктор домов…</button>' : '')).join('');
+        (key === 't' && own ? '<button type="button" class="chip" data-ed="kit" aria-pressed="true" title="Свой вид из конструктора домов">Свой вид</button>' : '') +
+        vals[key].map(val => '<button type="button" class="chip" data-ed="hattr" data-key="' + key + '" data-val="' + val + '" aria-pressed="' + (hh[key] === val && !(key === 't' && own)) + '">' +
+          (key === 't' ? esc(types[val].n) : key === 'rf' && val === 'type' && own ? 'Как нарисована' : HOUSE_CHIP[key][val]) + '</button>').join('') +
+        (key === 't' ? '<button type="button" class="chip kitlink" data-ed="kit">' + (sh ? 'Нарисовать этот дом…' : 'Конструктор домов…') + '</button>' : '')).join('');
+    }
+    /* поселение и постройки: какие дома там ставить условно (несколько — вперемешку) */
+    const sm = sa && (sa.k === 'v' || sa.k === 'b');
+    editMix.hidden = !sm;
+    if (sm) {
+      const types = kitTypes(), cur = (sa.mix || []).filter(id => types[id]);
+      editMix.innerHTML = '<b>Дома здесь в 3D (несколько — вперемешку)</b>' +
+        '<button type="button" class="chip" data-ed="mix" data-val="" aria-pressed="' + !cur.length + '">Как обычно</button>' +
+        Object.keys(types).map(id => '<button type="button" class="chip" data-ed="mix" data-val="' + id + '" aria-pressed="' + cur.includes(id) + '">' +
+          esc(types[id].n) + '</button>').join('');
     }
     editName.hidden = !(m === 'street' || ss || m === 'view');
     editName.placeholder = m === 'view' ? 'Название точки, например «У кирхи»' : 'Название улицы, если известно';
@@ -5709,8 +5905,10 @@ if (!window.L) {
       editText.innerHTML = '<b>Точка обзора' + (sv.n ? ' «' + esc(sv.n) + '»' : '') + '</b> — смотрит на ' + compass(sv.az) + '.';
       editBtns.innerHTML = btn('look3d', 'Посмотреть в 3D', 'primary') + btn('delete', 'Удалить') + btn('close', 'Закрыть');
     } else if (sa) {
-      editText.innerHTML = '<b>' + (sh ? esc(typeOf(sa.h.t).n) : KINDS[sa.k].name) + '</b> — ' + (sa.id[0] === 'a' ? 'автоматическая разметка' : 'ваша разметка') +
-        '.<small>' + (sh ? 'Тип, этажи, крышу и источник можно поменять.' : 'Нажмите другой цвет, чтобы перекрасить.') + '</small>';
+      editText.innerHTML = '<b>' + (sh ? (sa.h.d ? 'Свой дом (на основе «' + esc(typeOf(sa.h.t).n) + '»)' : esc(typeOf(sa.h.t).n)) : KINDS[sa.k].name) + '</b> — ' +
+        (sa.id[0] === 'a' ? 'автоматическая разметка' : 'ваша разметка') + '.<small>' +
+        (sh ? 'Тип, этажи, крышу и источник можно поменять, а в конструкторе — нарисовать этот дом по-своему.'
+          : 'Нажмите другой цвет, чтобы перекрасить.' + (sm ? ' Ниже — какие дома ставить здесь в 3D.' : '')) + '</small>';
       editBtns.innerHTML = btn('delete', 'Удалить') + btn('close', 'Закрыть');
     } else if (ss) {
       editText.innerHTML = '<b>Улица' + (ss.n ? ' «' + esc(ss.n) + '»' : '') + '.</b><small>Название можно поменять.</small>';
@@ -5930,6 +6128,7 @@ if (!window.L) {
       id = newId('u');
       edits.del.push(a.id);
       edits.add.push({id, k, rs: a.rings.map(r => Array.from(r, r10))});
+      if (a.mix && (k === 'v' || k === 'b')) edits.mix[id] = a.mix.slice();   /* выбор домов участка — за ним */
     }
     editsChanged();
     reselect({area: id});
@@ -5942,6 +6141,7 @@ if (!window.L) {
     const id = (t.area || t.street || t.view).id, list = t.area ? edits.add : t.street ? edits.st : edits.vp, i = list.findIndex(x => x.id === id);
     if (i >= 0) list.splice(i, 1);
     else edits.del.push(id);
+    delete edits.mix[id];
     editsChanged();
     reselect(null);
   }
@@ -5965,27 +6165,49 @@ if (!window.L) {
     toast('Название сохранено.', 2000);
   }
 
+  /* записать дом: ваш — на месте, из файла — копией с новым номером (файл не трогаем) */
+  function putHouse(a, h) {
+    const mine = edits.add.find(x => x.id === a.id);
+    if (mine) {
+      mine.h = h;
+      return a.id;
+    }
+    const id = newId('u');
+    edits.del.push(a.id);
+    edits.add.push({id, k: 'h', rs: a.rings.map(r => Array.from(r, r10)), h});
+    return id;
+  }
+  /* тип выбирают «как есть»: свой вид дома уходит, крыша и этажи — как у типа; нажать тип, который уже стоит, — ничего не менять */
   function setHouseAttr(key, raw) {
-    const val = key === 'fl' ? Number(raw) : raw, a = ed.sel && ed.sel.area;
+    const val = key === 'fl' ? Number(raw) : raw, a = ed.sel && ed.sel.area, cur = a && a.k === 'h' ? a.h : ed.house;
+    if (key === 't' ? val === cur.t && !cur.d : cur[key] === val) return;
+    const patch = key === 't' ? {t: val, fl: tplFloors(typeOf(val)), rf: 'type'} : {[key]: val};
     if (!(a && a.k === 'h')) {
-      ed.house = Object.assign({}, ed.house, {[key]: val});
+      ed.house = Object.assign({}, ed.house, patch);
       store('editHouse', JSON.stringify(ed.house));
       renderEdit();
       return;
     }
-    if (a.h[key] === val) return;
+    const h = Object.assign({}, a.h, patch);
+    if (key === 't') delete h.d;
     pushUndo();
-    const mine = edits.add.find(x => x.id === a.id);
-    let id = a.id;
-    if (mine) {
-      mine.h = Object.assign({}, mine.h, {[key]: val});
-    } else {
-      id = newId('u');
-      edits.del.push(a.id);
-      edits.add.push({id, k: 'h', rs: a.rings.map(r => Array.from(r, r10)), h: Object.assign({}, a.h, {[key]: val})});
-    }
+    const id = putHouse(a, h);
     editsChanged();
     reselect({area: id});
+  }
+  /* «Дома здесь»: тип — добавить или убрать из выбора, «Как обычно» — снять выбор; то же, что в файле, — не правка */
+  function setMix(val) {
+    const a = ed.sel && ed.sel.area;
+    if (!a) return;
+    const types = kitTypes(), cur = (a.mix || []).filter(id => types[id]);
+    const list = !val ? [] : cur.includes(val) ? cur.filter(id => id !== val) : cur.concat(val);
+    if (JSON.stringify(list) === JSON.stringify(cur)) return;
+    const f = fileLayer.areas.find(x => x.id === a.id), was = (f && f.mix) || [];
+    pushUndo();
+    if (JSON.stringify(list) === JSON.stringify(was)) delete edits.mix[a.id];
+    else edits.mix[a.id] = list;
+    editsChanged();
+    reselect({area: a.id});
   }
 
   function toggleAuto(b) {
@@ -6029,9 +6251,11 @@ if (!window.L) {
       }
     } else if (a === 'hattr') {
       setHouseAttr(t.dataset.key, t.dataset.val);
+    } else if (a === 'mix') {
+      setMix(t.dataset.val);
     } else if (a === 'kit') {
-      const hh = ed.sel && ed.sel.area && ed.sel.area.k === 'h' ? ed.sel.area.h : ed.house;
-      openKit(hh.t);
+      const sel = ed.sel && ed.sel.area && ed.sel.area.k === 'h' ? ed.sel.area : null;
+      openKit(sel ? sel.h.t : ed.house.t, sel ? sel.id : null);
     } else if (a === 'look3d') {
       if (ed.sel && ed.sel.view) open3D(ed.sel.view);
     } else if (a === 'area' || a === 'street' || a === 'house' || a === 'view') {

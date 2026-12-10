@@ -183,5 +183,48 @@ test('house types: built-ins are complete; bad values fall back; your types and 
   for (const id of Object.keys(m3)) assert.deepStrictEqual(m3[id], rest.includes(id) ? file.types[id] : L.BUILTIN_TYPES[id], id);
 });
 
+test('a house of its own: the design is kept whole, survives copying, merging and baking, and does not touch the type', () => {
+  const own = Object.assign({}, L.BUILTIN_TYPES.izba, {walls: 'brick', wc: '#9e4b36', roof: 'hip', pitch: 33, use: ['village'], bogus: 1});
+  const e = L.cleanEdits({layer1739edits: 1, add: [{id: 'uown1', k: 'h', rs: [square(950, 600, 4)], h: {t: 'izba', fl: 2, rf: 'type', src: 'guess', d: own}},
+    {id: 'uown2', k: 'h', rs: [square(960, 600, 4)], h: {t: 'izba', fl: 1, rf: 'type', src: 'guess', d: 'junk'}}]}, file);
+  const h1 = e.add[0].h, h2 = e.add[1].h;
+  assert.strictEqual(h1.d.walls, 'brick');
+  assert.strictEqual(h1.d.pitch, 33);
+  assert.deepStrictEqual(h1.d.use, []);                                          // a single house is never put anywhere by itself
+  assert(!('bogus' in h1.d));
+  assert(!('d' in h2));                                                          // not a design — the house simply follows its type
+  assert.deepStrictEqual(Object.keys(e.types), []);                              // the izba type is untouched
+  const m = L.mergeLayer(file, e), a1 = m.areas.find(a => a.id === 'uown1');
+  assert.deepStrictEqual(a1.h.d, h1.d);
+  assert.deepStrictEqual(m.types.izba, file.types.izba || L.BUILTIN_TYPES.izba);
+  const again = L.cleanEdits(L.parseEditsText('text ' + L.editsText(e) + ' text'), file);
+  assert.deepStrictEqual(again.add[0].h, h1);
+  const baked = applyEdits(JSON.parse(JSON.stringify(raw)), e), file2 = L.parseLayerFile(baked);
+  assert.deepStrictEqual(file2.areas.find(a => a.id === 'uown1').h, h1);
+  assert.strictEqual(L.editsCount(L.cleanEdits(e, file2)), 0);
+});
+
+test('which houses an area gets: chosen types survive merging and baking; «как обычно» undoes a choice; a gone area forgets it', () => {
+  const v = file.areas.find(a => a.k === 'v'), b = file.areas.find(a => a.k === 'b');
+  const e = L.cleanEdits({layer1739edits: 1, add: [{id: 'umix1', k: 'v', rs: [square(900, 650, 30)]}],
+    mix: {[v.id]: ['izba', 'barn', 'izba', 'BAD', 'tq1w2e3'], umix1: ['brick'], [b.id]: [], nosuch: ['izba']}}, file);
+  assert.deepStrictEqual(e.mix, {[v.id]: ['izba', 'barn', 'tq1w2e3'], umix1: ['brick']});   // duplicates and bad ids dropped; empty over nothing — no edit
+  assert.strictEqual(L.editsCount(e), 1 + 2);
+  const m = L.mergeLayer(file, e);
+  assert.deepStrictEqual(m.areas.find(a => a.id === v.id).mix, ['izba', 'barn', 'tq1w2e3']);
+  assert.deepStrictEqual(m.areas.find(a => a.id === 'umix1').mix, ['brick']);
+  assert.strictEqual(m.areas.find(a => a.id === b.id).mix, file.areas.find(a => a.id === b.id).mix);
+  const baked = applyEdits(JSON.parse(JSON.stringify(raw)), e), file2 = L.parseLayerFile(baked);
+  assert.deepStrictEqual(baked.mix[v.id], ['izba', 'barn', 'tq1w2e3']);
+  assert.deepStrictEqual(file2.areas.find(a => a.id === 'umix1').mix, ['brick']);
+  assert.strictEqual(L.editsCount(L.cleanEdits(e, file2)), 0);                  // all of it is in the file now
+  // «как обычно» over a choice in the file, and deleting an area with a choice
+  const e2 = L.cleanEdits({layer1739edits: 1, mix: {[v.id]: []}, del: ['umix1']}, file2);
+  assert.deepStrictEqual(e2.mix, {[v.id]: []});
+  assert.strictEqual(L.mergeLayer(file2, e2).areas.find(a => a.id === v.id).mix, null);
+  const baked2 = applyEdits(JSON.parse(JSON.stringify(baked)), e2);
+  assert.strictEqual(baked2.mix, undefined);
+});
+
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
 process.exit(failures ? 1 : 0);
