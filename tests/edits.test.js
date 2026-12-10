@@ -226,5 +226,40 @@ test('which houses an area gets: chosen types survive merging and baking; «ка
   assert.strictEqual(baked2.mix, undefined);
 });
 
+test('roads, crops and bridges: kept through cleaning, merging and baking; bad values become the plain ones; deleting works', () => {
+  const o = file.areas.find(a => a.k === 'o');
+  const e = L.cleanEdits({layer1739edits: 1,
+    st: [{id: 'sr1', n: 'Мощёная', p: [900, 600, 930, 600], r: 'stone'}, {id: 'sr2', n: '', p: [900, 620, 930, 620], r: 'asphalt'}, {id: 'sr3', p: [900, 640, 930, 640], r: 'planks'}],
+    add: [{id: 'uog1', k: 'o', rs: [square(950, 650, 20)]}],
+    crop: {uog1: 'cabbage', [o.id]: 'potato', sr1: 'peas', nosuch: 'tomato', [file.areas.find(a => a.k === 'v').id]: 'banana'},
+    br: [{id: 'bb1', t: 'stone', p: [910, 610, 920, 612]}, {id: 'bb2', t: 'golden', p: [911, 611, 921, 613]}, {id: 'bb3', t: 'log', p: [910, 610]}]}, file);
+  assert.deepStrictEqual(e.st.map(x => x.r), ['stone', 'earth', 'planks']);       // unknown surface → plain earth
+  assert.deepStrictEqual(e.crop, {uog1: 'cabbage', [o.id]: 'potato'});            // a street, a gone area and a bad crop are dropped
+  assert.deepStrictEqual(e.br.map(b => [b.id, b.t]), [['bb1', 'stone'], ['bb2', 'log']]);   // unknown kind → log; one end only → dropped
+  const m = L.mergeLayer(file, e);
+  assert.strictEqual(m.streets.find(x => x.id === 'sr1').r, 'stone');
+  assert(file.streets.every(x => x.r === 'earth'));                               // streets in the file without a surface are earth
+  assert.strictEqual(m.areas.find(a => a.id === 'uog1').crop, 'cabbage');
+  assert.strictEqual(m.areas.find(a => a.id === o.id).crop, 'potato');
+  assert.deepStrictEqual(m.bridges.map(b => b.id), ['bb1', 'bb2']);
+  const baked = applyEdits(JSON.parse(JSON.stringify(raw)), e), file2 = L.parseLayerFile(baked);
+  assert.deepStrictEqual(baked.s.find(x => x[0] === 'sr1').slice(3), ['stone']);
+  assert.deepStrictEqual(baked.s.find(x => x[0] === 'sr2').length, 3);          // earth is not written
+  assert.strictEqual(file2.streets.find(x => x.id === 'sr3').r, 'planks');
+  assert.strictEqual(file2.areas.find(a => a.id === o.id).crop, 'potato');
+  assert.deepStrictEqual(file2.bridges.map(b => [b.id, b.t, b.p.map(Math.round)]), [['bb1', 'stone', [910, 610, 920, 612]], ['bb2', 'log', [911, 611, 921, 613]]]);
+  assert.strictEqual(L.editsCount(L.cleanEdits(e, file2)), 0);
+  // «как обычно» over a crop in the file; deleting a bridge from the file
+  const e2 = L.cleanEdits({layer1739edits: 1, crop: {[o.id]: ''}, del: ['bb1']}, file2);
+  assert.deepStrictEqual(e2.crop, {[o.id]: ''});
+  const m2 = L.mergeLayer(file2, e2);
+  assert.strictEqual(m2.areas.find(a => a.id === o.id).crop, null);
+  assert.deepStrictEqual(m2.bridges.map(b => b.id), ['bb2']);
+  const baked2 = applyEdits(JSON.parse(JSON.stringify(baked)), e2);
+  assert.strictEqual(baked2.crop && baked2.crop[o.id], undefined);
+  assert.deepStrictEqual(baked2.br.map(b => b[0]), ['bb2']);
+  assert.strictEqual(L.parseEditsText(L.editsText(e)).br.length, 2);
+});
+
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
 process.exit(failures ? 1 : 0);

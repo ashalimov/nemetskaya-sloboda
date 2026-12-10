@@ -22,10 +22,15 @@ function applyEdits(d, e) {
     d.vp.push(row);
   }
   if (!d.vp.length) delete d.vp;
-  d.s = (d.s || []).filter(s => !del.has(s[0]));
+  d.s = (d.s || []).filter(s => !del.has(s[0]));                   // улицы: [id, название, точки, дорога — у земли не пишется]
   for (const s of e.st || []) {
-    if (!d.s.some(x => x[0] === s.id)) d.s.push([s.id, s.n || '', s.p.map(x => Math.round(x * q))]);
+    if (!d.s.some(x => x[0] === s.id)) d.s.push([s.id, s.n || '', s.p.map(x => Math.round(x * q)), ...(s.r && s.r !== 'earth' ? [s.r] : [])]);
   }
+  d.br = (d.br || []).filter(b => !del.has(b[0]));                 // мосты: [id, вид, [x1, y1, x2, y2]]
+  for (const b of e.br || []) {
+    if (!d.br.some(x => x[0] === b.id)) d.br.push([b.id, b.t, b.p.map(x => Math.round(x * q))]);
+  }
+  if (!d.br.length) delete d.br;
   for (const [id, t] of Object.entries(e.types || {})) {          // типы домов из конструктора; null — убрать
     if (t === null) { if (d.types) delete d.types[id]; } else (d.types = d.types || {})[id] = t;
   }
@@ -35,6 +40,11 @@ function applyEdits(d, e) {
   }
   if (d.mix) for (const id of Object.keys(d.mix)) if (!d.f.some(f => f[0] === id)) delete d.mix[id];
   if (d.mix && !Object.keys(d.mix).length) delete d.mix;
+  for (const [id, c] of Object.entries(e.crop || {})) {            // что растёт на огороде; пусто — как обычно
+    if (c) (d.crop = d.crop || {})[id] = c; else if (d.crop) delete d.crop[id];
+  }
+  if (d.crop) for (const id of Object.keys(d.crop)) if (!d.f.some(f => f[0] === id)) delete d.crop[id];
+  if (d.crop && !Object.keys(d.crop).length) delete d.crop;
   return d;
 }
 
@@ -44,9 +54,11 @@ if (require.main === module) {
   const t = fs.readFileSync(editsPath, 'utf8');
   const e = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
   if (!e.layer1739edits) throw new Error('not an edits file');
-  const before = [d.f.length, (d.s || []).length, (d.vp || []).length, Object.keys(d.types || {}).length, Object.keys(d.mix || {}).length];
+  const before = [d.f.length, (d.s || []).length, (d.vp || []).length, Object.keys(d.types || {}).length, Object.keys(d.mix || {}).length,
+    (d.br || []).length, Object.keys(d.crop || {}).length];
   fs.writeFileSync(layerPath, JSON.stringify(applyEdits(d, e)));
   console.log(`areas ${before[0]} → ${d.f.length}, streets ${before[1]} → ${d.s.length}, views ${before[2]} → ${(d.vp || []).length}, ` +
-    `house types ${before[3]} → ${Object.keys(d.types || {}).length}, areas with chosen houses ${before[4]} → ${Object.keys(d.mix || {}).length}`);
+    `house types ${before[3]} → ${Object.keys(d.types || {}).length}, areas with chosen houses ${before[4]} → ${Object.keys(d.mix || {}).length}, ` +
+    `bridges ${before[5]} → ${(d.br || []).length}, gardens with crops ${before[6]} → ${Object.keys(d.crop || {}).length}`);
 }
 module.exports = {applyEdits};
