@@ -45,6 +45,11 @@ function applyEdits(d, e) {
   }
   if (d.crop) for (const id of Object.keys(d.crop)) if (!d.f.some(f => f[0] === id)) delete d.crop[id];
   if (d.crop && !Object.keys(d.crop).length) delete d.crop;
+  for (const [id, t] of Object.entries(e.trade || {})) {          // ремесло квартала; пусто — разные
+    if (t) (d.trade = d.trade || {})[id] = t; else if (d.trade) delete d.trade[id];
+  }
+  if (d.trade) for (const id of Object.keys(d.trade)) if (!d.f.some(f => f[0] === id)) delete d.trade[id];
+  if (d.trade && !Object.keys(d.trade).length) delete d.trade;
   return d;
 }
 
@@ -55,10 +60,11 @@ if (require.main === module) {
   const e = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
   if (!e.layer1739edits) throw new Error('not an edits file');
   const before = [d.f.length, (d.s || []).length, (d.vp || []).length, Object.keys(d.types || {}).length, Object.keys(d.mix || {}).length,
-    (d.br || []).length, Object.keys(d.crop || {}).length];
+    (d.br || []).length, Object.keys(d.crop || {}).length, Object.keys(d.trade || {}).length];
   fs.writeFileSync(layerPath, JSON.stringify(applyEdits(d, e)));
   console.log(`areas ${before[0]} → ${d.f.length}, streets ${before[1]} → ${d.s.length}, views ${before[2]} → ${(d.vp || []).length}, ` +
     `house types ${before[3]} → ${Object.keys(d.types || {}).length}, areas with chosen houses ${before[4]} → ${Object.keys(d.mix || {}).length}, ` +
-    `bridges ${before[5]} → ${(d.br || []).length}, gardens with crops ${before[6]} → ${Object.keys(d.crop || {}).length}`);
+    `bridges ${before[5]} → ${(d.br || []).length}, gardens with crops ${before[6]} → ${Object.keys(d.crop || {}).length}, ` +
+    `quarters with a trade ${before[7]} → ${Object.keys(d.trade || {}).length}`);
 }
 module.exports = {applyEdits};

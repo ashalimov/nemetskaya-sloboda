@@ -5,7 +5,7 @@ const assert = require('assert');
 const html = fs.readFileSync(process.argv[2], 'utf8');
 const cut = (a, b) => html.slice(html.indexOf(a), html.indexOf(b));
 const code = cut('/* MATH-BEGIN', '/* MATH-END */') + cut('/* LAYER-BEGIN', '/* LAYER-END */');
-const L = new Function('"use strict";\n' + code + '\nreturn {PLAN, parseLayerFile, cleanEdits, mergeLayer, editsText, parseEditsText, editsCount, noEdits, cleanType, BUILTIN_TYPES, KIT, KIT_NUM};')();
+const L = new Function('"use strict";\n' + code + '\nreturn {PLAN, parseLayerFile, cleanEdits, mergeLayer, editsText, parseEditsText, editsCount, noEdits, cleanType, BUILTIN_TYPES, KIT, KIT_NUM, TRADES};')();
 const {applyEdits} = require(require('path').resolve('tools/apply_edits.js'));
 const raw = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
 const file = L.parseLayerFile(raw);
@@ -127,7 +127,7 @@ test('«Запомнить вид»: a viewpoint may look up or down; the tilt s
 
 test('house types: built-ins are complete; bad values fall back; your types and changes survive copying, merging and baking', () => {
   const ids = Object.keys(L.BUILTIN_TYPES);
-  assert.deepStrictEqual(ids, ['izba', 'euro', 'brick', 'stone', 'barn']);
+  assert.deepStrictEqual(ids, ['izba', 'euro', 'artel', 'brick', 'stone', 'barn']);
   for (const id of ids) {
     const t = L.BUILTIN_TYPES[id];
     assert.deepStrictEqual(L.cleanType(t, t), t, id + ' is already clean');
@@ -259,6 +259,46 @@ test('roads, crops and bridges: kept through cleaning, merging and baking; bad v
   assert.strictEqual(baked2.crop && baked2.crop[o.id], undefined);
   assert.deepStrictEqual(baked2.br.map(b => b[0]), ['bb2']);
   assert.strictEqual(L.parseEditsText(L.editsText(e)).br.length, 2);
+});
+
+test('masters\' houses and quarters: a garden and a sign in a type; a quarter\'s trade and apothecary herbs survive cleaning, merging and baking', () => {
+  const artel = L.BUILTIN_TYPES.artel;
+  assert.strictEqual(artel.garden, 'flowers');
+  assert.strictEqual(artel.sign, 'any');
+  assert.deepStrictEqual(artel.use, ['sloboda']);
+  assert(['izba', 'euro', 'brick', 'stone', 'barn'].every(id => L.BUILTIN_TYPES[id].garden === 'none' && L.BUILTIN_TYPES[id].sign === 'none'));
+  // an old type without the new fields keeps working: they come from the base
+  const old = L.cleanType({n: 'Старый', walls: 'board'}, L.BUILTIN_TYPES.izba);
+  assert.strictEqual(old.garden, 'none');
+  const own = L.cleanType(Object.assign({}, artel, {sign: 'jeweler', garden: 'roses'}), artel);
+  assert.strictEqual(own.sign, 'jeweler');
+  assert.strictEqual(own.garden, 'flowers');                                     // unknown value → base
+  assert.strictEqual(L.cleanType({sign: 'banker'}, artel).sign, 'any');
+  assert.strictEqual(L.TRADES.length, 11);
+  // a house of this type, a quarter of such houses, a changed «Дом мастера» — all survive cleaning (the id is a built-in one)
+  const ea = L.cleanEdits({layer1739edits: 1, add: [{id: 'uh9', k: 'h', rs: [square(950, 650, 4)], h: {t: 'artel', fl: 2, rf: 'type', src: 'guess'}}],
+    mix: {[file.areas.find(a => a.k === 'v').id]: ['artel', 'euro']}, types: {artel: Object.assign({}, artel, {sign: 'baker'})}}, file);
+  assert.strictEqual(ea.add[0].h.t, 'artel');
+  assert.deepStrictEqual(Object.values(ea.mix)[0], ['artel', 'euro']);
+  assert.strictEqual(ea.types.artel.sign, 'baker');
+  const v = file.areas.find(a => a.k === 'v'), b = file.areas.find(a => a.k === 'b'), o = file.areas.find(a => a.k === 'o');
+  const e = L.cleanEdits({layer1739edits: 1, add: [{id: 'uq1', k: 'v', rs: [square(950, 650, 20)]}],
+    trade: {uq1: 'tanner', [v.id]: 'jeweler', [b.id]: 'banker', nosuch: 'baker'}, crop: {[o.id]: 'herbs'}}, file);
+  assert.deepStrictEqual(e.trade, {uq1: 'tanner', [v.id]: 'jeweler'});          // unknown trade → «разные», as in the file — no edit; gone area dropped
+  assert.strictEqual(L.editsCount(e), 1 + 2 + 1);
+  const m = L.mergeLayer(file, e);
+  assert.strictEqual(m.areas.find(a => a.id === 'uq1').trade, 'tanner');
+  assert.strictEqual(m.areas.find(a => a.id === v.id).trade, 'jeweler');
+  assert.strictEqual(m.areas.find(a => a.id === o.id).crop, 'herbs');
+  const baked = applyEdits(JSON.parse(JSON.stringify(raw)), e), file2 = L.parseLayerFile(baked);
+  assert.deepStrictEqual(baked.trade, {uq1: 'tanner', [v.id]: 'jeweler'});
+  assert.strictEqual(file2.areas.find(a => a.id === v.id).trade, 'jeweler');
+  assert.strictEqual(file2.areas.find(a => a.id === o.id).crop, 'herbs');
+  assert.strictEqual(L.editsCount(L.cleanEdits(e, file2)), 0);                   // baked edits are not counted twice
+  const e2 = L.cleanEdits({layer1739edits: 1, trade: {[v.id]: ''}, del: ['uq1']}, file2);
+  const baked2 = applyEdits(JSON.parse(JSON.stringify(baked)), e2);
+  assert.strictEqual(baked2.trade, undefined);                                   // «разные» over the file, and a deleted quarter forgets its trade
+  assert.strictEqual(L.parseEditsText(L.editsText(e)).trade.uq1, 'tanner');
 });
 
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
