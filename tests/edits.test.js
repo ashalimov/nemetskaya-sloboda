@@ -179,7 +179,7 @@ test('house types: built-ins are complete; bad values fall back; your types and 
   if (rest.length) sameSet(Object.keys(baked2.types), rest);
   else assert.strictEqual(baked2.types, undefined);                             // nothing left — no "types" in the file
   const m3 = L.mergeLayer(L.parseLayerFile(baked2), L.noEdits()).types;
-  sameSet(Object.keys(m3), Object.keys(L.BUILTIN_TYPES));
+  sameSet(Object.keys(m3), [...new Set([...Object.keys(L.BUILTIN_TYPES), ...rest])]);   // your own types already in the file stay
   for (const id of Object.keys(m3)) assert.deepStrictEqual(m3[id], rest.includes(id) ? file.types[id] : L.BUILTIN_TYPES[id], id);
 });
 
