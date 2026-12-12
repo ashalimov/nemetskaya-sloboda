@@ -76,14 +76,14 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--brick);back
 .toast{position:fixed;z-index:1200;left:50%;top:calc(env(safe-area-inset-top,0px) + 76px);transform:translateX(-50%);width:min(92vw,460px);padding:12px 14px;border-radius:12px;background:var(--ink);color:var(--paper);font-size:15px;box-shadow:var(--shade);opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.show{opacity:1;pointer-events:auto}
 .toast a{color:inherit}
-.leaflet-bottom{bottom:calc(env(safe-area-inset-bottom,0px) + 70px)}
+.leaflet-bottom{bottom:calc(env(safe-area-inset-bottom,0px) + 70px + var(--dk,0px))}
 .leaflet-container .plan1739{max-width:none!important;max-height:none!important;pointer-events:none}
 .cross{position:fixed;z-index:950;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;pointer-events:none}
 .cross::before,.cross::after{content:"";position:absolute;background:#111;box-shadow:0 0 0 2px #fff}
 .cross::before{left:23px;top:0;width:2px;height:48px}
 .cross::after{top:23px;left:0;width:48px;height:2px}
 .cross i{position:absolute;left:16px;top:16px;width:16px;height:16px;border-radius:50%;border:2px solid #111;box-shadow:0 0 0 2px #fff, inset 0 0 0 2px #fff}
-.calib{position:fixed;z-index:1000;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 70px);padding:12px 14px}
+.calib{position:fixed;z-index:1000;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 70px + var(--dk,0px));padding:12px 14px}
 .calib[hidden],.cross[hidden]{display:none}
 .calib p{margin:0 0 6px;font-size:15px;line-height:1.4}
 .calib small{display:block;margin:0 0 10px;color:var(--muted);font-size:13px}
@@ -103,12 +103,12 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--brick);back
 body.calibrating .place{pointer-events:none!important}
 body.calibrating .place .pin{opacity:.55}
 .toast .btn{display:block;min-height:38px;margin:8px 0 0;background:var(--paper);color:var(--ink);box-shadow:none}
-@media (max-width:899px){body.calibrating .leaflet-bottom{bottom:calc(env(safe-area-inset-bottom,0px) + 78px + var(--calibH,170px))}}
+@media (max-width:899px){body.calibrating .leaflet-bottom{bottom:calc(env(safe-area-inset-bottom,0px) + 78px + var(--dk,0px) + var(--calibH,170px))}}
 @media (min-width:900px){.calib{left:16px;right:auto;width:520px;bottom:84px}}
-.lay{position:fixed;z-index:990;left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 72px);display:flex;align-items:center;gap:8px}
+.lay{position:fixed;z-index:990;left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 72px + var(--dk,0px));display:flex;align-items:center;gap:8px}
 .lay i{width:14px;height:14px;border-radius:4px;background:linear-gradient(135deg,#e8bf55 0 50%,#3f8a3e 50% 100%);box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
 .lay[aria-pressed=true]{background:var(--brick);color:#fff}
-.key1739{position:fixed;z-index:990;left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 126px);display:grid;gap:5px;padding:10px 12px;font-size:13px;line-height:1.2}
+.key1739{position:fixed;z-index:990;left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 126px + var(--dk,0px));display:grid;gap:5px;padding:10px 12px;font-size:13px;line-height:1.2}
 .lay[hidden],.key1739[hidden]{display:none}
 .key1739 span{display:flex;align-items:center;gap:8px}
 .key1739 i{width:14px;height:14px;border-radius:4px;flex:none;opacity:.85}
@@ -119,7 +119,7 @@ body.calibrating .lay,body.calibrating .key1739,body.editing .lay,body.editing .
 body.whatopen .key1739{visibility:hidden}
 body.editing .place{pointer-events:none!important}
 body.editing .place .pin{opacity:.55}
-@media (max-width:899px){body.editing .leaflet-bottom{bottom:calc(env(safe-area-inset-bottom,0px) + 78px + var(--calibH,170px))}}
+@media (max-width:899px){body.editing .leaflet-bottom{bottom:calc(env(safe-area-inset-bottom,0px) + 78px + var(--dk,0px) + var(--calibH,170px))}}
 .kinds{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
 .kinds[hidden]{display:none}
 .kinds.house{gap:4px 6px}
@@ -169,6 +169,16 @@ body.v3dopen .toast{z-index:1600;top:calc(env(safe-area-inset-top,0px) + 84px)}
 .v3d-acts{display:flex;flex-wrap:wrap;gap:8px}
 .v3d-acts .btn{display:inline-flex;align-items:center;gap:6px}
 .v3d-acts svg{width:16px;height:16px;fill:currentColor;flex:none}
+/* вид сверху: вместо ▲ ▼ — ближе, дальше, повернуть, наклон; «Пройтись здесь» вместо «Запомнить вид» и «Для ИИ» */
+.v3d-bird{position:absolute;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 64px);display:none;grid-template-columns:48px 48px;gap:8px}
+.v3d-bird .btn{width:48px;height:48px;padding:0;font-size:20px;justify-content:center}
+.v3d-bird .btn.wide{grid-column:1 / 3;width:auto;font-size:14px}
+.v3d.bird .v3d-bird{display:grid}
+.v3d.bird .v3d-walk{display:none}
+.v3d.bird .v3d-foot{right:128px}
+.v3d .v3d-acts .bird-only,.v3d.bird .v3d-acts .no-bird,.v3d.gps .v3d-acts .no-gps{display:none}
+.v3d.bird .v3d-acts .bird-only{display:inline-flex}
+.v3d.bird canvas{touch-action:none}
 .v3d-ai{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top,0px) + 12px) 12px calc(env(safe-area-inset-bottom,0px) + 12px);background:rgba(29,26,22,.45)}
 .v3d-ai[hidden]{display:none}
 .v3d-ai-card{width:100%;max-width:620px;max-height:100%;overflow:auto;padding:14px;border-radius:16px;background:#fffbe9;color:#1d1a16;font:15px/1.35 "PT Sans",system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.25)}
@@ -253,6 +263,8 @@ body.kitopen .toast.show{pointer-events:none}  /* подсказки конст�
   .sheet{left:auto;right:16px;bottom:16px;width:420px;border-radius:20px;max-height:calc(100vh - 32px)}
 }
 @media (max-width:420px){.title h1{font-size:17px}.title p{display:none}.btn{padding:0 12px}}
+/* телефон: ползунок «сегодня — 1739» — над кнопками во всю ширину, кнопки — вторым рядом; всё, что стоит над нижней панелью, — выше на этот ряд */
+@media (max-width:520px){:root{--dk:52px}.dock{flex-wrap:wrap;row-gap:8px}.dock .fade{flex:1 1 100%;min-height:44px}.dock>.btn{flex:1 1 auto}}
 @media (prefers-reduced-motion:reduce){.sheet,.toast{transition:none}}
 </style>
 </head>
@@ -275,6 +287,7 @@ body.kitopen .toast.show{pointer-events:none}  /* подсказки конст�
     <span><b>1739</b></span>
   </label>
   <button class="btn ar" id="btn3D" type="button" aria-pressed="false" title="3D: нажмите на карту — и окажетесь там; с включённым «Где я» — прогулка по GPS">3D</button>
+  <button class="btn ar" id="btnBird" type="button" title="Вид сверху: полетать над слободой, приблизиться, посмотреть на всё сразу">Сверху</button>
   <button class="btn ar" id="btnAR" type="button" title="Пробное AR: слобода поверх камеры телефона">AR</button>
   <button class="btn me" id="btnMe" type="button"><i></i>Где я</button>
 </div>
@@ -314,10 +327,19 @@ body.kitopen .toast.show{pointer-events:none}  /* подсказки конст�
     <button class="btn primary" type="button" data-v3="close">Закрыть</button>
   </div>
   <div class="v3d-walk"><button class="btn" type="button" data-v3="fwd" aria-label="Шаг вперёд">▲</button><button class="btn" type="button" data-v3="back" aria-label="Шаг назад">▼</button></div>
+  <div class="v3d-bird" role="group" aria-label="Вид сверху">
+    <button class="btn" type="button" data-v3="birdin" aria-label="Ближе" title="Ближе">+</button>
+    <button class="btn" type="button" data-v3="birdout" aria-label="Дальше" title="Дальше">−</button>
+    <button class="btn" type="button" data-v3="birdleft" aria-label="Повернуть влево" title="Повернуть влево">⟲</button>
+    <button class="btn" type="button" data-v3="birdright" aria-label="Повернуть вправо" title="Повернуть вправо">⟳</button>
+    <button class="btn wide" type="button" data-v3="birdtilt" title="Наклон: почти сверху, под углом, почти над землёй">Наклон</button>
+  </div>
   <div class="v3d-foot">
     <div class="v3d-acts">
-      <button class="btn" type="button" data-v3="remember" title="Точка обзора переедет сюда и будет смотреть так же"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>Запомнить вид</button>
-      <button class="btn" type="button" data-v3="ai" title="Кадр, глубина, «что где» и подсказка для модели"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3l1.9 5.1L17 10l-5.1 1.9L10 17l-1.9-5.1L3 10l5.1-1.9zM18 14l.9 2.1L21 17l-2.1.9L18 20l-.9-2.1L15 17l2.1-.9z"/></svg>Для ИИ</button>
+      <button class="btn bird-only" type="button" data-v3="birdwalk" title="Спуститься на землю и пройтись — там, где сейчас середина кадра">Пройтись здесь</button>
+      <button class="btn no-bird no-gps" type="button" data-v3="birdup" title="Подняться и посмотреть сверху на всё вокруг">Сверху</button>
+      <button class="btn no-bird" type="button" data-v3="remember" title="Точка обзора переедет сюда и будет смотреть так же"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>Запомнить вид</button>
+      <button class="btn no-bird" type="button" data-v3="ai" title="Кадр, глубина, «что где» и подсказка для модели"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3l1.9 5.1L17 10l-5.1 1.9L10 17l-1.9-5.1L3 10l5.1-1.9zM18 14l.9 2.1L21 17l-2.1.9L18 20l-.9-2.1L15 17l2.1-.9z"/></svg>Для ИИ</button>
       <button class="btn" type="button" data-v3="save">Сохранить кадр</button>
       <button class="btn" type="button" data-v3="kit" title="Конструктор домов: из чего стены, какая крыша, окна, крыльцо"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z"/></svg>Дома</button>
       <button class="btn gps-only" type="button" data-v3="arreset" title="Убрать сдвиг и поворот, которыми вы поправляли GPS и компас">Сброс поправок</button>
@@ -3272,7 +3294,13 @@ if (!window.L) {
 
   /* Растр земли: в каждой клетке — вид участка (KIDX) или 0 — улица. Для улиц — D, расстояние до ближайшего участка,
      и Rg, расстояние до «хребта» улицы: посередине каждой улицы идёт колея, ближе к заборам — трава. */
-  function groundRaster(areas, streams, roads) {
+  function groundRaster(areas, streams, roads, cell = 1) {
+    if (cell !== 1) {                               /* крупнее клетка (вид сверху: 2 м) — та же картина в клетках: всё делим на cell */
+      const sc = p => [p[0] / cell, p[1] / cell];
+      areas = areas.map(a => Object.assign({}, a, {rings: a.rings.map(r => r.map(sc))}));
+      streams = streams.map(x => Object.assign({}, x, {pts: x.pts.map(sc), w: x.w / cell}));
+      roads = (roads || []).map(x => Object.assign({}, x, {pts: x.pts.map(sc), w: x.w / cell}));
+    }
     const N = GW, K = new Uint8Array(N * N), S = new Uint8Array(N * N);
     const fill = (rings, fn) => {
       let z0 = Infinity, z1 = -Infinity;
@@ -3422,10 +3450,10 @@ if (!window.L) {
     }
     chamfer(Rg, k => !K[k]);
     const idx = (x, z) => {
-      const i = Math.floor(x + N / 2), j = Math.floor(z + N / 2);
+      const i = Math.floor(x / cell + N / 2), j = Math.floor(z / cell + N / 2);
       return i < 0 || j < 0 || i >= N || j >= N ? -1 : j * N + i;
     };
-    return {K, D, Rg, S, idx};
+    return {K, D, Rg, S, idx, cell};
   }
 
   /* Картина земли по растру: колея посередине улиц (с травой между колёсами), трава у заборов, дворы, сады, луга,
@@ -3620,15 +3648,16 @@ if (!window.L) {
 
   function build3D(T, view, opts) {
     const AR = !!(opts && opts.ar);              /* в AR вместо неба и земли — камера: участки полупрозрачные, границы — светящиеся ленты */
+    const BIRD = !!(opts && opts.bird);          /* вид сверху: сцена шире — дома и деревья до 720 м, земля-картина 2 × 2 км */
     const origin = (opts && opts.origin) || view;  /* отошли далеко — сцена пересобирается вокруг нового места */
     const [lat0, lon0] = warp.toMap(origin.p[0], origin.p[1]);
     const kx = 111320 * Math.cos(lat0 * Math.PI / 180), kz = 110574;
     const local = (lat, lon) => [(lon - lon0) * kx, -(lat - lat0) * kz];
     const P = (u, v) => { const q = warp.toMap(u, v); return local(q[0], q[1]); };
     const ringXZ = r => { const out = []; for (let i = 0; i < r.length; i += 2) out.push(P(r[i], r[i + 1])); return out; };
-    const R = 900, NEAR = 380;                     /* земля — до 900 м, дома и деревья — до 380 м */
+    const R = BIRD ? 1500 : 900, NEAR = BIRD ? 720 : 380;   /* земля — до 900 м, дома и деревья — до 380 м (сверху — шире) */
     /* условный дом не встаёт на точку обзора (и ближе 0,5 м к ней) — иначе вид открывался бы изнутри дома */
-    const VP = P(view.p[0], view.p[1]), onViewer = cs => [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]].some(([dx, dz]) => inPoly(cs, VP[0] + dx, VP[1] + dz));
+    const VP = BIRD ? [1e9, 1e9] : P(view.p[0], view.p[1]), onViewer = cs => [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]].some(([dx, dz]) => inPoly(cs, VP[0] + dx, VP[1] + dz));
     const boxDist = pts => {
       let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
       pts.forEach(p => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); });
@@ -3640,7 +3669,7 @@ if (!window.L) {
     };
     const scene = new T.Scene(), tex = makeTextures(T), disposables = Object.values(tex);
     scene.background = AR ? null : new T.Color(HORIZON);
-    scene.fog = AR ? null : new T.Fog(HORIZON, 60, 650);
+    scene.fog = AR ? null : BIRD ? new T.Fog(HORIZON, 900, 4500) : new T.Fog(HORIZON, 60, 650);
     const mat = (o, t, Kind) => {
       const K = Kind || T.MeshStandardMaterial;
       const m = new K(K === T.MeshStandardMaterial ? Object.assign({roughness: 0.9, metalness: 0}, o) : o);
@@ -3688,7 +3717,7 @@ if (!window.L) {
     /* Земля-картина: колея посередине улиц, трава у заборов, дворы, сады, огороды. Мелкая фактура — в шейдере, по метрам. */
     /* улицы из разметки: лентой 7 м, дорога — земля, брусчатка или доски */
     const roads = merged.streets.map(st => ({pts: ringXZ(st.pts), w: 7, r: st.r || 'earth'})).filter(x => boxDist(x.pts) < R);
-    const M = AR ? null : groundRaster(areas, streams, roads);
+    const M = AR ? null : groundRaster(areas, streams, roads, BIRD ? 2 : 1);
     if (!AR) {
       const gp = paintGround(T, M);
       disposables.push(gp.color, gp.cls);
@@ -3701,7 +3730,7 @@ if (!window.L) {
           .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= texture2D(detailMap, vWxz / 2.3).rgb * texture2D(detailMap, vWxz / 9.7).rgb * 2.6;');
       };
       gm.customProgramCacheKey = () => 'sloboda-ground';
-      const plane = flat(geo(new T.PlaneGeometry(GW, GW).rotateX(-Math.PI / 2)), gm, -2000, 'road');
+      const plane = flat(geo(new T.PlaneGeometry(GW * M.cell, GW * M.cell).rotateX(-Math.PI / 2)), gm, -2000, 'road');
       plane.userData.segMap = gp.cls;                         /* для карты «что где»: своя картинка классов */
     }
     const houses = [], mine = [];                                  /* занятые места: [x, z, радиус]; mine — ваши дома */
@@ -4551,10 +4580,17 @@ if (!window.L) {
     sun.shadow.bias = -0.0005;
     sun.shadow.normalBias = 0.02;
     scene.add(sun, sun.target);
+    let sunK = 1;                                  /* вид сверху: тени — на всё, что видно (чем выше, тем шире и мягче) */
     const follow = (x, z) => {
       sky.position.set(x, 0, z);
-      sun.position.set(x + SUN[0], SUN[1], z + SUN[2]);
+      sun.position.set(x + SUN[0] * sunK, SUN[1] * sunK, z + SUN[2] * sunK);
       sun.target.position.set(x, 0, z);
+    };
+    const sunSpan = half => {
+      const h = Math.max(140, Math.min(1400, half));
+      sunK = Math.max(1, h / 140);
+      Object.assign(sun.shadow.camera, {left: -h, right: h, top: h, bottom: -h, near: 10, far: 700 * sunK});
+      sun.shadow.camera.updateProjectionMatrix();
     };
     follow(0, 0);
     /* под ногами: самый маленький участок, в который попадает точка; '' — улица или пустырь */
@@ -4577,7 +4613,7 @@ if (!window.L) {
       return best;
     };
     const toLL = (x, z) => [lat0 - z / kz, lon0 + x / kx];
-    return {scene, disposables, follow, feats, groundAt, areaAt, toLL, fromLL: local, plant, blocks: B.blocks, deckAt, roadAt,
+    return {scene, disposables, follow, sunSpan, feats, groundAt, areaAt, toLL, fromLL: local, plant, blocks: B.blocks, deckAt, roadAt,
       stats: {houses: houses.length, mine: mine.length, trees: trees.length, fences: fences.length, areas: areas.length}};
   }
 
@@ -4606,7 +4642,7 @@ if (!window.L) {
   function miniPlace() {
     if (v3.el.hidden) return;
     const H = v3.el.clientHeight, top = sel => { const r = $(sel).getBoundingClientRect(); return r.height ? r.top : H; };
-    const low = Math.min(top('#v3d .v3d-walk'), top('#v3d .v3d-foot')), bar = $('#v3d .v3d-bar').getBoundingClientRect().bottom;
+    const low = Math.min(top('#v3d .v3d-walk'), top('#v3d .v3d-bird'), top('#v3d .v3d-foot')), bar = $('#v3d .v3d-bar').getBoundingClientRect().bottom;
     mini.el.style.bottom = Math.max(0, Math.round(H - low + 10)) + 'px';
     mini.el.style.setProperty('--mini-room', Math.max(60, Math.round(low - bar - 20)) + 'px');
   }
@@ -4725,14 +4761,15 @@ if (!window.L) {
   });
 
   function open3D(view, opts) {
-    const isAR = !!(opts && opts.ar), isGPS = !!(opts && opts.gps);
+    const isAR = !!(opts && opts.ar), isGPS = !!(opts && opts.gps), isBird = !!(opts && opts.bird);
     if (v3.ctx) close3D();
     v3.view = view;
     v3.el.hidden = false;
     document.body.classList.add('v3dopen');
     $('#v3dLoad').hidden = false;
-    $('#v3dTitle').textContent = isAR ? 'Пробное AR' : isGPS ? 'Прогулка по GPS' : view.n ? '«' + view.n + '»' : view.id === 'tap' ? 'Прогулка' : 'Точка обзора';
-    if (!isAR) $('#v3dDir').textContent = isGPS ? 'Ищу вас по GPS…' : 'Смотрит на ' + compass(view.az);
+    $('#v3dTitle').textContent = isAR ? 'Пробное AR' : isGPS ? 'Прогулка по GPS' : isBird ? 'Вид сверху' : view.n ? '«' + view.n + '»' : view.id === 'tap' ? 'Прогулка' : 'Точка обзора';
+    if (!isAR) $('#v3dDir').textContent = isGPS ? 'Ищу вас по GPS…' : isBird ? 'Строю слободу целиком…' : 'Смотрит на ' + compass(view.az);
+    v3.el.classList.toggle('bird', isBird);
     threeLoad = threeLoad || import(THREE_URL);
     Promise.all([threeLoad, loadLayer()]).then(([T]) => {
       if (v3.view !== view) return;
@@ -4745,7 +4782,8 @@ if (!window.L) {
   }
 
   function start3D(T, view, opts) {
-    const canvas = $('#v3dCanvas'), AR = !!(opts && opts.ar), GPS = !!(opts && opts.gps), LIVE = AR || GPS;
+    const canvas = $('#v3dCanvas'), AR = !!(opts && opts.ar), GPS = !!(opts && opts.gps), LIVE = AR || GPS, BIRD = !!(opts && opts.bird) && !LIVE;
+    v3.el.classList.toggle('bird', BIRD);
     if (!v3.renderer) {
       try {
         /* alpha — чтобы в AR сквозь сцену была видна камера; в обычном 3D небо всё равно закрывает фон */
@@ -4764,7 +4802,7 @@ if (!window.L) {
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.toneMapping = T.ACESFilmicToneMapping;         /* как у фотоаппарата: мягкие света и тени */
     renderer.toneMappingExposure = 1.05;
-    const {scene, disposables, follow, stats, feats, groundAt, areaAt, toLL, fromLL, plant, blocks, deckAt, roadAt} = build3D(T, view, opts);
+    const {scene, disposables, follow, sunSpan, stats, feats, groundAt, areaAt, toLL, fromLL, plant, blocks, deckAt, roadAt} = build3D(T, view, opts);
     if (opts && opts.aim) view.az = aimAz(feats);           /* попали сюда с карты — смотреть туда, где рядом больше домов */
     if (!v3.env) {                                           /* отражения неба: окружение снимается с неба один раз */
       const pm = new T.PMREMGenerator(renderer), es = new T.Scene();
@@ -4776,7 +4814,7 @@ if (!window.L) {
       sk.material.dispose();
     }
     scene.environment = v3.env.texture;
-    const camera = new T.PerspectiveCamera(60, 1, 0.3, 2500);
+    const camera = new T.PerspectiveCamera(60, 1, 0.3, BIRD ? 9000 : 2500);
     if (!AR) miniOpen();                                     /* мини-карта: в AR не нужна — там и так видно, где вы */
     camera.rotation.order = 'YXZ';
     /* yaw — поворот камеры: 0 смотрит на север (−z), азимут растёт по часовой стрелке; pitch — вверх плюс.
@@ -4785,6 +4823,31 @@ if (!window.L) {
     const st = {yaw: -origin.az * Math.PI / 180, pitch: (origin.pt || 0) * Math.PI / 180, x: 0, z: 0, ox: 0, oz: 0, keys: {}, dirty: true, raf: 0, drag: null,
       hold: 0, holdAt: 0, last: 0, gx: 0, gz: 0};
     if (home) [st.ox, st.oz] = fromLL(home[0], home[1]);
+    /* Вид сверху: камера смотрит на точку на земле (tx, tz) с расстояния d, наклон tilt — от отвесной линии, az — азимут (0 — на север).
+       want — куда плавно едут d, az, tilt после кнопок; gx, gz — где последний раз сажали траву (сажаем, только когда низко). */
+    const bird = BIRD ? Object.assign({tx: 0, tz: 0, d: 650, az: (view.az || 0) * Math.PI / 180, tilt: 0.95, want: {}, ptrs: new Map(), gx: 1e9, gz: 1e9, span: 0},
+      typeof opts.bird === 'object' ? opts.bird.state : null) : null;
+    const clampD = d => Math.max(35, Math.min(1600, d)), clampT = t => Math.max(0.05, Math.min(1.35, t));
+    const birdCam = () => {
+      const b = bird, r = Math.sin(b.tilt) * b.d, h = Math.cos(b.tilt) * b.d;
+      camera.position.set(b.tx - Math.sin(b.az) * r, Math.max(3, h), b.tz + Math.cos(b.az) * r);
+      camera.lookAt(b.tx, 0, b.tz);
+      [st.x, st.z, st.yaw, st.pitch] = [b.tx, b.tz, -b.az, b.tilt - Math.PI / 2];   /* для мини-карты, подписи и «где» */
+      const near = Math.max(0.3, Math.min(30, b.d * 0.02));          /* ближняя граница — по высоте: так дальние крыши не мерцают */
+      if (Math.abs(camera.near - near) > 0.05) {
+        camera.near = near;
+        camera.updateProjectionMatrix();
+      }
+      if (scene.fog) {
+        scene.fog.near = Math.max(250, b.d * 1.3);
+        scene.fog.far = Math.max(1600, b.d * 5);
+      }
+      const span = Math.round(b.d * 1.15 / 25) * 25;
+      if (span !== b.span) {
+        b.span = span;
+        sunSpan(span);
+      }
+    };
     /* по горизонтали — около 60°, как сектор на карте; на телефоне стоя по вертикали не больше 80° */
     const fovFor = aspect => Math.max(45, Math.min(80, 2 * Math.atan(Math.tan(Math.PI / 6) / aspect) * 180 / Math.PI));
     const size = () => {
@@ -4835,12 +4898,18 @@ if (!window.L) {
     };
     if (AR) setMode(arState.mode);
     const dirText = () => {
+      if (BIRD) {
+        $('#v3dDir').textContent = 'Высота ' + Math.round(Math.cos(bird.tilt) * bird.d) + ' м · смотрит на ' + compass(normAz(bird.az * 180 / Math.PI));
+        return;
+      }
       const az = normAz(-st.yaw * 180 / Math.PI), pt = Math.round(st.pitch * 180 / Math.PI), d = Math.round(Math.hypot(st.x - st.ox, st.z - st.oz));
       $('#v3dDir').textContent = 'Смотрит на ' + compass(az) + ' · ' + az + '°' + (Math.abs(pt) >= 3 ? (pt > 0 ? ' · вверх ' : ' · вниз ') + Math.abs(pt) + '°' : '') +
         (d ? ' · ' + d + ' м от точки' : '');
     };
     const draw = () => {
-      if (LIVE) {
+      if (BIRD) {
+        birdCam();
+      } else if (LIVE) {
         arPose();
       } else {
         camera.position.set(st.x, 1.6 + deckAt(st.x, st.z), st.z);          /* на мосту — выше, на его настиле */
@@ -4946,24 +5015,25 @@ if (!window.L) {
       const k = st.keys, raw = ((now || 0) - (st.last || now || 0)) / 1000, dtS = Math.min(0.1, raw);
       st.last = now || 0;
       if (GPS) glide(Math.min(0.4, raw));                               /* на медленном телефоне картинка не отстаёт от вас */
-      const turn = GPS ? 0 : (k.ArrowLeft || k.KeyA ? 1 : 0) - (k.ArrowRight || k.KeyD ? 1 : 0);
+      if (BIRD) birdTick(dtS);
+      const turn = GPS || BIRD ? 0 : (k.ArrowLeft || k.KeyA ? 1 : 0) - (k.ArrowRight || k.KeyD ? 1 : 0);
       if (turn) {
         st.yaw += turn * 1.2 * dtS;
         st.dirty = true;
       }
       const run = k.ShiftLeft || k.ShiftRight ? 3 : 1;
-      const fwd = GPS ? 0 : (k.ArrowUp || k.KeyW ? 1 : 0) - (k.ArrowDown || k.KeyS ? 1 : 0) + st.hold;
+      const fwd = GPS || BIRD ? 0 : (k.ArrowUp || k.KeyW ? 1 : 0) - (k.ArrowDown || k.KeyS ? 1 : 0) + st.hold;
       if (fwd && dtS > 0) {
         const held = st.hold ? (performance.now() - st.holdAt) / 1000 : 0;
         walk(fwd * dtS * 1.5 * run * (held > 1.2 ? Math.min(3, 1 + (held - 1.2)) : 1));   /* шаг 1,5 м/с, долгое нажатие — бегом */
       }
-      if (!AR && Math.hypot(st.x - st.gx, st.z - st.gz) > 16) {         /* трава — вокруг вас */
+      if (!AR && !BIRD && Math.hypot(st.x - st.gx, st.z - st.gz) > 16) {   /* трава — вокруг вас */
         st.gx = st.x;
         st.gz = st.z;
         plant(st.x, st.z);
         st.dirty = true;
       }
-      if (!AR && Math.hypot(st.x, st.z) > 250 && !st.rebuilding) {      /* ушли далеко — сцена пересобирается вокруг вас */
+      if (!AR && !BIRD && Math.hypot(st.x, st.z) > 250 && !st.rebuilding) {   /* ушли далеко — сцена пересобирается вокруг вас */
         st.rebuilding = true;
         setTimeout(() => (GPS ? gpsRebuild() : rebuild3D()), 0);
       }
@@ -4980,6 +5050,98 @@ if (!window.L) {
       }
       st.raf = requestAnimationFrame(frame);
     };
+    /* вид сверху: что делать за кадр — клавиши (стрелки, WASD — лететь; Q, E — повернуть; +, − — ближе, дальше), плавные шаги кнопок,
+       трава вокруг точки, когда камера низко (до 150 м); улетели дальше 520 м от середины сцены — она собирается заново вокруг */
+    const birdTick = dt => {
+      const b = bird, k = st.keys, w = b.want;
+      if (!(dt > 0)) return;
+      const fw = (k.ArrowUp || k.KeyW ? 1 : 0) - (k.ArrowDown || k.KeyS ? 1 : 0), sd = (k.ArrowRight || k.KeyD ? 1 : 0) - (k.ArrowLeft || k.KeyA ? 1 : 0);
+      const rot = (k.KeyE ? 1 : 0) - (k.KeyQ ? 1 : 0), zm = (k.Minus || k.NumpadSubtract ? 1 : 0) - (k.Equal || k.NumpadAdd ? 1 : 0);
+      if (fw || sd || rot || zm) {
+        const v = b.d * 0.8 * dt * (k.ShiftLeft || k.ShiftRight ? 3 : 1);
+        b.tx += (Math.sin(b.az) * fw + Math.cos(b.az) * sd) * v;
+        b.tz += (-Math.cos(b.az) * fw + Math.sin(b.az) * sd) * v;
+        b.az += rot * 1.2 * dt;
+        b.d = clampD(b.d * Math.exp(zm * 1.2 * dt));
+        st.dirty = true;
+      }
+      const f = 1 - Math.exp(-dt * 7);
+      for (const key of ['d', 'az', 'tilt']) {
+        if (w[key] === undefined) continue;
+        b[key] += (w[key] - b[key]) * f;
+        if (Math.abs(w[key] - b[key]) < (key === 'd' ? 0.5 : 0.002)) {
+          b[key] = w[key];
+          delete w[key];
+        }
+        st.dirty = true;
+      }
+      if (b.d < 150 && Math.hypot(b.tx - b.gx, b.tz - b.gz) > 16) {
+        b.gx = b.tx;
+        b.gz = b.tz;
+        plant(b.tx, b.tz);
+        st.dirty = true;
+      }
+      if (Math.hypot(b.tx, b.tz) > 520 && !st.rebuilding) {
+        st.rebuilding = true;
+        setTimeout(birdRebuild, 0);
+      }
+    };
+    /* палец — сдвинуть (точка земли под пальцем едет за ним), два пальца — щипок ближе-дальше, поворот вертит, вместе вверх-вниз — наклон;
+       мышь: левая — сдвинуть, правая или с Shift — повернуть и наклонить, колесо — ближе-дальше */
+    const ray = new T.Raycaster(), ndc = new T.Vector2(), gPlane = new T.Plane(new T.Vector3(0, 1, 0), 0), hitV = new T.Vector3();
+    const groundHit = (cx, cy) => {
+      const r = canvas.getBoundingClientRect();
+      ndc.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+      birdCam();
+      camera.updateMatrixWorld();
+      ray.setFromCamera(ndc, camera);
+      const p = ray.ray.intersectPlane(gPlane, hitV);
+      return p && Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < bird.d * 6 ? [p.x, p.z] : null;
+    };
+    const bdown = e => {
+      bird.ptrs.set(e.pointerId, {x: e.clientX, y: e.clientY, turn: e.button === 2 || e.shiftKey || e.ctrlKey});
+      bird.want = {};
+      canvas.setPointerCapture(e.pointerId);
+      canvas.classList.add('drag');
+    };
+    const bmove = e => {
+      const p = bird.ptrs.get(e.pointerId);
+      if (!p) return;
+      const all = [...bird.ptrs.values()];
+      if (all.length === 1 && p.turn) {
+        bird.az += (e.clientX - p.x) * 0.006;
+        bird.tilt = clampT(bird.tilt - (e.clientY - p.y) * 0.005);
+      } else if (all.length === 1) {
+        const a = groundHit(p.x, p.y), b = groundHit(e.clientX, e.clientY);
+        if (a && b) {
+          let dx = a[0] - b[0], dz = a[1] - b[1];
+          const l = Math.hypot(dx, dz), cap = bird.d * 0.6;
+          if (l > cap) [dx, dz] = [dx * cap / l, dz * cap / l];
+          bird.tx += dx;
+          bird.tz += dz;
+        }
+      } else if (all.length === 2) {
+        const o = all.find(q => q !== p), d0 = Math.hypot(p.x - o.x, p.y - o.y), d1 = Math.hypot(e.clientX - o.x, e.clientY - o.y);
+        const da = Math.atan2(e.clientY - o.y, e.clientX - o.x) - Math.atan2(p.y - o.y, p.x - o.x);
+        if (d0 > 12 && d1 > 12) bird.d = clampD(bird.d * d0 / d1);
+        bird.az -= Math.atan2(Math.sin(da), Math.cos(da));
+        bird.tilt = clampT(bird.tilt - (e.clientY - p.y) * 0.003);
+      }
+      p.x = e.clientX;
+      p.y = e.clientY;
+      st.dirty = true;
+    };
+    const bup = e => {
+      bird.ptrs.delete(e.pointerId);
+      if (!bird.ptrs.size) canvas.classList.remove('drag');
+    };
+    const wheel = e => {
+      e.preventDefault();
+      bird.want = {};
+      bird.d = clampD(bird.d * Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.004));
+      st.dirty = true;
+    };
+    const noMenu = e => e.preventDefault();
     const down = e => {
       st.drag = [e.clientX, e.clientY];
       canvas.setPointerCapture(e.pointerId);
@@ -5005,15 +5167,20 @@ if (!window.L) {
     };
     const key = e => {
       if (e.type === 'keydown' && (!kit.el.hidden || (e.target.closest && e.target.closest('input,textarea,select')))) return;   /* печатают, а не ходят */
-      if (/^(Arrow|Key[WASD]$|Shift)/.test(e.code)) {
+      if (/^(Arrow|Key[WASDQE]$|Shift|Equal$|Minus$|Numpad(Add|Subtract)$)/.test(e.code)) {
         st.keys[e.code] = e.type === 'keydown';
         if (!e.code.startsWith('Shift')) e.preventDefault();
       }
     };
-    canvas.addEventListener('pointerdown', down);
-    canvas.addEventListener('pointermove', move);
-    canvas.addEventListener('pointerup', up);
-    canvas.addEventListener('pointercancel', up);
+    const [hDown, hMove, hUp] = BIRD ? [bdown, bmove, bup] : [down, move, up];
+    canvas.addEventListener('pointerdown', hDown);
+    canvas.addEventListener('pointermove', hMove);
+    canvas.addEventListener('pointerup', hUp);
+    canvas.addEventListener('pointercancel', hUp);
+    if (BIRD) {
+      canvas.addEventListener('wheel', wheel, {passive: false});
+      canvas.addEventListener('contextmenu', noMenu);
+    }
     window.addEventListener('keydown', key);
     window.addEventListener('keyup', key);
     window.addEventListener('resize', size);
@@ -5125,11 +5292,27 @@ if (!window.L) {
       /* перенестись (с мини-карты): смотрим туда же; в доме — к стене снаружи; далеко от середины сцены — она соберётся заново вокруг вас */
       jump: (lat, lon) => {
         const p = fromLL(lat, lon);
+        if (BIRD) {
+          [bird.tx, bird.tz] = p;
+          st.dirty = true;
+          return;
+        }
         [st.x, st.z] = outside(p[0], p[1]);
         st.gliding = false;
         st.dirty = true;
       },
       here: () => areaAt(st.x, st.z),
+      /* вид сверху: кнопки — шагами, плавно; state — чтобы пересобрать сцену и не потерять высоту и поворот */
+      bird: BIRD ? {
+        zoom: k => { bird.want.d = clampD((bird.want.d !== undefined ? bird.want.d : bird.d) * k); },
+        turn: deg => { bird.want.az = (bird.want.az !== undefined ? bird.want.az : bird.az) + deg * Math.PI / 180; },
+        tilt: () => {                                  /* наклон по кругу: почти сверху → под углом → почти над землёй */
+          const t = bird.want.tilt !== undefined ? bird.want.tilt : bird.tilt, steps = [0.35, 0.95, 1.3];
+          bird.want.tilt = steps.find(x => x > t + 0.05) || steps[0];
+        },
+        state: () => ({tx: bird.tx, tz: bird.tz, d: bird.want.d || bird.d, az: bird.want.az !== undefined ? bird.want.az : bird.az,
+          tilt: bird.want.tilt !== undefined ? bird.want.tilt : bird.tilt})
+      } : null,
       arTick: () => { st.dirty = true; },
       arMoved: () => {
         const a = arState, here = a.fix ? fromLL(a.fix.lat, a.fix.lon) : [0, 0];
@@ -5151,10 +5334,12 @@ if (!window.L) {
       shot: () => { draw(); return canvas; },
       stop: () => {
         cancelAnimationFrame(st.raf);
-        canvas.removeEventListener('pointerdown', down);
-        canvas.removeEventListener('pointermove', move);
-        canvas.removeEventListener('pointerup', up);
-        canvas.removeEventListener('pointercancel', up);
+        canvas.removeEventListener('pointerdown', hDown);
+        canvas.removeEventListener('pointermove', hMove);
+        canvas.removeEventListener('pointerup', hUp);
+        canvas.removeEventListener('pointercancel', hUp);
+        canvas.removeEventListener('wheel', wheel);
+        canvas.removeEventListener('contextmenu', noMenu);
         window.removeEventListener('keydown', key);
         window.removeEventListener('keyup', key);
         window.removeEventListener('resize', size);
@@ -5174,6 +5359,11 @@ if (!window.L) {
       if (!store('arTip')) {
         store('arTip', '1');
         toast('Пальцем влево-вправо — повернуть старую слободу, стрелки — сдвинуть на 2 м, «−» и «+» — масштаб. Совместите старую улицу с настоящей.', 9000);
+      }
+    } else if (BIRD) {
+      if (!store('birdTip')) {
+        store('birdTip', '1');
+        toast('Ведите пальцем — летите над слободой; два пальца — щипок ближе или дальше, поворот вертит, вверх-вниз — наклон. «Пройтись здесь» — спуститься на землю.', 9000);
       }
     } else if (!store('v3dTip')) {
       store('v3dTip', '1');
@@ -5575,6 +5765,52 @@ if (!window.L) {
     })();
   }
   /* Ушли от середины сцены дальше чем на 250 м: собрать её заново вокруг вас — направление взгляда и «м от точки» сохраняются. */
+  /* «Сверху» — полёт над слободой: над серединой карты, если она на плане 1739 года и карта не мелкая, иначе — над серединой слободы */
+  const SLOBODA_MID = [1062, 540];
+  function openBird() {
+    if (pick3D.on) setPick3D(false);
+    loadLayer().then(() => {
+      const c = map.getCenter(), z = map.getZoom(), uv = z >= 14 ? warp.toPlan(c.lat, c.lng) : null;
+      const p = uv && okRing([r10(uv[0]), r10(uv[1])], 1) ? [r10(uv[0]), r10(uv[1])] : SLOBODA_MID.slice();
+      open3D({id: 'bird', n: '', p, az: 0, pt: -35}, {bird: {state: {d: z >= 17 ? 380 : 900}}});
+    });
+  }
+  /* улетели далеко от середины сцены — собрать её заново вокруг точки под камерой (высота, поворот и наклон — те же) */
+  function birdRebuild() {
+    const c = v3.ctx, T = v3.T, view = v3.view;
+    if (!c || !T || !view || !c.bird) return;
+    const b = c.bird.state(), ll = c.toLL(b.tx, b.tz), pl = warp.toPlan(ll[0], ll[1]);
+    if (!pl) return;
+    $('#v3dLoad').textContent = 'Достраиваю слободу…';
+    $('#v3dLoad').hidden = false;
+    setTimeout(() => {
+      if (v3.ctx !== c) return;
+      c.stop();
+      v3.ctx = null;
+      start3D(T, view, {bird: {state: {d: b.d, az: b.az, tilt: b.tilt}}, origin: {p: [r10(pl[0]), r10(pl[1])], az: 0, pt: 0}});
+      $('#v3dLoad').textContent = 'Строю макет…';
+    }, 30);
+  }
+  function birdAction(a) {
+    const c = v3.ctx;
+    if (!c) return;
+    if (a === 'birdup') {                                  /* из прогулки — подняться над тем местом, где стоите, и смотреть туда же */
+      const w = c.where(), pl = warp.toPlan(w.ll[0], w.ll[1]);
+      if (pl) open3D({id: 'bird', n: '', p: [r10(pl[0]), r10(pl[1])], az: w.az, pt: -35}, {bird: {state: {d: 260, tilt: 1.0, az: w.az * Math.PI / 180}}});
+      return;
+    }
+    if (!c.bird) return;
+    if (a === 'birdin') c.bird.zoom(0.6);
+    else if (a === 'birdout') c.bird.zoom(1.65);
+    else if (a === 'birdleft') c.bird.turn(-45);
+    else if (a === 'birdright') c.bird.turn(45);
+    else if (a === 'birdtilt') c.bird.tilt();
+    else if (a === 'birdwalk') {                           /* спуститься: прогулка там, где середина кадра, лицом туда же */
+      const b = c.bird.state(), ll = c.toLL(b.tx, b.tz), pl = warp.toPlan(ll[0], ll[1]);
+      if (pl && okRing([r10(pl[0]), r10(pl[1])], 1)) open3D({id: 'tap', n: '', p: [r10(pl[0]), r10(pl[1])], az: normAz(b.az * 180 / Math.PI), pt: 0});
+      else toast('Здесь нет плана 1739 года — подлетите ближе к слободе.', 3500);
+    }
+  }
   function rebuild3D() {
     const c = v3.ctx, T = v3.T, view = v3.view;
     if (!c || !T || !view || arState.on) return;
@@ -6585,6 +6821,7 @@ if (!window.L) {
     if (on) toast('Нажмите на карту — там вы окажетесь в 3D. Передумали — ещё раз «3D».', 8000);
     else toastEl.classList.remove('show');
   }
+  $('#btnBird').addEventListener('click', openBird);
   $('#btn3D').addEventListener('click', () => {
     if (pick3D.on) setPick3D(false);
     else if (watchId !== null) startGPS3D(me ? me.getLatLng() : null, meRing ? meRing.getRadius() : 30);   /* «Где я» включено — гулять там, где вы */
@@ -6612,6 +6849,8 @@ if (!window.L) {
       openKit(kit.id);
     } else if (a === 'ai') {
       openAi();
+    } else if (a.startsWith('bird')) {
+      birdAction(a);
     } else if (a === 'aiclose') {
       closeAi();
     } else if (a.startsWith('ar')) {
