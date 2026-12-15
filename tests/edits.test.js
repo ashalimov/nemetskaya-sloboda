@@ -223,7 +223,8 @@ test('which houses an area gets: chosen types survive merging and baking; «ка
   assert.deepStrictEqual(e2.mix, {[v.id]: []});
   assert.strictEqual(L.mergeLayer(file2, e2).areas.find(a => a.id === v.id).mix, null);
   const baked2 = applyEdits(JSON.parse(JSON.stringify(baked)), e2);
-  assert.strictEqual(baked2.mix, undefined);
+  const rest = Object.fromEntries(Object.entries(raw.mix || {}).filter(([id]) => id !== v.id));
+  assert.deepStrictEqual(baked2.mix, Object.keys(rest).length ? rest : undefined);   // only the file's own other choices are left
 });
 
 test('roads, crops and bridges: kept through cleaning, merging and baking; bad values become the plain ones; deleting works', () => {
