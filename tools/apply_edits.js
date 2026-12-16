@@ -26,9 +26,9 @@ function applyEdits(d, e) {
   for (const s of e.st || []) {
     if (!d.s.some(x => x[0] === s.id)) d.s.push([s.id, s.n || '', s.p.map(x => Math.round(x * q)), ...(s.r && s.r !== 'earth' ? [s.r] : [])]);
   }
-  d.br = (d.br || []).filter(b => !del.has(b[0]));                 // мосты: [id, вид, [x1, y1, x2, y2]]
+  d.br = (d.br || []).filter(b => !del.has(b[0]));                 // мосты: [id, вид, [x1, y1, x2, y2], арок — у каменного, если задано]
   for (const b of e.br || []) {
-    if (!d.br.some(x => x[0] === b.id)) d.br.push([b.id, b.t, b.p.map(x => Math.round(x * q))]);
+    if (!d.br.some(x => x[0] === b.id)) d.br.push([b.id, b.t, b.p.map(x => Math.round(x * q)), ...(b.t === 'stone' && b.n ? [b.n] : [])]);
   }
   if (!d.br.length) delete d.br;
   for (const [id, t] of Object.entries(e.types || {})) {          // типы домов из конструктора; null — убрать

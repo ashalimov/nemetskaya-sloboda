@@ -242,24 +242,46 @@ test('roads, crops and bridges: kept through cleaning, merging and baking; bad v
   assert(file.streets.every(x => x.r === 'earth'));                               // streets in the file without a surface are earth
   assert.strictEqual(m.areas.find(a => a.id === 'uog1').crop, 'cabbage');
   assert.strictEqual(m.areas.find(a => a.id === o.id).crop, 'potato');
-  assert.deepStrictEqual(m.bridges.map(b => b.id), ['bb1', 'bb2']);
+  assert.deepStrictEqual(m.bridges.filter(b => !(file.bridges || []).some(x => x.id === b.id)).map(b => b.id), ['bb1', 'bb2']);
   const baked = applyEdits(JSON.parse(JSON.stringify(raw)), e), file2 = L.parseLayerFile(baked);
   assert.deepStrictEqual(baked.s.find(x => x[0] === 'sr1').slice(3), ['stone']);
   assert.deepStrictEqual(baked.s.find(x => x[0] === 'sr2').length, 3);          // earth is not written
   assert.strictEqual(file2.streets.find(x => x.id === 'sr3').r, 'planks');
   assert.strictEqual(file2.areas.find(a => a.id === o.id).crop, 'potato');
-  assert.deepStrictEqual(file2.bridges.map(b => [b.id, b.t, b.p.map(Math.round)]), [['bb1', 'stone', [910, 610, 920, 612]], ['bb2', 'log', [911, 611, 921, 613]]]);
+  const own = b => !(file.bridges || []).some(x => x.id === (b.id || b[0]));     // bridges of the test, not those already in the file
+  assert.deepStrictEqual(file2.bridges.filter(own).map(b => [b.id, b.t, b.p.map(Math.round)]), [['bb1', 'stone', [910, 610, 920, 612]], ['bb2', 'log', [911, 611, 921, 613]]]);
   assert.strictEqual(L.editsCount(L.cleanEdits(e, file2)), 0);
   // «как обычно» over a crop in the file; deleting a bridge from the file
   const e2 = L.cleanEdits({layer1739edits: 1, crop: {[o.id]: ''}, del: ['bb1']}, file2);
   assert.deepStrictEqual(e2.crop, {[o.id]: ''});
   const m2 = L.mergeLayer(file2, e2);
   assert.strictEqual(m2.areas.find(a => a.id === o.id).crop, null);
-  assert.deepStrictEqual(m2.bridges.map(b => b.id), ['bb2']);
+  assert.deepStrictEqual(m2.bridges.filter(own).map(b => b.id), ['bb2']);
   const baked2 = applyEdits(JSON.parse(JSON.stringify(baked)), e2);
   assert.strictEqual(baked2.crop && baked2.crop[o.id], undefined);
-  assert.deepStrictEqual(baked2.br.map(b => b[0]), ['bb2']);
+  assert.deepStrictEqual(baked2.br.filter(own).map(b => b[0]), ['bb2']);
   assert.strictEqual(L.parseEditsText(L.editsText(e)).br.length, 2);
+});
+
+test('bridges: a humped wooden one, a plank walkway and the arches of a stone one survive cleaning, merging and baking; arches only on stone, 1 to 7', () => {
+  const e = L.cleanEdits({layer1739edits: 1, br: [
+    {id: 'bs5', t: 'stone', n: 5, p: [900, 600, 940, 600]},
+    {id: 'bs0', t: 'stone', p: [900, 610, 940, 610]},
+    {id: 'bs9', t: 'stone', n: 9, p: [900, 620, 940, 620]},        // too many — by length
+    {id: 'bh', t: 'hump', n: 3, p: [900, 630, 920, 630]},           // a wooden one has no arches
+    {id: 'bp', t: 'planks', p: [900, 640, 910, 640]},
+    {id: 'bsx', t: 'stone', n: '4', p: [900, 650, 940, 650]}]}, file);
+  const ids = new Set(e.br.map(b => b.id)), mine = b => ids.has(b.id || b[0]);
+  assert.deepStrictEqual(e.br.map(b => [b.id, b.t, b.n]), [['bs5', 'stone', 5], ['bs0', 'stone', undefined], ['bs9', 'stone', undefined],
+    ['bh', 'hump', undefined], ['bp', 'planks', undefined], ['bsx', 'stone', 4]]);
+  const want = [['bs5', 'stone', 5], ['bs0', 'stone', 0], ['bs9', 'stone', 0], ['bh', 'hump', 0], ['bp', 'planks', 0], ['bsx', 'stone', 4]];
+  assert.deepStrictEqual(L.mergeLayer(file, e).bridges.filter(mine).map(b => [b.id, b.t, b.n]), want);
+  const baked = applyEdits(JSON.parse(JSON.stringify(raw)), e), file2 = L.parseLayerFile(baked);
+  assert.deepStrictEqual(baked.br.find(b => b[0] === 'bs5').slice(3), [5]);         // arches are written only when chosen
+  assert.deepStrictEqual(baked.br.find(b => b[0] === 'bh').length, 3);
+  assert.deepStrictEqual(file2.bridges.filter(mine).map(b => [b.id, b.t, b.n]), want);
+  assert.strictEqual(L.editsCount(L.cleanEdits(e, file2)), 0);
+  assert.deepStrictEqual(L.parseEditsText(L.editsText(e)).br.find(b => b.id === 'bs5').n, 5);
 });
 
 test('masters\' houses and quarters: a garden and a sign in a type; a quarter\'s trade and apothecary herbs survive cleaning, merging and baking', () => {
