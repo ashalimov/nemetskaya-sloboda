@@ -335,8 +335,9 @@ test('a market: a new kind of area survives cleaning, merging and baking; an unk
 
 test('churches of four faiths: the faith of a church area survives cleaning, merging and baking; only churches have one', () => {
   assert.deepStrictEqual(L.FAITHS, ['lutheran', 'catholic', 'reformed']);         // Orthodox is the usual one: no value
-  const c = file.areas.find(a => a.k === 'c'), v = file.areas.find(a => a.k === 'v');
-  assert(c, 'the file has a church area');
+  const c = file.areas.find(a => a.k === 'c' && !a.faith), v = file.areas.find(a => a.k === 'v');
+  assert(c, 'the file has an Orthodox church area');
+  const own = f => Object.fromEntries(Object.entries(f || {}).filter(([id]) => id === 'uc1' || id === 'uc2' || id === c.id));
   assert.strictEqual(c.faith, null);
   const e = L.cleanEdits({layer1739edits: 1, add: [{id: 'uc1', k: 'c', rs: [square(960, 660, 6)]}, {id: 'uc2', k: 'c', rs: [square(980, 660, 6)]}],
     faith: {uc1: 'lutheran', uc2: 'pagan', [c.id]: 'reformed', [v.id]: 'catholic', nosuch: 'catholic'}}, file);
@@ -348,52 +349,58 @@ test('churches of four faiths: the faith of a church area survives cleaning, mer
   assert.strictEqual(m.areas.find(a => a.id === c.id).faith, 'reformed');
   assert.strictEqual(m.areas.find(a => a.id === v.id).faith, null);
   const baked = applyEdits(JSON.parse(JSON.stringify(raw)), e), file2 = L.parseLayerFile(baked);
-  assert.deepStrictEqual(baked.faith, {uc1: 'lutheran', [c.id]: 'reformed'});        // a settlement does not keep a faith in the file
+  assert.deepStrictEqual(own(baked.faith), {uc1: 'lutheran', [c.id]: 'reformed'});   // a settlement does not keep a faith in the file
   assert.strictEqual(file2.areas.find(a => a.id === 'uc1').faith, 'lutheran');
   assert.strictEqual(file2.areas.find(a => a.id === c.id).faith, 'reformed');
   assert.strictEqual(L.editsCount(L.cleanEdits(Object.assign({}, e, {faith: {uc1: 'lutheran', [c.id]: 'reformed'}}), file2)), 0);
   const e2 = L.cleanEdits({layer1739edits: 1, faith: {[c.id]: ''}, del: ['uc1']}, file2);
   assert.deepStrictEqual(e2.faith, {[c.id]: ''});                                // back to Orthodox over the file
-  assert.strictEqual(applyEdits(JSON.parse(JSON.stringify(baked)), e2).faith, undefined);
+  assert.deepStrictEqual(own(applyEdits(JSON.parse(JSON.stringify(baked)), e2).faith), {});
   assert.strictEqual(L.parseEditsText(L.editsText(e)).faith.uc1, 'lutheran');
 });
 
-test('streams: the rivers of the cards come from the file; a new brook, a moved part of a river and a deleted part survive cleaning, merging and baking', () => {
-  // в файле: участки русла Чечёры, Кукуя и Черногрязки, у каждого — откуда взят
-  const fr = file.streams, ch = fr.find(r => r.pl === 'chechera');
-  assert(ch && ch.w === L.RIVERS.chechera && !ch.dash && ch.note.length > 0);
-  assert(fr.some(r => r.pl === 'kukuy' && r.dash) && fr.some(r => r.pl === 'chernogryazka'));
-  assert(fr.every(r => r.pts.length >= 4 && r.id[0] === 'r'));
-  const kukuy = fr.find(r => r.pl === 'kukuy' && r.dash);
+test('streams: every line of the file parses; river parts with notes and approximate ones, a new brook, a moved and a deleted part survive cleaning, merging and baking', () => {
+  // настоящий файл: все русла читаются
+  assert.strictEqual(file.streams.length, (raw.rv || []).length);
+  assert(file.streams.every(r => r.pts.length >= 4 && r.id[0] === 'r' && L.STREAM_W.includes(r.w)));
+  // дальше — свои участки русла вместо настоящих, чтобы проверка не зависела от того, как реки нарисованы сейчас
+  const raw0 = Object.assign(JSON.parse(JSON.stringify(raw)), {rv: [
+    ['rch1', 'chechera', [1800, 900, 1820, 940, 1830, 990], 5],
+    ['rku1', 'kukuy', [2000, 600, 1990, 700], 3, 1],
+    ['rku2', 'kukuy', [1990, 700, 1970, 800, 1940, 900], 3]]});
+  raw0.notes = Object.assign({}, raw0.notes, {rch1: 'Русло — по плану 1739 года', rku1: 'Этот участок примерный'});
+  const file0 = L.parseLayerFile(raw0), fr = file0.streams, ch = fr.find(r => r.id === 'rch1'), kukuy = fr.find(r => r.id === 'rku1');
+  assert(ch && ch.pl === 'chechera' && ch.w === L.RIVERS.chechera && !ch.dash && ch.note === 'Русло — по плану 1739 года');
+  assert(kukuy && kukuy.dash && kukuy.w === 3 && kukuy.note === 'Этот участок примерный');
+  assert.deepStrictEqual(Array.from(fr.find(r => r.id === 'rku2').pts), [995, 350, 985, 400, 970, 450]);
   const e = L.cleanEdits({layer1739edits: 1, del: [kukuy.id], rv: [
     {id: 'rb1', pl: '', p: [905, 485, 930, 470, 945, 468], w: 2},                  // безымянный ручей
     {id: 'rk1', pl: 'kukuy', p: Array.from(kukuy.pts).map(x => x + 1), w: 3, dash: true},   // тот же участок Кукуя, сдвинутый (копией)
     {id: 'rb2', pl: 'neva', p: [900, 500, 910, 505], w: 4},                         // неизвестная река → ручей; ширина не из списка → 2 м
     {id: 'rb3', pl: 'chechera', p: [900, 500, 910, 505], w: 'x', dash: 'yes'},      // ширина по умолчанию — как у Чечёры; dash только true
     {id: 'rb4', pl: '', p: [900, 500]},                                            // одна точка — не линия
-    {id: ch.id, pl: 'chechera', p: [900, 500, 910, 505], w: 5}]}, file);          // номер из файла — не новая линия
+    {id: ch.id, pl: 'chechera', p: [900, 500, 910, 505], w: 5}]}, file0);         // номер из файла — не новая линия
   assert.deepStrictEqual(e.rv.map(r => [r.id, r.pl, r.w, !!r.dash]), [['rb1', '', 2, false], ['rk1', 'kukuy', 3, true], ['rb2', '', 2, false], ['rb3', 'chechera', 5, false]]);
   assert.deepStrictEqual(e.del, [kukuy.id]);
   assert.strictEqual(L.editsCount(e), 5);
-  const m = L.mergeLayer(file, e), mine = r => ['rb1', 'rk1', 'rb2', 'rb3'].includes(r.id);
-  assert(!m.streams.some(r => r.id === kukuy.id));
+  const m = L.mergeLayer(file0, e), mine = r => ['rb1', 'rk1', 'rb2', 'rb3'].includes(r.id);
+  assert(!m.streams.some(r => r.id === kukuy.id) && m.streams.some(r => r.id === 'rku2'));
   assert.deepStrictEqual(m.streams.filter(mine).map(r => [r.id, r.pl, r.w, r.dash, r.note]),
     [['rb1', '', 2, false, ''], ['rk1', 'kukuy', 3, true, ''], ['rb2', '', 2, false, ''], ['rb3', 'chechera', 5, false, '']]);
   assert.strictEqual(m.streams.find(r => r.id === 'rk1').pts[0], kukuy.pts[0] + 1);
   // запекание: новые строки в rv, удалённая — вместе с пояснением; потом те же правки в браузере — уже внесены
-  const baked = applyEdits(JSON.parse(JSON.stringify(raw)), e), file2 = L.parseLayerFile(baked);
+  const baked = applyEdits(JSON.parse(JSON.stringify(raw0)), e), file2 = L.parseLayerFile(baked);
   assert(!baked.rv.some(r => r[0] === kukuy.id) && !(kukuy.id in (baked.notes || {})));
   assert.deepStrictEqual(baked.rv.find(r => r[0] === 'rk1').slice(3), [3, 1]);   // ширина и «примерный»
-  assert.deepStrictEqual(baked.rv.find(r => r[0] === 'rb1').slice(1, 2).concat(baked.rv.find(r => r[0] === 'rb1').slice(3)), ['', 2]);
+  assert.deepStrictEqual([baked.rv.find(r => r[0] === 'rb1')[1]].concat(baked.rv.find(r => r[0] === 'rb1').slice(3)), ['', 2]);
   assert.strictEqual(baked.notes[ch.id], ch.note);                              // пояснение к Чечёре на месте
   assert.deepStrictEqual(file2.streams.filter(mine).map(r => [r.id, r.pl, r.w, r.dash, Array.from(r.pts, Math.round)]),
     m.streams.filter(mine).map(r => [r.id, r.pl, r.w, r.dash, Array.from(r.pts, Math.round)]));
   assert.strictEqual(L.editsCount(L.cleanEdits(e, file2)), 0);
   assert.deepStrictEqual(L.parseEditsText(L.editsText(e)).rv.map(r => r.id), ['rb1', 'rk1', 'rb2', 'rb3']);
-  // убрать все свои ручьи из файла — ключ rv остаётся только с реками
+  // убрать свои ручьи из файла — остаются только прежние участки русла
   const e2 = L.cleanEdits({layer1739edits: 1, del: ['rb1', 'rk1', 'rb2', 'rb3']}, file2);
-  const baked2 = applyEdits(JSON.parse(JSON.stringify(baked)), e2);
-  assert.deepStrictEqual(baked2.rv.map(r => r[0]), raw.rv.filter(r => r[0] !== kukuy.id).map(r => r[0]));
+  assert.deepStrictEqual(applyEdits(JSON.parse(JSON.stringify(baked)), e2).rv.map(r => r[0]), ['rch1', 'rku2']);
 });
 
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
