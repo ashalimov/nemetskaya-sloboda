@@ -50,6 +50,11 @@ function applyEdits(d, e) {
   }
   if (d.trade) for (const id of Object.keys(d.trade)) if (!d.f.some(f => f[0] === id)) delete d.trade[id];
   if (d.trade && !Object.keys(d.trade).length) delete d.trade;
+  for (const [id, f] of Object.entries(e.faith || {})) {          // какой веры церковь; пусто — православная
+    if (f) (d.faith = d.faith || {})[id] = f; else if (d.faith) delete d.faith[id];
+  }
+  if (d.faith) for (const id of Object.keys(d.faith)) if (!d.f.some(f => f[0] === id && f[1] === 'c')) delete d.faith[id];
+  if (d.faith && !Object.keys(d.faith).length) delete d.faith;
   return d;
 }
 
@@ -60,11 +65,11 @@ if (require.main === module) {
   const e = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
   if (!e.layer1739edits) throw new Error('not an edits file');
   const before = [d.f.length, (d.s || []).length, (d.vp || []).length, Object.keys(d.types || {}).length, Object.keys(d.mix || {}).length,
-    (d.br || []).length, Object.keys(d.crop || {}).length, Object.keys(d.trade || {}).length];
+    (d.br || []).length, Object.keys(d.crop || {}).length, Object.keys(d.trade || {}).length, Object.keys(d.faith || {}).length];
   fs.writeFileSync(layerPath, JSON.stringify(applyEdits(d, e)));
   console.log(`areas ${before[0]} → ${d.f.length}, streets ${before[1]} → ${d.s.length}, views ${before[2]} → ${(d.vp || []).length}, ` +
     `house types ${before[3]} → ${Object.keys(d.types || {}).length}, areas with chosen houses ${before[4]} → ${Object.keys(d.mix || {}).length}, ` +
     `bridges ${before[5]} → ${(d.br || []).length}, gardens with crops ${before[6]} → ${Object.keys(d.crop || {}).length}, ` +
-    `quarters with a trade ${before[7]} → ${Object.keys(d.trade || {}).length}`);
+    `quarters with a trade ${before[7]} → ${Object.keys(d.trade || {}).length}, churches of a chosen faith ${before[8]} → ${Object.keys(d.faith || {}).length}`);
 }
 module.exports = {applyEdits};

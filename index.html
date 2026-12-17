@@ -811,6 +811,9 @@ const cleanCrop = c => CROPS.includes(c) ? c : '';
 /* Ремёсла: железная вывеска у дома мастера и ремесло квартала (поселения, постройки) — у всех вывесок квартала оно одно. */
 const TRADES = ['barber', 'tanner', 'jeweler', 'vintner', 'weaver', 'baker', 'smith', 'shoemaker', 'tailor', 'apothecary', 'cooper'];
 const cleanTrade = t => TRADES.includes(t) ? t : '';
+/* Какой веры храм на участке «Церковь»: пусто — православный (как обычно), лютеранская кирха, католический костёл, реформатская церковь. */
+const FAITHS = ['lutheran', 'catholic', 'reformed'];
+const cleanFaith = f => FAITHS.includes(f) ? f : '';
 
 /* Конструктор домов: тип дома — из чего стены, какая крыша, окна, вход и где такие дома ставить условно.
    Числа — метры и градусы: [меньше, больше, шаг]. Цвета — #rrggbb. */
@@ -897,10 +900,13 @@ function parseLayerFile(d) {
   const crops = d.crop && typeof d.crop === 'object' && !Array.isArray(d.crop) ? d.crop : {};
   /* trade — ремесло квартала: {id: ремесло} */
   const trades = d.trade && typeof d.trade === 'object' && !Array.isArray(d.trade) ? d.trade : {};
+  /* faith — какой веры церковь: {id: вера}; православной нет в списке */
+  const faiths = d.faith && typeof d.faith === 'object' && !Array.isArray(d.faith) ? d.faith : {};
   const areas = (d.f || []).filter(f => KIND_CODES.includes(f[1])).map(f => {
     const rings = f.slice(2).map(r => Float64Array.from(r, x => x / q)), id = String(f[0]), mix = cleanMix(mixes[id]);
     return {id, k: f[1], rings, box: ringBox(rings[0]), note: typeof notes[id] === 'string' ? notes[id] : '', proj: proj.has(id),
-      h: f[1] === 'h' ? cleanHouse(houses[id]) : null, mix: mix.length ? mix : null, crop: cleanCrop(crops[id]) || null, trade: cleanTrade(trades[id]) || null};
+      h: f[1] === 'h' ? cleanHouse(houses[id]) : null, mix: mix.length ? mix : null, crop: cleanCrop(crops[id]) || null, trade: cleanTrade(trades[id]) || null,
+      faith: f[1] === 'c' ? cleanFaith(faiths[id]) || null : null};
   });
   /* улицы: [id, название, точки, дорога — нет у земли] */
   const streets = (d.s || []).map(s => ({id: String(s[0]), n: String(s[1] || ''), pts: Float64Array.from(s[2], x => x / q), r: cleanRoad(s[3])}));
@@ -917,7 +923,7 @@ function parseLayerFile(d) {
   return {box: d.box, areas, streets, views, types, bridges};
 }
 
-const noEdits = () => ({hideAuto: false, del: [], add: [], st: [], vp: [], types: {}, mix: {}, crop: {}, trade: {}, br: []});
+const noEdits = () => ({hideAuto: false, del: [], add: [], st: [], vp: [], types: {}, mix: {}, crop: {}, trade: {}, faith: {}, br: []});
 const r10 = x => Math.round(x * 10) / 10;
 const okRing = (r, min) => Array.isArray(r) && r.length >= 2 * min && r.length % 2 === 0 &&
   r.every((x, i) => Number.isFinite(x) && x >= 0 && x <= (i % 2 ? PLAN.h : PLAN.w));
@@ -983,6 +989,15 @@ function cleanEdits(e, file) {
       if (v !== (was.get(id) || '')) out.trade[id] = v;
     }
   }
+  /* вера церкви: так же; '' — православная поверх файла */
+  if (e.faith && typeof e.faith === 'object' && !Array.isArray(e.faith)) {
+    const was = new Map(file.areas.map(a => [a.id, a.faith || ''])), mine = new Set(out.add.map(a => a.id));
+    for (const [id, f] of Object.entries(e.faith)) {
+      if (!was.has(id) && !mine.has(id)) continue;
+      const v = cleanFaith(f);
+      if (v !== (was.get(id) || '')) out.faith[id] = v;
+    }
+  }
   return out;
 }
 
@@ -992,11 +1007,14 @@ function mergeLayer(file, e) {
   const del = new Set(e.del), em = e.mix || {}, mix = (id, was) => id in em ? (em[id].length ? em[id] : null) : was;
   const ec = e.crop || {}, crop = (id, was) => id in ec ? ec[id] || null : was;
   const et = e.trade || {}, trade = (id, was) => id in et ? et[id] || null : was;
+  const ef = e.faith || {}, faith = (id, k, was) => k !== 'c' ? null : id in ef ? ef[id] || null : was;
   const areas = file.areas.filter(a => !del.has(a.id) && !(e.hideAuto && a.id[0] === 'a'))
-    .map(a => a.id in em || a.id in ec || a.id in et ? Object.assign({}, a, {mix: mix(a.id, a.mix), crop: crop(a.id, a.crop), trade: trade(a.id, a.trade)}) : a)
+    .map(a => a.id in em || a.id in ec || a.id in et || a.id in ef ? Object.assign({}, a, {mix: mix(a.id, a.mix), crop: crop(a.id, a.crop), trade: trade(a.id, a.trade),
+      faith: faith(a.id, a.k, a.faith)}) : a)
     .concat(e.add.map(a => {
       const rings = a.rs.map(r => Float64Array.from(r));
-      return {id: a.id, k: a.k, rings, box: ringBox(rings[0]), h: a.k === 'h' ? cleanHouse(a.h) : null, mix: mix(a.id, null), crop: crop(a.id, null), trade: trade(a.id, null)};
+      return {id: a.id, k: a.k, rings, box: ringBox(rings[0]), h: a.k === 'h' ? cleanHouse(a.h) : null, mix: mix(a.id, null), crop: crop(a.id, null), trade: trade(a.id, null),
+        faith: faith(a.id, a.k, null)};
     }));
   const streets = file.streets.filter(s => !del.has(s.id))
     .concat(e.st.map(s => ({id: s.id, n: s.n, pts: Float64Array.from(s.p), r: cleanRoad(s.r)})));
@@ -1060,9 +1078,10 @@ function nestAreas(areas) {
 }
 
 const editsCount = e => e.add.length + e.st.length + (e.vp || []).length + e.del.length + Object.keys(e.types || {}).length +
-  Object.keys(e.mix || {}).length + Object.keys(e.crop || {}).length + Object.keys(e.trade || {}).length + (e.br || []).length + (e.hideAuto ? 1 : 0);
+  Object.keys(e.mix || {}).length + Object.keys(e.crop || {}).length + Object.keys(e.trade || {}).length + Object.keys(e.faith || {}).length +
+  (e.br || []).length + (e.hideAuto ? 1 : 0);
 const editsText = e => JSON.stringify({layer1739edits: 1, hideAuto: e.hideAuto, del: e.del, add: e.add, st: e.st, vp: e.vp || [], types: e.types || {},
-  mix: e.mix || {}, crop: e.crop || {}, trade: e.trade || {}, br: e.br || []});
+  mix: e.mix || {}, crop: e.crop || {}, trade: e.trade || {}, faith: e.faith || {}, br: e.br || []});
 
 function parseEditsText(text) {
   const t = String(text), a = t.indexOf('{'), b = t.lastIndexOf('}');
@@ -1448,6 +1467,8 @@ if (!window.L) {
     shoemaker: 'Сапожник', tailor: 'Портной', apothecary: 'Аптекарь', cooper: 'Бондарь'};
   const TRADE_CHIP = {barber: 'Цирюльники', tanner: 'Кожевники', jeweler: 'Ювелиры', vintner: 'Виноделы', weaver: 'Ткачи', baker: 'Пекари', smith: 'Кузнецы',
     shoemaker: 'Сапожники', tailor: 'Портные', apothecary: 'Аптекари', cooper: 'Бондари'};
+  const FAITH_CHIP = {'': 'Православная', lutheran: 'Лютеранская', catholic: 'Католическая', reformed: 'Реформатская'};
+  const FAITH_RU = {'': 'Православный храм', lutheran: 'Лютеранская кирха', catholic: 'Католический костёл', reformed: 'Реформатская церковь'};
   const TRADE_GEN = {barber: 'цирюльников', tanner: 'кожевников', jeweler: 'ювелиров', vintner: 'виноделов', weaver: 'ткачей', baker: 'пекарей', smith: 'кузнецов',
     shoemaker: 'сапожников', tailor: 'портных', apothecary: 'аптекарей', cooper: 'бондарей'};
   const BRIDGE_CHIP = {stone: 'Каменный', log: 'Бревенчатый', hump: 'Перекидной', planks: 'Настил'};
@@ -1768,6 +1789,7 @@ if (!window.L) {
         html = '<b>' + KINDS[f.k].name + '</b>' + (f.proj ? ' <span class="m">· по проекту</span>' : area ? ' <span class="m">· около ' + fmtArea(area) + '</span>' : '') +
           '<br>' + KINDS[f.k].text + (f.mix && f.mix.some(id => kitTypes()[id]) ? '<br>В 3D здесь: ' + esc(mixText(f.mix.filter(id => kitTypes()[id]))) + '.' : '') +
           (f.k === 'o' && f.crop ? '<br>Растёт: ' + CROP_RU[f.crop] + '.' : '') + (f.trade ? '<br>Квартал ' + TRADE_GEN[f.trade] + '.' : '') +
+          (f.k === 'c' ? '<br>В 3D: ' + FAITH_RU[f.faith || ''].toLowerCase() + '.' : '') +
           '<small>' + esc(f.note || (f.proj ? PROJ_NOTE[f.k] || PROJ_NOTE.b : mine ? 'Размечено по плану 1739 года вручную' : 'По раскраске плана 1739 года')) + '</small>';
       } else if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) {
         html = '<b>Здесь разметки пока нет</b><small>Слой «Что было» охватывает Немецкую и Басманную слободы и Лефортово.</small>';
@@ -2746,6 +2768,20 @@ if (!window.L) {
   /* Церковь — не тип из конструктора: белёные стены, арочные окна, лопатки; главы ставятся отдельно. */
   const CHURCH = cleanType({n: 'Церковь', walls: 'plaster', corner: 'flush', roof: 'hip', cover: 'planks', wshape: 'arch', trims: 'simple', porch: 'none',
     chimney: 'none', decor: 'quoins', fh: 3.6, base: 0.6, win: 1.3, step: 2.8, vary: 0.05, wc: '#f0ebe1', bc: '#cfc7b8', rc: '#55645a', fc: '#f6f2ea', tc: '#f8f5ee'});
+  /* Храмы других вер (окна выше, чем позволяет конструктор, — до 2,5 м). Лютеранская кирха — белёная, под красной черепицей, шпиль
+     крыт тёмным тёсом; католический костёл — охристый, с лопатками, «шлемы» башен — медные; реформатская — кирпичная, под тёмной
+     черепицей, без украшений. */
+  const KIRCHE = Object.assign(cleanType({n: 'Кирха', walls: 'plaster', corner: 'flush', roof: 'gable', cover: 'tile', wshape: 'arch', trims: 'simple',
+    porch: 'none', chimney: 'none', decor: 'none', door: 'double', fh: 3.6, base: 0.6, step: 3.2, vary: 0.05, eave: 0.3, wc: '#f2eee6', bc: '#b9b1a3',
+    rc: '#a24f36', fc: '#f6f2ea', tc: '#f8f5ee', dc: '#5b3a2a'}), {win: 1.9});
+  const SPIRE = Object.assign({}, KIRCHE, {cover: 'shingle', rc: '#4e5a58', eave: 0.1, win: 1.3});
+  const KOSTEL = Object.assign(cleanType({n: 'Костёл', walls: 'plaster', corner: 'flush', roof: 'gable', cover: 'tile', wshape: 'arch', trims: 'simple',
+    porch: 'none', chimney: 'none', decor: 'quoins', door: 'double', fh: 3.6, base: 0.7, step: 3.4, vary: 0.05, eave: 0.3, wc: '#eadbb8', bc: '#b4a991',
+    rc: '#9a4a34', fc: '#f7f1e3', tc: '#fbf7ee', dc: '#4a3324'}), {win: 1.9});
+  const KOSTEL_TOWER = Object.assign({}, KOSTEL, {eave: 0.1, win: 1.3, rc: '#5d8a76', cover: 'shingle'});
+  const REFORMED = Object.assign(cleanType({n: 'Реформатская церковь', walls: 'brick', corner: 'flush', roof: 'hip', cover: 'tile', wshape: 'arch', trims: 'simple',
+    porch: 'none', chimney: 'none', decor: 'none', door: 'double', fh: 3.6, base: 0.5, step: 3, vary: 0.05, eave: 0.35, wc: '#8d4a3a', bc: '#6b6258',
+    rc: '#4f3f38', fc: '#efe7da', tc: '#efe7da', dc: '#3f2c22'}), {win: 1.8});
 
   /* Материалы частей дома: по одному на часть, цвет каждого дома — в цвете вершин. Общие для 3D и конструктора.
      У кирпича и окон цвет типа красит только кирпичи и рамы, а швы и стёкла — своего цвета (зелёный канал рисунка). */
@@ -4152,26 +4188,61 @@ if (!window.L) {
     areas.filter(a => a.f.k === 'v' && boxDist(a.rings[0]) < NEAR)
       .forEach(a => placeAlong(a, {w: [7, 11], d: [6, 8], gap: [14, 28], set: 3, fl: [1, 1, 2], barns: true, clear: 12, vary: true}));
 
-    /* Церкви. Маленький контур — это само здание, его и строим. Крупный — знак церкви на плане или церковный двор:
-       в середине ставим церковь обычного размера, алтарём на восток: четверик с куполом, трапезная, колокольня с шатром. */
-    const domes = [];
+    /* Церкви — по вере (выбор у участка «Церковь» в разметке), алтарём на восток (+x). Маленький контур — это само здание: строим его,
+       а сверху — главу, шпиль, «шлем» или фонарик. Крупный — знак церкви на плане или церковный двор: в середине — храм обычного размера:
+       православный — четверик с главой, трапезная и колокольня с шатром; лютеранская кирха — зал в два света под крутой черепичной
+       крышей и башня на западе со шпилем, шаром и крестом; католический костёл — зал, на востоке хор пониже, на западе — две башни
+       по сторонам фасада с медными «шлемами» и крестами, над порталом — круглое окно-роза; реформатская — простой кирпичный зал
+       под вальмовой крышей, на коньке — восьмигранный фонарик со шпилем и петухом-флюгером: крестов нет. */
+    const tops = [], roses = [], bare = new Set();                /* bare — маленький контур: это само здание, ограды вокруг нет */
     const box = (x, z, w, d) => [[x - w / 2, z - d / 2], [x + w / 2, z - d / 2], [x + w / 2, z + d / 2], [x - w / 2, z + d / 2]];
+    /* тот же прямоугольник, но первая сторона — та, где дверь: западная или южная */
+    const boxW = (x, z, w, d) => [[x - w / 2, z + d / 2], [x - w / 2, z - d / 2], [x + w / 2, z - d / 2], [x + w / 2, z + d / 2]];
+    const boxS = (x, z, w, d) => [[x + w / 2, z + d / 2], [x - w / 2, z + d / 2], [x - w / 2, z - d / 2], [x + w / 2, z - d / 2]];
     areas.filter(a => a.f.k === 'c' && boxDist(a.rings[0]) < NEAR).forEach(a => {
-      const ring = a.rings[0], c = ring.reduce((s, p) => [s[0] + p[0] / ring.length, s[1] + p[1] / ring.length], [0, 0]);
+      const ring = a.rings[0], c = ring.reduce((s, p) => [s[0] + p[0] / ring.length, s[1] + p[1] / ring.length], [0, 0]), fa = a.f.faith || '';
       let size = 0;
       ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length]; size += (p[0] * q[1] - q[0] * p[1]) / 2; });
       size = Math.abs(size);
-      feats.push({t: 'church', x: c[0], z: c[1]});
+      feats.push({t: 'church', faith: fa, x: c[0], z: c[1]});
       if (size < 700) {
-        domes.push([c[0], c[1], kitHouse(B, ring, CHURCH, {floors: 2, fh: 5.2, roof: 'hip', k: 0.6, church: true}), 1]);
+        const o = {k: 0.6, church: true};
+        bare.add(a.f.id);
+        if (fa === 'lutheran') tops.push({x: c[0], z: c[1], y: kitHouse(B, ring, KIRCHE, Object.assign(o, {floors: 2, fh: 4.2, roof: 'gable', pitch: 56})), kind: 'spire', k: 1});
+        else if (fa === 'catholic') tops.push({x: c[0], z: c[1], y: kitHouse(B, ring, KOSTEL, Object.assign(o, {floors: 2, fh: 4.3, roof: 'gable', pitch: 48})), kind: 'helm', k: 0.6, base: true});
+        else if (fa === 'reformed') tops.push({x: c[0], z: c[1], y: kitHouse(B, ring, REFORMED, Object.assign(o, {floors: 2, fh: 3.7, roof: 'hip', pitch: 52})), kind: 'turret', k: 1});
+        else tops.push({x: c[0], z: c[1], y: kitHouse(B, ring, CHURCH, Object.assign(o, {floors: 2, fh: 5.2, roof: 'hip'})), kind: 'onion', k: 1});
         houses.push([c[0], c[1], Math.sqrt(size) / 1.4]);
         return;
       }
-      const s = Math.min(1, Math.sqrt(size) / 40), x = c[0] + 6 * s;
-      /* четверик в два света, трапезная в один, колокольня в четыре яруса */
-      domes.push([x, c[1], kitHouse(B, box(x, c[1], 12 * s, 12 * s), CHURCH, {floors: 2, fh: 5.2, roof: 'hip', k: 0.62, church: true}), 1]);
-      kitHouse(B, box(x - 11 * s, c[1], 10 * s, 9 * s), CHURCH, {floors: 1, fh: 6, roof: 'gable', k: 0.62, church: true});
-      domes.push([x - 19 * s, c[1], kitHouse(B, box(x - 19 * s, c[1], 6 * s, 6 * s), CHURCH, {floors: 4, fh: 4.4, roof: 'hip', k: 0.62, church: true, pitch: 72}), 0.5]);
+      const s = Math.min(1, Math.sqrt(size) / 40), o = {k: 0.62, church: true};
+      if (fa === 'lutheran') {
+        /* зал 20×11 м и башня 6×6 м в четыре яруса, вход — с запада, через башню */
+        const nx = c[0] + 3 * s, tx = nx - 13 * s + 0.3;
+        kitHouse(B, boxS(nx, c[1], 20 * s, 11 * s), KIRCHE, Object.assign({}, o, {floors: 2, fh: 4.3, roof: 'gable', pitch: 56}));
+        tops.push({x: tx, z: c[1], y: kitHouse(B, boxW(tx, c[1], 6 * s, 6 * s), SPIRE, Object.assign({}, o, {floors: 4, fh: 4.6, roof: 'hip', pitch: 82})), kind: 'cross', k: 1});
+      } else if (fa === 'catholic') {
+        /* зал 22×12 м, хор 7×8 м на востоке, башни 5×5 м по сторонам западного фасада чуть вперёд, между ними — портал и роза */
+        const nx = c[0] + 1 * s, hw = 6 * s, wx = nx - 11 * s, H = KOSTEL.base + 2 * 4.4;
+        kitHouse(B, boxW(nx, c[1], 22 * s, 12 * s), KOSTEL, Object.assign({}, o, {floors: 2, fh: 4.4, roof: 'gable', pitch: 48}));
+        kitHouse(B, box(nx + 11 * s + 3.5 * s - 0.2, c[1], 7 * s + 0.4, 8 * s), KOSTEL, Object.assign({}, o, {floors: 2, fh: 3.8, roof: 'hip', pitch: 48}));
+        for (const sd of [-1, 1]) {
+          const tz = c[1] + sd * (hw - 1.5 * s), tx = wx + 2.5 * s - 0.8;
+          tops.push({x: tx, z: tz, y: kitHouse(B, boxW(tx, tz, 5 * s, 5 * s), KOSTEL_TOWER, Object.assign({}, o, {floors: 4, fh: 4.7, roof: 'hip', pitch: 30})), kind: 'helm', k: s});
+        }
+        roses.push({x: wx - 0.05, z: c[1], y: H + 1.25 * s + 0.4, r: 1.15 * s});
+      } else if (fa === 'reformed') {
+        /* зал 18×11 м, вход с юга; фонарик — посередине конька */
+        tops.push({x: c[0], z: c[1], y: kitHouse(B, boxS(c[0], c[1], 18 * s, 11 * s), REFORMED, Object.assign({}, o, {floors: 2, fh: 3.8, roof: 'hip', pitch: 52})),
+          kind: 'turret', k: Math.max(0.8, s)});
+      } else {
+        /* четверик в два света, трапезная в один, колокольня в четыре яруса */
+        const x = c[0] + 6 * s;
+        tops.push({x, z: c[1], y: kitHouse(B, box(x, c[1], 12 * s, 12 * s), CHURCH, Object.assign({}, o, {floors: 2, fh: 5.2, roof: 'hip'})), kind: 'onion', k: 1});
+        kitHouse(B, box(x - 11 * s, c[1], 10 * s, 9 * s), CHURCH, Object.assign({}, o, {floors: 1, fh: 6, roof: 'gable'}));
+        tops.push({x: x - 19 * s, z: c[1], y: kitHouse(B, box(x - 19 * s, c[1], 6 * s, 6 * s), CHURCH, Object.assign({}, o, {floors: 4, fh: 4.4, roof: 'hip', pitch: 72})),
+          kind: 'onion', k: 0.5});
+      }
       houses.push([c[0], c[1], 22 * s]);
     });
 
@@ -4217,7 +4288,7 @@ if (!window.L) {
       });
       if (t0 < 1) put(1);
     };
-    areas.filter(a => 'voc'.includes(a.f.k) && boxDist(a.rings[0]) < NEAR).forEach(a => {
+    areas.filter(a => 'voc'.includes(a.f.k) && !bare.has(a.f.id) && boxDist(a.rings[0]) < NEAR).forEach(a => {
       const ring = a.rings[0], hgt = a.f.k === 'v' ? 1.8 : a.f.k === 'c' ? 1.5 : 1.2;
       ring.forEach((p, i) => {
         const q = ring[(i + 1) % ring.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
@@ -4355,23 +4426,94 @@ if (!window.L) {
 
     /* дома одним махом: по мешу на часть (стены из брёвен, черепица, окна…); цвет каждого дома — в цвете вершин */
     kitMeshes(T, B, kitMaterials(T, {ar: AR, keep: disposables}), m => scene.add(m), geo);
-    /* главы: барабан, луковица и крест; на шатре колокольни — только маленькая главка с крестом */
-    const drumG = geo(new T.CylinderGeometry(1.7, 1.7, 3.6, 16)), domeG = geo(new T.SphereGeometry(2.1, 16, 12)), crossG = geo(new T.BoxGeometry(0.16, 2.4, 0.16));
-    const drumM = mat({color: '#efe9df'}), domeM = mat({color: '#335a46'}), crossM = mat({color: '#c9a44c'});
-    domes.forEach(([x, z, top, k]) => {
-      const add = (g, m, y, sy) => {
-        const mesh = new T.Mesh(g, m);
-        mesh.position.set(x, top + y * k, z);
-        mesh.scale.set(k, k * (sy || 1), k);
-        mesh.castShadow = true;
-        mesh.userData.cls = 'building';
-        mesh.userData.layer = 'model';
-        scene.add(mesh);
-      };
-      if (k === 1) add(drumG, drumM, 1.6);
-      add(domeG, domeM, k === 1 ? 4.1 : 0.9, 1.35);
-      add(crossG, crossM, k === 1 ? 7.4 : 4.4);
+    /* Верхи храмов. Православный: барабан, луковица и восьмиконечный крест (на шатре колокольни — малая главка без барабана);
+       лютеранский: на шпиле — шар и крест, у маленькой кирхи на коньке — башенка со шпилем; католический: медный «шлем» с фонариком,
+       шар и латинский крест; реформатский: восьмигранный фонарик, шпиль, шар и петух-флюгер. Крест смотрит на восток. */
+    {
+    const lathe = pts => geo(new T.LatheGeometry(pts.map(([r, y]) => new T.Vector2(r, y)), 18));
+    const merged = parts => {                                  /* несколько брусков — в одну геометрию */
+      const pos = [], nor = [];
+      parts.forEach(g => { const n = g.index ? g.toNonIndexed() : g; pos.push(...n.attributes.position.array); nor.push(...n.attributes.normal.array); n.dispose(); g.dispose(); });
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+      g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+      return geo(g);
+    };
+    const bar = (w, h, x, y, rz) => { const g = new T.BoxGeometry(w, h, 0.12); if (rz) g.rotateZ(rz); g.translate(x, y, 0); return g; };
+    const TG = {
+      drum: geo(new T.CylinderGeometry(1.7, 1.7, 3.6, 18)),
+      onion: lathe([[0, 0], [1.75, 0], [2.05, 0.4], [2.25, 1.0], [2.15, 1.6], [1.8, 2.15], [1.15, 2.7], [0.5, 3.15], [0.16, 3.55], [0.05, 3.9], [0, 3.95]]),
+      orth: merged([bar(0.13, 2.5, 0, 1.25), bar(0.62, 0.11, 0, 2.15), bar(1.1, 0.13, 0, 1.68), bar(0.78, 0.11, 0, 0.72, -0.38)]),
+      latin: merged([bar(0.14, 2.1, 0, 1.05), bar(0.95, 0.14, 0, 1.45)]),
+      ball: geo(new T.SphereGeometry(0.34, 14, 10)),
+      helm: lathe([[0, 0], [2.4, 0], [2.3, 0.35], [1.95, 0.75], [1.55, 1.05], [1.5, 1.35], [1.75, 1.8], [1.6, 2.35], [1.05, 2.85], [0.55, 3.1], [0.5, 3.15], [0, 3.15]]),
+      lantern: geo(new T.CylinderGeometry(0.55, 0.6, 1.3, 8)),
+      bulb: lathe([[0, 0], [0.62, 0], [0.75, 0.35], [0.55, 0.75], [0.18, 1.0], [0.06, 1.15], [0, 1.15]]),
+      base: geo(new T.BoxGeometry(2, 2.4, 2)),
+      needle: geo(new T.ConeGeometry(1.35, 7.5, 4, 1).rotateY(Math.PI / 4)),
+      oct: geo(new T.CylinderGeometry(0.95, 1.0, 2.3, 8)),
+      octCap: geo(new T.CylinderGeometry(1.2, 1.2, 0.18, 8)),
+      cone8: geo(new T.ConeGeometry(1.15, 3.8, 8, 1))
+    };
+    /* петух-флюгер: силуэт из листа меди на стрелке */
+    const cockShape = new T.Shape([[-0.55, 0.6], [-0.66, 0.3], [-0.5, 0.06], [0.02, 0], [0.24, 0.1], [0.36, 0.28], [0.33, 0.46], [0.4, 0.62], [0.55, 0.58],
+      [0.43, 0.68], [0.45, 0.78], [0.36, 0.76], [0.3, 0.8], [0.26, 0.66], [0.2, 0.44], [-0.08, 0.32], [-0.28, 0.4]].map(([x, y]) => new T.Vector2(x, y)));
+    const cock = new T.ExtrudeGeometry(cockShape, {depth: 0.05, bevelEnabled: false});
+    cock.translate(0, 0.18, -0.025);
+    TG.cock = merged([cock, bar(1.5, 0.05, 0, 0.12), bar(0.05, 0.4, 0, 0)]);
+    const TM = {white: mat({color: '#efe9df'}), green: mat({color: '#335a46'}), gold: mat({color: '#c9a44c', metalness: 0.55, roughness: 0.38}),
+      copper: mat({color: '#5d8a76', roughness: 0.6}), slate: mat({color: '#4b5156', roughness: 0.75}), wood: mat({color: '#6b5440'})};
+    const put = (g, m, x, y, z, k, ry) => {
+      const mesh = new T.Mesh(g, m);
+      mesh.position.set(x, y, z);
+      mesh.scale.setScalar(k);
+      if (ry) mesh.rotation.y = ry;
+      mesh.castShadow = true;
+      mesh.userData.cls = 'building';
+      mesh.userData.layer = 'model';
+      scene.add(mesh);
+    };
+    tops.forEach(({x, z, y, kind, k, base}) => {
+      if (kind === 'onion') {
+        const y0 = k === 1 ? y + 3.4 : y - 0.15 * k;
+        if (k === 1) put(TG.drum, TM.white, x, y + 1.6, z, 1);
+        put(TG.onion, TM.green, x, y0, z, k);
+        put(TG.orth, TM.gold, x, y0 + 3.85 * k, z, k, Math.PI / 2);
+      } else if (kind === 'cross') {
+        put(TG.ball, TM.gold, x, y + 0.2, z, 1);
+        put(TG.latin, TM.gold, x, y + 0.45, z, 1, Math.PI / 2);
+      } else if (kind === 'spire') {
+        put(TG.base, TM.white, x, y + 0.6, z, 1);
+        put(TG.needle, TM.slate, x, y + 1.8 + 3.75, z, 1);
+        put(TG.ball, TM.gold, x, y + 9.45, z, 0.8);
+        put(TG.latin, TM.gold, x, y + 9.65, z, 0.8, Math.PI / 2);
+      } else if (kind === 'helm') {
+        const y0 = base ? y + 1.9 : y - 0.3 * k;
+        if (base) put(TG.base, TM.white, x, y + 0.7, z, 1);
+        put(TG.helm, TM.copper, x, y0, z, k * 0.95);
+        put(TG.lantern, TM.white, x, y0 + (3.15 + 0.65) * k * 0.95, z, k);
+        put(TG.bulb, TM.copper, x, y0 + (3.15 * 0.95 + 1.3) * k, z, k);
+        put(TG.ball, TM.gold, x, y0 + (3.15 * 0.95 + 1.3 + 1.2) * k, z, k * 0.7);
+        put(TG.latin, TM.gold, x, y0 + (3.15 * 0.95 + 1.3 + 1.35) * k, z, k, Math.PI / 2);
+      } else {
+        put(TG.oct, TM.white, x, y + 0.9 * k, z, k);
+        put(TG.octCap, TM.slate, x, y + 2.1 * k, z, k);
+        put(TG.cone8, TM.slate, x, y + (2.15 + 1.9) * k, z, k);
+        put(TG.ball, TM.gold, x, y + 6.0 * k, z, k * 0.75);
+        put(TG.cock, TM.gold, x, y + 6.2 * k, z, k * 1.1, (x * 7.3 + z * 3.1) % (2 * Math.PI));
+      }
     });
+    /* окно-роза костёла: тёмное стекло в каменной раме, на западном фронтоне */
+    if (roses.length) {
+      const glass = geo(new T.CircleGeometry(1, 28).rotateY(-Math.PI / 2)), frame = geo(new T.RingGeometry(1, 1.28, 28).rotateY(-Math.PI / 2));
+      const spokes = merged(Array.from({length: 4}, (_, i) => bar(2, 0.09, 0, 0, i * Math.PI / 4)).map(g => g.rotateY(-Math.PI / 2)));
+      roses.forEach(r => {
+        put(glass, mat({color: '#3c4a55', roughness: 0.25, metalness: 0.2}), r.x, r.y, r.z, r.r);
+        put(frame, TM.white, r.x - 0.02, r.y, r.z, r.r);
+        put(spokes, TM.white, r.x - 0.04, r.y, r.z, r.r);
+      });
+    }
+    }
 
     /* Деревья: ствол с корой, три ветви, крона из «листовых карточек» (полупрозрачные картинки с листьями, повёрнутые
        как попало) — издали это пышная крона с просветами и пятнистой тенью. У ив карточки висят плетями. Всё — instancing. */
@@ -5466,6 +5608,10 @@ if (!window.L) {
   const ROAD_ON = {earth: 'the rutted dirt road goes on', stone: 'the cobbled street goes on', planks: 'the plank-paved street goes on'};
   const BRIDGE_EN = {stone: 'a stone arch bridge with massive piers and cutwaters, stone posts with iron railings', log: 'a wooden bridge of logs with log railings',
     hump: 'a humpbacked wooden footbridge arching over the water, with wooden handrails', planks: 'a low flat plank walkway laid across the stream, no railings'};
+  const FAITH_EN = {'': 'a white stone Orthodox church with a green onion dome, an eight-pointed gold cross and a tented bell tower',
+    lutheran: 'a whitewashed Lutheran church with a steep red tile roof and a tall west tower with a slender dark spire, a gold ball and a cross',
+    catholic: 'a baroque Catholic church with an ochre facade, a round rose window over the portal and two west towers with copper helmet domes and crosses',
+    reformed: 'a plain red-brick Reformed church with a dark hipped roof and a small octagonal roof turret with a gold weathercock, no crosses'};
   const bridgeEn = f => f.b === 'stone' && f.n ? 'a stone bridge of ' + f.n + (f.n === 1 ? ' semicircular arch' : ' semicircular arches') + ' with massive piers and cutwaters, stone posts with iron railings' : BRIDGE_EN[f.b];
   const CROP_EN = {peas: 'peas climbing on brushwood supports', potato: 'potato plants in hilled rows', cabbage: 'rows of cabbages',
     tomato: 'staked tomato plants with red fruit', cucumber: 'low cucumber vines with yellow flowers',
@@ -5517,6 +5663,7 @@ if (!window.L) {
         if (f.id) names[side].stream = STREAM_EN[f.id] || 'a stream';
         if (f.w) names[side].water = WATER_EN[f.w];
         if (f.b) names[side].bridge = bridgeEn(f);
+        if (t === 'church') names[side].church = FAITH_EN[f.faith || ''];
       }
       if (f.crop) (names[side].crops = names[side].crops || new Set()).add(f.crop);
       if (f.vary) (names[side].vary = names[side].vary || new Set()).add(t);
@@ -5533,7 +5680,7 @@ if (!window.L) {
         const loose = !!(names[side].vary && names[side].vary.has(t));
         if (seen(WOODEN[types[t].walls] ? 'house' : 'building', 0.004)) add(n[t], typeEn(types[t], k[t] > 1, loose) + far(n[t]));
       });
-      if (seen('building', 0.004) && n.church !== undefined) add(n.church, 'a white stone church with a green onion dome and a bell tower' + far(n.church));
+      if (seen('building', 0.004) && n.church !== undefined) add(n.church, (names[side].church || FAITH_EN['']) + far(n.church));
       if (seen('water', 0.002)) {
         if (n.stream !== undefined) add(n.stream, names[side].stream + far(n.stream));
         else if (n.w !== undefined) add(n.w, names[side].water + far(n.w));
@@ -6993,7 +7140,8 @@ if (!window.L) {
     try {
       const e = JSON.parse(store(EDIT_KEY) || 'null');
       return e ? (e.add || []).length + (e.st || []).length + (e.vp || []).length + (e.del || []).length + Object.keys(e.types || {}).length +
-        Object.keys(e.mix || {}).length + Object.keys(e.crop || {}).length + Object.keys(e.trade || {}).length + (e.br || []).length + (e.hideAuto ? 1 : 0) : 0;
+        Object.keys(e.mix || {}).length + Object.keys(e.crop || {}).length + Object.keys(e.trade || {}).length + Object.keys(e.faith || {}).length +
+        (e.br || []).length + (e.hideAuto ? 1 : 0) : 0;
     } catch (x) {
       return 0;
     }
@@ -7044,6 +7192,7 @@ if (!window.L) {
     const opts = m === 'street' || ss ? '<b>Дорога</b>' + ROADS.map(r => chip('road', r, ROAD_CHIP[r], r === (ss ? ss.r : ed.road))).join('')
       : sa && sa.k === 'o' ? '<b>Что растёт</b>' + chip('crop', '', 'Как обычно', !sa.crop) + CROPS.map(c => chip('crop', c, CROP_CHIP[c], c === sa.crop)).join('')
       : sm ? '<b>Ремесло квартала — на вывесках домов мастеров</b>' + chip('trade', '', 'Разные', !sa.trade) + TRADES.map(t => chip('trade', t, TRADE_CHIP[t], t === sa.trade)).join('')
+      : sa && sa.k === 'c' ? '<b>Какой веры храм</b>' + ['', ...FAITHS].map(f => chip('faith', f, FAITH_CHIP[f], f === (sa.faith || ''))).join('')
       : m === 'bridge' || sb ? bridgeOpts(sb ? sb.t : ed.bridge, sb ? sb.n : ed.arches) : '';
     editOpts.hidden = !opts;
     editOpts.innerHTML = opts;
@@ -7082,10 +7231,12 @@ if (!window.L) {
       editText.innerHTML = '<b>Точка обзора' + (sv.n ? ' «' + esc(sv.n) + '»' : '') + '</b> — смотрит на ' + compass(sv.az) + '.';
       editBtns.innerHTML = btn('look3d', 'Посмотреть в 3D', 'primary') + btn('delete', 'Удалить') + btn('close', 'Закрыть');
     } else if (sa) {
-      editText.innerHTML = '<b>' + (sh ? (sa.h.d ? 'Свой дом (на основе «' + esc(typeOf(sa.h.t).n) + '»)' : esc(typeOf(sa.h.t).n)) : KINDS[sa.k].name) + '</b> — ' +
+      editText.innerHTML = '<b>' + (sh ? (sa.h.d ? 'Свой дом (на основе «' + esc(typeOf(sa.h.t).n) + '»)' : esc(typeOf(sa.h.t).n))
+        : sa.k === 'c' ? FAITH_RU[sa.faith || ''] : KINDS[sa.k].name) + '</b> — ' +
         (sa.id[0] === 'a' ? 'автоматическая разметка' : 'ваша разметка') + '.<small>' +
         (sh ? 'Тип, этажи, крышу и источник можно поменять, а в конструкторе — нарисовать этот дом по-своему.'
-          : 'Нажмите другой цвет, чтобы перекрасить.' + (sm ? ' Ниже — какие дома ставить здесь в 3D и ремесло квартала.' : sa.k === 'o' ? ' Ниже — что здесь растёт.' : '')) + '</small>';
+          : 'Нажмите другой цвет, чтобы перекрасить.' + (sm ? ' Ниже — какие дома ставить здесь в 3D и ремесло квартала.' : sa.k === 'o' ? ' Ниже — что здесь растёт.'
+            : sa.k === 'c' ? ' Ниже — какой веры храм: от этого зависит, каким он будет в 3D.' : '')) + '</small>';
       editBtns.innerHTML = btn('shape', 'Двигать точки') + btn('delete', 'Удалить') + btn('close', 'Закрыть');
     } else if (ss) {
       editText.innerHTML = '<b>Улица' + (ss.n ? ' «' + esc(ss.n) + '»' : '') + '.</b><small>Название и дорогу можно поменять.</small>';
@@ -7454,7 +7605,8 @@ if (!window.L) {
         if (a.mix) edits.mix[id] = a.mix.slice();
         if (a.crop) edits.crop[id] = a.crop;
         if (a.trade) edits.trade[id] = a.trade;
-        ['mix', 'crop', 'trade'].forEach(key => { delete edits[key][a.id]; });
+        if (a.faith) edits.faith[id] = a.faith;
+        ['mix', 'crop', 'trade', 'faith'].forEach(key => { delete edits[key][a.id]; });
       }
       want = {area: id};
     } else if (t.street) {
@@ -7521,6 +7673,7 @@ if (!window.L) {
       if (k !== 'v' && k !== 'b') delete edits.mix[id];         /* выбор домов — только у поселений и построек, культура — у огородов */
       if (k !== 'o') delete edits.crop[id];
       if (k !== 'v' && k !== 'b') delete edits.trade[id];
+      if (k !== 'c') delete edits.faith[id];                     /* вера — только у церкви */
     } else {
       id = newId('u');
       edits.del.push(a.id);
@@ -7531,6 +7684,7 @@ if (!window.L) {
       delete edits.mix[a.id];
       delete edits.crop[a.id];
       delete edits.trade[a.id];
+      delete edits.faith[a.id];
     }
     editsChanged();
     reselect({area: id});
@@ -7547,6 +7701,7 @@ if (!window.L) {
     delete edits.mix[id];
     delete edits.crop[id];
     delete edits.trade[id];
+    delete edits.faith[id];
     editsChanged();
     reselect(null);
   }
@@ -7612,6 +7767,18 @@ if (!window.L) {
     pushUndo();
     if (v === ((f && f.trade) || '')) delete edits.trade[a.id];
     else edits.trade[a.id] = v;
+    editsChanged();
+    reselect({area: a.id});
+  }
+  /* вера церкви: '' — православная; то же, что в файле, — правка убирается */
+  function setFaith(v) {
+    const a = ed.sel && ed.sel.area;
+    v = cleanFaith(v);
+    if (!a || a.k !== 'c' || (a.faith || '') === v) return;
+    const f = fileLayer.areas.find(x => x.id === a.id);
+    pushUndo();
+    if (v === ((f && f.faith) || '')) delete edits.faith[a.id];
+    else edits.faith[a.id] = v;
     editsChanged();
     reselect({area: a.id});
   }
@@ -7778,6 +7945,8 @@ if (!window.L) {
       setRoad(t.dataset.val);
     } else if (a === 'crop') {
       setCrop(t.dataset.val);
+    } else if (a === 'faith') {
+      setFaith(t.dataset.val);
     } else if (a === 'trade') {
       setTrade(t.dataset.val);
     } else if (a === 'btype') {

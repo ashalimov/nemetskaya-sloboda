@@ -5,7 +5,7 @@ const assert = require('assert');
 const html = fs.readFileSync(process.argv[2], 'utf8');
 const cut = (a, b) => html.slice(html.indexOf(a), html.indexOf(b));
 const code = cut('/* MATH-BEGIN', '/* MATH-END */') + cut('/* LAYER-BEGIN', '/* LAYER-END */');
-const L = new Function('"use strict";\n' + code + '\nreturn {PLAN, parseLayerFile, cleanEdits, mergeLayer, editsText, parseEditsText, editsCount, noEdits, cleanType, BUILTIN_TYPES, KIT, KIT_NUM, TRADES};')();
+const L = new Function('"use strict";\n' + code + '\nreturn {PLAN, parseLayerFile, cleanEdits, mergeLayer, editsText, parseEditsText, editsCount, noEdits, cleanType, BUILTIN_TYPES, KIT, KIT_NUM, TRADES, FAITHS};')();
 const {applyEdits} = require(require('path').resolve('tools/apply_edits.js'));
 const raw = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
 const file = L.parseLayerFile(raw);
@@ -322,6 +322,31 @@ test('masters\' houses and quarters: a garden and a sign in a type; a quarter\'s
   const baked2 = applyEdits(JSON.parse(JSON.stringify(baked)), e2);
   assert.strictEqual(baked2.trade, undefined);                                   // «разные» over the file, and a deleted quarter forgets its trade
   assert.strictEqual(L.parseEditsText(L.editsText(e)).trade.uq1, 'tanner');
+});
+
+test('churches of four faiths: the faith of a church area survives cleaning, merging and baking; only churches have one', () => {
+  assert.deepStrictEqual(L.FAITHS, ['lutheran', 'catholic', 'reformed']);         // Orthodox is the usual one: no value
+  const c = file.areas.find(a => a.k === 'c'), v = file.areas.find(a => a.k === 'v');
+  assert(c, 'the file has a church area');
+  assert.strictEqual(c.faith, null);
+  const e = L.cleanEdits({layer1739edits: 1, add: [{id: 'uc1', k: 'c', rs: [square(960, 660, 6)]}, {id: 'uc2', k: 'c', rs: [square(980, 660, 6)]}],
+    faith: {uc1: 'lutheran', uc2: 'pagan', [c.id]: 'reformed', [v.id]: 'catholic', nosuch: 'catholic'}}, file);
+  // an unknown faith is Orthodox, as with no edit; a gone area is dropped; a settlement keeps the edit, but has no faith on the map
+  assert.deepStrictEqual(e.faith, {uc1: 'lutheran', [c.id]: 'reformed', [v.id]: 'catholic'});
+  const m = L.mergeLayer(file, e);
+  assert.strictEqual(m.areas.find(a => a.id === 'uc1').faith, 'lutheran');
+  assert.strictEqual(m.areas.find(a => a.id === 'uc2').faith, null);
+  assert.strictEqual(m.areas.find(a => a.id === c.id).faith, 'reformed');
+  assert.strictEqual(m.areas.find(a => a.id === v.id).faith, null);
+  const baked = applyEdits(JSON.parse(JSON.stringify(raw)), e), file2 = L.parseLayerFile(baked);
+  assert.deepStrictEqual(baked.faith, {uc1: 'lutheran', [c.id]: 'reformed'});        // a settlement does not keep a faith in the file
+  assert.strictEqual(file2.areas.find(a => a.id === 'uc1').faith, 'lutheran');
+  assert.strictEqual(file2.areas.find(a => a.id === c.id).faith, 'reformed');
+  assert.strictEqual(L.editsCount(L.cleanEdits(Object.assign({}, e, {faith: {uc1: 'lutheran', [c.id]: 'reformed'}}), file2)), 0);
+  const e2 = L.cleanEdits({layer1739edits: 1, faith: {[c.id]: ''}, del: ['uc1']}, file2);
+  assert.deepStrictEqual(e2.faith, {[c.id]: ''});                                // back to Orthodox over the file
+  assert.strictEqual(applyEdits(JSON.parse(JSON.stringify(baked)), e2).faith, undefined);
+  assert.strictEqual(L.parseEditsText(L.editsText(e)).faith.uc1, 'lutheran');
 });
 
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
