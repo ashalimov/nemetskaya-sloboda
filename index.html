@@ -784,7 +784,7 @@ const parsePairs = text => cleanPairs(String(text).split(/\r?\n/).map(s => s.tri
 
 /* LAYER-BEGIN — разметка «Что было»: файл с участками и ваши правки к нему. Без Leaflet и страницы,
    поэтому этот кусок тоже проверяется отдельно. Координаты — пиксели картинки плана. */
-const KIND_CODES = ['v', 'o', 'g', 'p', 'l', 'h', 'b', 'c', 'w', 'm'];
+const KIND_CODES = ['v', 'o', 'g', 'p', 'l', 'h', 'b', 'c', 't', 'w', 'm'];          /* t — рынок (торг) */
 /* Дом (вид 'h'): тип, этажей, крыша и откуда известно. Тип — встроенный или свой из конструктора домов (id вида t…);
    крыша «по типу» берётся из типа, остальные значения её заменяют. d — свой вид дома из конструктора (все свойства, как у типа):
    с ним дом от типа больше не зависит, тип остаётся как «на основе чего». */
@@ -1437,6 +1437,7 @@ if (!window.L) {
   const KINDS = {
     b: {key: 'Постройки', chip: 'Постройки', name: 'Постройки', color: '#8f2c23', text: 'Дома и другие постройки. На плане — тёмно-красные полосы вдоль улиц.'},
     c: {key: 'Церкви', chip: 'Церковь', name: 'Церковь', color: '#e0442a', text: 'На плане — ярко-красный знак.'},
+    t: {key: 'Рынки', chip: 'Рынок', name: 'Рынок', color: '#8d5fb3', text: 'Торговая площадь: ряды деревянных лавок под навесами, бочки, мешки, телеги. Такие места размечают вручную.'},
     v: {key: 'Поселения', chip: 'Поселение', name: 'Поселение', color: '#e8bf55', text: 'На плане — жёлтые участки с точками: застроенные кварталы, жилые дворы слобожан. Отдельных домов в них план не рисует.'},
     o: {key: 'Огороды', chip: 'Огород', name: 'Огород', color: '#8eae37', text: 'Грядки при дворе или за слободой. Такие места размечают вручную.'},
     g: {key: 'Сады и рощи', chip: 'Сад', name: 'Сад или роща', color: '#3f8a3e', text: 'На плане — зелёные участки с деревьями-значками, часто рядами: сады при дворах и усадьбах. Рощу план рисует так же.'},
@@ -2796,7 +2797,8 @@ if (!window.L) {
       'trim:simple': ['trim', 0.7, 'cut'], 'trim:carved': ['trimCarved', 0.7, 'cut'], shutter: ['shutter', 0.75], 'door:single': ['door', 0.75],
       'door:double': ['door2', 0.75], 'door:gate': ['gate', 0.85], barge: ['barge', 0.75, 'cut'],
       'deck:cobbles': ['cobbles', 0.88], 'deck:planks': ['planks', 0.85], 'deck:logs': ['logs', 0.9], masonry: ['stone', 0.95], logs: ['logs', 0.9],
-      picket: ['picket', 0.85, 'cut'], flowerbed: ['flowerbed', 0.95], gravel: ['gravel', 0.95], sign: ['signs', 0.5, 'cut'], iron: ['wood', 0.55]
+      picket: ['picket', 0.85, 'cut'], flowerbed: ['flowerbed', 0.95], gravel: ['gravel', 0.95], sign: ['signs', 0.5, 'cut'], iron: ['wood', 0.55],
+      cloth: ['plaster', 0.97]
     };
     return (part, ghost) => {
       const key = (ghost ? 'g:' : '') + part;
@@ -3293,7 +3295,7 @@ if (!window.L) {
   /* ---------- Красота: небо с облаками, земля как картина, листва, трава, вода ---------- */
   const SUN = [-170, 200, 150];                  /* откуда светит солнце относительно зрителя: с юго-запада, высота около 41° */
   const GW = 1024;                               /* земля-картина: 1024×1024 м вокруг точки, клетка — 1 м */
-  const KIDX = {v: 1, o: 2, g: 3, p: 4, l: 5, h: 6, b: 7, c: 8, m: 9, w: 10, r: 11};   /* r — берег речки */
+  const KIDX = {v: 1, o: 2, g: 3, p: 4, l: 5, h: 6, b: 7, c: 8, m: 9, w: 10, r: 11, t: 12};   /* r — берег речки, t — рынок */
 
   /* Плавный шум: значения в узлах сетки — от хеша, между узлами — сглаженно. */
   function noise2(x, z, seed) {
@@ -3560,6 +3562,7 @@ if (!window.L) {
         else if (kind === 8) { col = mix(C.gravel, C.lawn, Math.max(0, n2 - 0.5) * 1.2); cls = 'earth'; }
         else if (kind === 9) col = mix(C.marsh, C.mud, Math.max(0, n2 - 0.6) * 2);
         else if (kind === 10) { col = C.mud; cls = 'water'; }
+        else if (kind === 12) { col = mix(mix(C.earth, C.dirt, n3 * 0.6), C.rut, Math.max(0, n2 - 0.5) * 1.4); cls = 'earth'; }   /* рынок: утоптанная земля */
         else col = C.bank;
         const b = 0.86 + 0.18 * n1 + 0.1 * n2;
         img.data[k * 4] = Math.min(255, col[0] * b);
@@ -4246,6 +4249,130 @@ if (!window.L) {
       houses.push([c[0], c[1], 22 * s]);
     });
 
+    /* Рынок (участок «Рынок»): утоптанная площадь, ряды деревянных лавок вдоль длинной стороны участка — спинами друг к другу,
+       лицом в проходы по 5 м; через каждые пять лавок — поперечный проход. Лавка: задняя и боковые стены из тёса, прилавок
+       с товаром, тесовый навес на столбах, у многих — холщовый полог; перед лавками — бочки, мешки, ящики; на площади — телеги. */
+    {
+      const mk = part => 'house|' + part, P3m = (p, y) => [p[0], y, p[1]];
+      const wall = (part, a, b, y0, ya, yb) => {                   /* стоячая грань a→b от y0 до ya (у a) и yb (у b), uv — в метрах */
+        const l = Math.hypot(b[0] - a[0], b[1] - a[1]), y1 = yb === undefined ? ya : yb;
+        B.quad(mk(part), P3m(a, y0), P3m(b, y0), P3m(b, y1), P3m(a, ya), [0, y0], [l, y0], [l, y1], [0, ya]);
+      };
+      const frame = (c, t, f) => (s, d) => [c[0] + t[0] * s + f[0] * d, c[1] + t[1] * s + f[1] * d];
+      const block = (part, P, s, d, hs, hd, y0, y1) => {             /* брусок в осях лавки: середина (s, d), полуразмеры hs, hd */
+        const q = [P(s - hs, d - hd), P(s + hs, d - hd), P(s + hs, d + hd), P(s - hs, d + hd)];
+        for (let i = 0; i < 4; i++) wall(part, q[i], q[(i + 1) % 4], y0, y1);
+        B.quad(mk(part), P3m(q[0], y1), P3m(q[1], y1), P3m(q[2], y1), P3m(q[3], y1), [0, 0], [hs * 2, 0], [hs * 2, hd * 2], [0, hd * 2]);
+      };
+      const barrel = (p, rad, h) => {                               /* восьмигранная бочка с крышкой */
+        const pts = Array.from({length: 8}, (_, i) => [p[0] + Math.cos(i * Math.PI / 4) * rad, p[1] + Math.sin(i * Math.PI / 4) * rad]);
+        pts.forEach((a, i) => wall('wall:board', a, pts[(i + 1) % 8], 0, h));
+        for (let i = 1; i < 7; i++) B.tri(mk('wall:board'), P3m(pts[0], h), P3m(pts[i], h), P3m(pts[i + 1], h), [0, 0], [0.3, 0], [0.3, 0.3]);
+      };
+      const wheel = (c, n, y, rad) => {                             /* колесо: восьмиугольник в плоскости с нормалью n */
+        const side = [-n[1], n[0]], P = i => { const a = i * Math.PI / 4; return [c[0] + side[0] * Math.cos(a) * rad, y + Math.sin(a) * rad, c[1] + side[1] * Math.cos(a) * rad]; };
+        for (let i = 1; i < 7; i++) B.tri(mk('wood'), P(0), P(i), P(i + 1), [0, 0], [0.4, 0], [0.4, 0.4]);
+      };
+      const MK_CLOTH = ['#cdb78f', '#a65b3c', '#6e7f99', '#b98b3f', '#7d8b5b', '#d6cdb4', '#8e4a4a'];
+      const MK_GOODS = ['#b3402e', '#7ba34a', '#b07a3c', '#c99a3a', '#8c9aa3', '#a33b3b', '#2f4f7f', '#a5643b', '#e2d6b0', '#d8b04a'];
+      const MK_WOOD = ['#8a6b4a', '#7d5f43', '#94775a', '#6f5640'];
+      /* лавка: c — середина, t — вдоль ряда, f — к проходу (лицом) */
+      const stall = (c, t, f, r) => {
+        const P = frame(c, t, f), hs = 1.4, hd = 1.15, hb = 2.55, hf = 2.25, ov = 0.55;
+        const roofY = d => hb + 0.12 + (hf - hb - 0.12) * (d + hd + 0.15) / (2 * hd + ov + 0.15);
+        B.setTint(lin(pickOf(r, MK_WOOD)));
+        wall('wall:planks', P(-hs, -hd), P(hs, -hd), 0, hb);
+        wall('wall:planks', P(-hs, hd), P(-hs, -hd), 0, roofY(hd) - 0.05, hb);
+        wall('wall:planks', P(hs, -hd), P(hs, hd), 0, hb, roofY(hd) - 0.05);
+        block('wall:planks', P, 0, hd - 0.28, hs - 0.06, 0.26, 0, 0.92);              /* прилавок */
+        block('deck:planks', P, 0, hd - 0.25, hs, 0.34, 0.92, 0.98);
+        [-1, 1].forEach(sg => block('wood', P, sg * (hs - 0.05), hd + ov - 0.08, 0.06, 0.06, 0, roofY(hd + ov - 0.08)));
+        B.setTint(lin(pickOf(r, ['#6d6152', '#5f5547', '#7a6a55'])));
+        const r0 = P(-hs - 0.15, -hd - 0.15), r1 = P(hs + 0.15, -hd - 0.15), r2 = P(hs + 0.15, hd + ov), r3 = P(-hs - 0.15, hd + ov);
+        B.quad(mk('roof:planks'), P3m(r0, roofY(-hd - 0.15)), P3m(r1, roofY(-hd - 0.15)), P3m(r2, roofY(hd + ov)), P3m(r3, roofY(hd + ov)),
+          [0, 0], [3.1, 0], [3.1, 2.9], [0, 2.9]);
+        if (r() < 0.65) {                                                              /* холщовый полог на двух жердях */
+          B.setTint(lin(pickOf(r, MK_CLOTH)));
+          const yA = roofY(hd + ov), dA = hd + ov + 1.05, yB = yA - 0.42;
+          B.quad(mk('cloth'), P3m(P(-hs - 0.1, hd + ov), yA), P3m(P(hs + 0.1, hd + ov), yA), P3m(P(hs + 0.1, dA), yB), P3m(P(-hs - 0.1, dA), yB),
+            [0, 0], [3, 0], [3, 1.1], [0, 1.1]);
+          B.setTint(lin('#6b5440'));
+          [-1, 1].forEach(sg => block('wood', P, sg * hs, dA, 0.035, 0.035, 0, yB));
+        }
+        for (let i = 0, k = 2 + Math.floor(r() * 3); i < k; i++) {                    /* товар на прилавке */
+          B.setTint(lin(pickOf(r, MK_GOODS)));
+          const w = 0.14 + r() * 0.12, s0 = -hs + 0.35 + (2 * hs - 0.7) * (i + 0.5) / k;
+          block('cloth', P, s0, hd - 0.25, w, 0.12 + r() * 0.08, 0.98, 1.1 + r() * 0.18);
+        }
+        for (let i = 0, k = Math.floor(r() * 3.2); i < k; i++) {                       /* перед лавкой: бочка, мешок или ящик */
+          const s0 = -hs + 0.4 + r() * (2 * hs - 0.8), d0 = hd + ov + 0.35 + r() * 0.6, what = r();
+          if (what < 0.35) { B.setTint(lin(pickOf(r, ['#7a5636', '#6a4a30', '#8a6442']))); barrel(P(s0, d0), 0.3, 0.85); }
+          else if (what < 0.7) { B.setTint(lin(pickOf(r, ['#cbb994', '#b9a57d', '#d4c4a0']))); block('cloth', P, s0, d0, 0.24, 0.18, 0, 0.55); }
+          else { B.setTint(lin(pickOf(r, MK_WOOD))); block('wall:planks', P, s0, d0, 0.28, 0.24, 0, 0.48); }
+        }
+        B.blocks.push([P(-hs, -hd), P(hs, -hd), P(hs, hd), P(-hs, hd)]);
+        houses.push([c[0], c[1], 1.9]);
+      };
+      /* телега: кузов на двух колёсах, оглобли вперёд, в кузове — сено или мешки */
+      const cart = (c, t, r) => {
+        const f = [-t[1], t[0]], P = frame(c, t, f);
+        B.setTint(lin('#7a5c40'));
+        block('wall:planks', P, 0, 0, 1.15, 0.58, 0.7, 0.78);
+        [[P(-1.15, -0.58), P(1.15, -0.58)], [P(1.15, 0.58), P(-1.15, 0.58)], [P(-1.15, 0.58), P(-1.15, -0.58)], [P(1.15, -0.58), P(1.15, 0.58)]]
+          .forEach(([a, b]) => wall('wall:planks', a, b, 0.78, 1.12));
+        [-1, 1].forEach(sg => block('wood', P, 2.1, sg * 0.42, 1.0, 0.035, 0.45, 0.52));
+        B.setTint(lin('#4d3b2b'));
+        [-1, 1].forEach(sg => wheel(P(-0.15, sg * 0.7), f, 0.56, 0.55));
+        B.setTint(lin(r() < 0.5 ? '#cbb26a' : '#bfae8a'));
+        block('cloth', P, 0, 0, 0.95, 0.46, 0.78, 1.2 + r() * 0.25);
+        B.blocks.push([P(-1.2, -0.8), P(1.2, -0.8), P(1.2, 0.8), P(-1.2, 0.8)]);
+        houses.push([c[0], c[1], 1.8]);
+      };
+      areas.filter(a => a.f.k === 't' && boxDist(a.rings[0]) < NEAR).forEach(a => {
+        const ring = a.rings[0], r = rng('mk' + a.f.id);
+        let ax = [1, 0], best = 0, cx = 0, cz = 0, sq = 0;
+        ring.forEach((p, i) => {
+          const q = ring[(i + 1) % ring.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+          if (l > best) { best = l; ax = [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; }
+          cx += p[0] / ring.length; cz += p[1] / ring.length; sq += (p[0] * q[1] - q[0] * p[1]) / 2;
+        });
+        if (ax[0] < -1e-9 || (Math.abs(ax[0]) <= 1e-9 && ax[1] < 0)) ax = [-ax[0], -ax[1]];
+        const nv = [-ax[1], ax[0]], XZ = (u, v) => [ax[0] * u + nv[0] * v, ax[1] * u + nv[1] * v];
+        let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+        ring.forEach(p => { const u = p[0] * ax[0] + p[1] * ax[1], v = p[0] * nv[0] + p[1] * nv[1]; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); });
+        feats.push({t: 'market', x: cx, z: cz});
+        /* лавки сторонятся домов и церквей, но не друг друга (ряды спинами вплотную); телеги — и лавок тоже */
+        const before = houses.length, clear = (x, z, rr, all) => {
+          for (let i = 0, m = all ? houses.length : before; i < m; i++) if (Math.hypot(houses[i][0] - x, houses[i][1] - z) < (houses[i][2] + rr) * 0.85) return false;
+          return true;
+        };
+        const fits = (u, v, hu, hv, all) => [[-hu, -hv], [hu, -hv], [hu, hv], [-hu, hv], [0, 0]].every(([du, dv]) => {
+          const [x, z] = XZ(u + du, v + dv);
+          return insideArea(a, x, z) && !(roads.length && onRoad(x, z, 0.4));
+        }) && clear(...XZ(u, v), Math.min(hu, hv), all);
+        const W = 2.8, D = 2.3, AISLE = 5, STEP = 3.1;
+        let n = 0;
+        for (let v = v0 + 2.5; v + 2 * D <= v1 - 2.5 + 1e-6 && n < 400; v += 2 * D + AISLE) {
+          for (const [vc, side] of [[v + D / 2, -1], [v + 1.5 * D, 1]]) {
+            for (let u = u0 + 2.5 + W / 2, slot = 0; u + W / 2 <= u1 - 2.5 && n < 400; u += STEP, slot++) {
+              if (slot % 6 === 5 || !fits(u, vc, W / 2 + 0.1, D / 2 + 0.1)) continue;
+              stall(XZ(u, vc), ax, [nv[0] * side, nv[1] * side], r);
+              n++;
+            }
+          }
+        }
+        if (!n && fits((u0 + u1) / 2, (v0 + v1) / 2, 1.5, 1.25)) {             /* маленький рынок — одна лавка посередине */
+          stall(XZ((u0 + u1) / 2, (v0 + v1) / 2), ax, nv, r);
+        }
+        for (let i = 0, tries = 0, want = Math.max(1, Math.min(6, Math.round(Math.abs(sq) / 900))); i < want && tries < 80; tries++) {
+          const u = u0 + 2 + r() * Math.max(0, u1 - u0 - 4), v = v0 + 1.5 + r() * Math.max(0, v1 - v0 - 3);
+          if (!fits(u, v, 1.7, 1.1, true)) continue;
+          cart(XZ(u, v), r() < 0.5 ? ax : [-ax[0], -ax[1]], r);
+          i++;
+        }
+      });
+    }
+
     /* Деревья: сады — рядами, регулярные сады — гуще, на лугах, болотах и во дворах — редко. */
     const sow = (a, step, chance, size, jitter, species) => {
       const r = rng('t' + a.f.id), ring = a.rings[0];
@@ -4653,7 +4780,7 @@ if (!window.L) {
     let plant = () => {};
     if (!AR) {
       const MAXT = 15000, tufts = inst(crossed(), mat({map: fol.grass, alphaTest: 0.45, side: T.DoubleSide, roughness: 0.95}), MAXT, 'grass', false);
-      const DENS = {1: 0.7, 2: 0.03, 3: 0.7, 4: 0.45, 5: 0.95, 6: 0.05, 7: 0.14, 8: 0.25, 9: 0.75, 10: 0, 11: 0.95};
+      const DENS = {1: 0.7, 2: 0.03, 3: 0.7, 4: 0.45, 5: 0.95, 6: 0.05, 7: 0.14, 8: 0.25, 9: 0.75, 10: 0, 11: 0.95, 12: 0.02};
       plant = (cx, cz) => {
         const r = rng('grass' + Math.round(cx) + ',' + Math.round(cz));
         let n = 0;
@@ -5619,7 +5746,7 @@ if (!window.L) {
   const STREAM_EN = {chechera: 'the Chechora stream', kukuy: 'the Kukuy brook', chernogryazka: 'the Chernogryazka stream'};
   const WATER_EN = {yauza: 'the Yauza river', channel: 'a river channel', pond: 'a pond'};
   const GROUND_EN = {'': 'an unpaved dirt street', v: 'the edge of a homestead yard', g: 'an orchard', p: 'a formal garden', l: 'a meadow',
-    o: 'a vegetable garden', m: 'marshy ground', b: 'a courtyard', h: 'a courtyard', c: 'a churchyard', w: 'the water\'s edge'};
+    o: 'a vegetable garden', m: 'marshy ground', b: 'a courtyard', h: 'a courtyard', c: 'a churchyard', t: 'a trampled market square', w: 'the water\'s edge'};
   const COMPASS_EN = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 
   /* Тип дома по-английски: «a log izba with a plank roof and carved window frames» */
@@ -5681,6 +5808,9 @@ if (!window.L) {
         if (seen(WOODEN[types[t].walls] ? 'house' : 'building', 0.004)) add(n[t], typeEn(types[t], k[t] > 1, loose) + far(n[t]));
       });
       if (seen('building', 0.004) && n.church !== undefined) add(n.church, (names[side].church || FAITH_EN['']) + far(n.church));
+      if (seen('house', 0.002) && n.market !== undefined) {
+        add(n.market, 'a busy market: rows of small wooden stalls with plank roofs and canvas awnings, goods on the counters, barrels, sacks, crates and carts' + far(n.market));
+      }
       if (seen('water', 0.002)) {
         if (n.stream !== undefined) add(n.stream, names[side].stream + far(n.stream));
         else if (n.w !== undefined) add(n.w, names[side].water + far(n.w));

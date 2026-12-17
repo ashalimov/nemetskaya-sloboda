@@ -324,6 +324,15 @@ test('masters\' houses and quarters: a garden and a sign in a type; a quarter\'s
   assert.strictEqual(L.parseEditsText(L.editsText(e)).trade.uq1, 'tanner');
 });
 
+test('a market: a new kind of area survives cleaning, merging and baking; an unknown kind is dropped', () => {
+  const e = L.cleanEdits({layer1739edits: 1, add: [{id: 'ut1', k: 't', rs: [square(990, 700, 15)]}, {id: 'ux1', k: 'x', rs: [square(990, 740, 5)]}]}, file);
+  assert.deepStrictEqual(e.add.map(a => [a.id, a.k]), [['ut1', 't']]);
+  assert.strictEqual(L.mergeLayer(file, e).areas.find(a => a.id === 'ut1').k, 't');
+  const baked = applyEdits(JSON.parse(JSON.stringify(raw)), e), file2 = L.parseLayerFile(baked);
+  assert.strictEqual(file2.areas.find(a => a.id === 'ut1').k, 't');
+  assert.strictEqual(L.editsCount(L.cleanEdits(e, file2)), 0);
+});
+
 test('churches of four faiths: the faith of a church area survives cleaning, merging and baking; only churches have one', () => {
   assert.deepStrictEqual(L.FAITHS, ['lutheran', 'catholic', 'reformed']);         // Orthodox is the usual one: no value
   const c = file.areas.find(a => a.k === 'c'), v = file.areas.find(a => a.k === 'v');
