@@ -69,11 +69,30 @@ test('projected parts (Sytin): listed areas exist; the Basmannye rows and yard-g
   }
 });
 
-test('notes point to existing areas', () => {
+test('notes point to existing areas or stream parts', () => {
   for (const [id, t] of Object.entries(d.notes || {})) {
-    assert(d.f.some(f => String(f[0]) === id), 'note for a missing area ' + id);
+    assert(d.f.some(f => String(f[0]) === id) || (d.rv || []).some(r => r[0] === id), 'note for a missing area ' + id);
     assert(typeof t === 'string' && t.length > 0 && t.length < 200, 'bad note for ' + id);
   }
+});
+
+// речки и ручьи: [id, река ('' — ручей), точки ×q, ширина в 3D, 1 — примерный участок]
+test('streams: unique ids, known rivers and widths, lines of at least two points inside the plan', () => {
+  const q = d.q || 2, ids = new Set(), RIVERS = ['chechera', 'kukuy', 'chernogryazka', ''], W = [2, 3, 5, 8];
+  for (const r of d.rv || []) {
+    assert(typeof r[0] === 'string' && /^r[\w-]+$/.test(r[0]) && !ids.has(r[0]), 'bad or repeated stream id ' + r[0]);
+    ids.add(r[0]);
+    assert(RIVERS.includes(r[1]), 'unknown river ' + r[1] + ' at ' + r[0]);
+    assert(Array.isArray(r[2]) && r[2].length >= 4 && r[2].length % 2 === 0 && r[2].every(Number.isFinite), 'bad points at ' + r[0]);
+    assert(r[2].every((x, i) => x >= 0 && x <= (i % 2 ? 1410 : 1775) * q), 'stream outside the plan: ' + r[0]);
+    assert(W.includes(r[3]), 'bad width at ' + r[0]);
+    assert(r.length <= 4 || r[4] === 1, 'bad approximate flag at ' + r[0]);
+  }
+});
+
+test('the rivers of the cards have their lines: Чечёра, Кукуй, Черногрязка', () => {
+  const rv = d.rv || [];
+  ['chechera', 'kukuy', 'chernogryazka'].forEach(pl => assert(rv.some(r => r[1] === pl), 'no line for ' + pl));
 });
 
 test('known places read as expected', () => {

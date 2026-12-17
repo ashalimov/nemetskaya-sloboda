@@ -5,7 +5,7 @@ const assert = require('assert');
 const html = fs.readFileSync(process.argv[2], 'utf8');
 const cut = (a, b) => html.slice(html.indexOf(a), html.indexOf(b));
 const code = cut('/* MATH-BEGIN', '/* MATH-END */') + cut('/* LAYER-BEGIN', '/* LAYER-END */');
-const L = new Function('"use strict";\n' + code + '\nreturn {PLAN, parseLayerFile, cleanEdits, mergeLayer, editsText, parseEditsText, editsCount, noEdits, cleanType, BUILTIN_TYPES, KIT, KIT_NUM, TRADES, FAITHS};')();
+const L = new Function('"use strict";\n' + code + '\nreturn {PLAN, parseLayerFile, cleanEdits, mergeLayer, editsText, parseEditsText, editsCount, noEdits, cleanType, BUILTIN_TYPES, KIT, KIT_NUM, TRADES, FAITHS, RIVERS, STREAM_W};')();
 const {applyEdits} = require(require('path').resolve('tools/apply_edits.js'));
 const raw = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
 const file = L.parseLayerFile(raw);
@@ -356,6 +356,44 @@ test('churches of four faiths: the faith of a church area survives cleaning, mer
   assert.deepStrictEqual(e2.faith, {[c.id]: ''});                                // back to Orthodox over the file
   assert.strictEqual(applyEdits(JSON.parse(JSON.stringify(baked)), e2).faith, undefined);
   assert.strictEqual(L.parseEditsText(L.editsText(e)).faith.uc1, 'lutheran');
+});
+
+test('streams: the rivers of the cards come from the file; a new brook, a moved part of a river and a deleted part survive cleaning, merging and baking', () => {
+  // в файле: участки русла Чечёры, Кукуя и Черногрязки, у каждого — откуда взят
+  const fr = file.streams, ch = fr.find(r => r.pl === 'chechera');
+  assert(ch && ch.w === L.RIVERS.chechera && !ch.dash && ch.note.length > 0);
+  assert(fr.some(r => r.pl === 'kukuy' && r.dash) && fr.some(r => r.pl === 'chernogryazka'));
+  assert(fr.every(r => r.pts.length >= 4 && r.id[0] === 'r'));
+  const kukuy = fr.find(r => r.pl === 'kukuy' && r.dash);
+  const e = L.cleanEdits({layer1739edits: 1, del: [kukuy.id], rv: [
+    {id: 'rb1', pl: '', p: [905, 485, 930, 470, 945, 468], w: 2},                  // безымянный ручей
+    {id: 'rk1', pl: 'kukuy', p: Array.from(kukuy.pts).map(x => x + 1), w: 3, dash: true},   // тот же участок Кукуя, сдвинутый (копией)
+    {id: 'rb2', pl: 'neva', p: [900, 500, 910, 505], w: 4},                         // неизвестная река → ручей; ширина не из списка → 2 м
+    {id: 'rb3', pl: 'chechera', p: [900, 500, 910, 505], w: 'x', dash: 'yes'},      // ширина по умолчанию — как у Чечёры; dash только true
+    {id: 'rb4', pl: '', p: [900, 500]},                                            // одна точка — не линия
+    {id: ch.id, pl: 'chechera', p: [900, 500, 910, 505], w: 5}]}, file);          // номер из файла — не новая линия
+  assert.deepStrictEqual(e.rv.map(r => [r.id, r.pl, r.w, !!r.dash]), [['rb1', '', 2, false], ['rk1', 'kukuy', 3, true], ['rb2', '', 2, false], ['rb3', 'chechera', 5, false]]);
+  assert.deepStrictEqual(e.del, [kukuy.id]);
+  assert.strictEqual(L.editsCount(e), 5);
+  const m = L.mergeLayer(file, e), mine = r => ['rb1', 'rk1', 'rb2', 'rb3'].includes(r.id);
+  assert(!m.streams.some(r => r.id === kukuy.id));
+  assert.deepStrictEqual(m.streams.filter(mine).map(r => [r.id, r.pl, r.w, r.dash, r.note]),
+    [['rb1', '', 2, false, ''], ['rk1', 'kukuy', 3, true, ''], ['rb2', '', 2, false, ''], ['rb3', 'chechera', 5, false, '']]);
+  assert.strictEqual(m.streams.find(r => r.id === 'rk1').pts[0], kukuy.pts[0] + 1);
+  // запекание: новые строки в rv, удалённая — вместе с пояснением; потом те же правки в браузере — уже внесены
+  const baked = applyEdits(JSON.parse(JSON.stringify(raw)), e), file2 = L.parseLayerFile(baked);
+  assert(!baked.rv.some(r => r[0] === kukuy.id) && !(kukuy.id in (baked.notes || {})));
+  assert.deepStrictEqual(baked.rv.find(r => r[0] === 'rk1').slice(3), [3, 1]);   // ширина и «примерный»
+  assert.deepStrictEqual(baked.rv.find(r => r[0] === 'rb1').slice(1, 2).concat(baked.rv.find(r => r[0] === 'rb1').slice(3)), ['', 2]);
+  assert.strictEqual(baked.notes[ch.id], ch.note);                              // пояснение к Чечёре на месте
+  assert.deepStrictEqual(file2.streams.filter(mine).map(r => [r.id, r.pl, r.w, r.dash, Array.from(r.pts, Math.round)]),
+    m.streams.filter(mine).map(r => [r.id, r.pl, r.w, r.dash, Array.from(r.pts, Math.round)]));
+  assert.strictEqual(L.editsCount(L.cleanEdits(e, file2)), 0);
+  assert.deepStrictEqual(L.parseEditsText(L.editsText(e)).rv.map(r => r.id), ['rb1', 'rk1', 'rb2', 'rb3']);
+  // убрать все свои ручьи из файла — ключ rv остаётся только с реками
+  const e2 = L.cleanEdits({layer1739edits: 1, del: ['rb1', 'rk1', 'rb2', 'rb3']}, file2);
+  const baked2 = applyEdits(JSON.parse(JSON.stringify(baked)), e2);
+  assert.deepStrictEqual(baked2.rv.map(r => r[0]), raw.rv.filter(r => r[0] !== kukuy.id).map(r => r[0]));
 });
 
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');

@@ -6,7 +6,13 @@ function applyEdits(d, e) {
   const q = d.q || 2;
   const del = new Set(e.del || []);
   d.f = d.f.filter(f => !del.has(f[0]) && !(e.hideAuto && String(f[0])[0] === 'a'));
-  if (d.notes) for (const id of Object.keys(d.notes)) if (!d.f.some(f => f[0] === id)) delete d.notes[id];
+  d.rv = (d.rv || []).filter(r => !del.has(r[0]));                 // речки и ручьи: [id, река ('' — ручей), точки, ширина в 3D, 1 — примерный]
+  for (const r of e.rv || []) {
+    if (!d.rv.some(x => x[0] === r.id)) d.rv.push([r.id, r.pl || '', r.p.map(x => Math.round(x * q)), r.w, ...(r.dash ? [1] : [])]);
+  }
+  if (!d.rv.length) delete d.rv;
+  // пояснения — у участков и у участков русла
+  if (d.notes) for (const id of Object.keys(d.notes)) if (!d.f.some(f => f[0] === id) && !(d.rv || []).some(r => r[0] === id)) delete d.notes[id];
   if (d.proj) d.proj = d.proj.filter(id => d.f.some(f => f[0] === id));
   if (d.houses) for (const id of Object.keys(d.houses)) if (!d.f.some(f => f[0] === id)) delete d.houses[id];
   for (const a of e.add || []) {
@@ -65,11 +71,12 @@ if (require.main === module) {
   const e = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
   if (!e.layer1739edits) throw new Error('not an edits file');
   const before = [d.f.length, (d.s || []).length, (d.vp || []).length, Object.keys(d.types || {}).length, Object.keys(d.mix || {}).length,
-    (d.br || []).length, Object.keys(d.crop || {}).length, Object.keys(d.trade || {}).length, Object.keys(d.faith || {}).length];
+    (d.br || []).length, Object.keys(d.crop || {}).length, Object.keys(d.trade || {}).length, Object.keys(d.faith || {}).length, (d.rv || []).length];
   fs.writeFileSync(layerPath, JSON.stringify(applyEdits(d, e)));
   console.log(`areas ${before[0]} → ${d.f.length}, streets ${before[1]} → ${d.s.length}, views ${before[2]} → ${(d.vp || []).length}, ` +
     `house types ${before[3]} → ${Object.keys(d.types || {}).length}, areas with chosen houses ${before[4]} → ${Object.keys(d.mix || {}).length}, ` +
     `bridges ${before[5]} → ${(d.br || []).length}, gardens with crops ${before[6]} → ${Object.keys(d.crop || {}).length}, ` +
-    `quarters with a trade ${before[7]} → ${Object.keys(d.trade || {}).length}, churches of a chosen faith ${before[8]} → ${Object.keys(d.faith || {}).length}`);
+    `quarters with a trade ${before[7]} → ${Object.keys(d.trade || {}).length}, churches of a chosen faith ${before[8]} → ${Object.keys(d.faith || {}).length}, ` +
+    `streams ${before[9]} → ${(d.rv || []).length}`);
 }
 module.exports = {applyEdits};
