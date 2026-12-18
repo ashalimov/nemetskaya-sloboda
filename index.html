@@ -1078,6 +1078,367 @@ function parseEditsText(text) {
 }
 /* LAYER-END */
 
+/* TERRAIN-BEGIN — Рельеф. Чистые функции без three.js (их проверяет tests/terrain.test.js).
+   Карты высот того времени нет, поэтому рельеф строится по воде: Яуза течёт по дну широкой долины (её ось — YAUZA_AXIS, по реке
+   на плане 1739 года), от неё земля поднимается к плато — на ~18 м за 1–2 км. Речки, ручьи и пруды лежат в своих долинах, и вода
+   течёт вниз: уровень речки падает от истока к устью, приток впадает на уровне реки, пруд стоит на уровне своего стока.
+   Высоты — в метрах от уровня Яузы у нижнего по течению конца оси. */
+const YAUZA_AXIS = [
+  1399, 1, 1428, 15, 1431, 40, 1429, 88, 1413, 97, 1396, 101, 1386, 110, 1382, 119, 1380, 156, 1386, 168, 1375, 184, 1370, 236, 1347, 287, 1342, 333,
+  1326, 349, 1319, 381, 1304, 420, 1290, 434, 1280, 437, 1263, 452, 1248, 475, 1242, 492, 1233, 503, 1233, 527, 1225, 548, 1221, 579, 1207, 608,
+  1201, 642, 1199, 721, 1208, 741, 1204, 772, 1213, 802, 1213, 820, 1202, 853, 1194, 860, 1181, 863, 1168, 871, 1149, 874, 1103, 873, 1097, 869,
+  1091, 851, 1071, 824, 1056, 819, 1020, 816, 962, 822, 946, 827, 928, 844, 900, 848, 887, 868, 877, 894, 863, 909, 854, 937, 867, 947, 875, 980,
+  902, 1005, 904, 1025, 900, 1041, 873, 1069, 868, 1099, 854, 1113, 849, 1129, 834, 1144, 831, 1155, 819, 1166, 804, 1190, 795, 1216, 783, 1228,
+  777, 1229, 761, 1215, 732, 1204, 719, 1195, 704, 1177, 690, 1174, 587, 1176, 570, 1164
+];
+/* Яуза течёт по дну долины, от неё к плато — подъём aY м на масштабе wY м; сама река падает на slopeY м на метр (0: её паденье
+   в пределах плана — меньше метра, а на изгибах оно давало бы ступеньки на плато).
+   Речка врезана в землю на inc(w) м ниже окрестности; уровень вдоль неё растёт вверх по течению не медленнее gMin и не быстрее
+   gMax м на метр. Склоны долины речки — подъём A м на масштабе W м (valley(w)), у пруда — pond, у Яузы — yauza; дальше склон
+   растёт на tail м на метр (так долина везде гладко сходится с плато). Берег у воды — крутой подъём на bank[0] м за bank[1] м,
+   дно русла — на bed м ниже воды. */
+const TERR = {aY: 18, wY: 600, slopeY: 0, noise: 1.2, gMin: 0.001, gMax: 0.015, tail: 0.04, bed: 0.35, bank: [0.3, 1.2],
+  inc: w => 1.2 + 0.35 * w, valley: w => [1.6 + 0.5 * w, 14 + 6 * w], pond: [2.2, 35], yauza: [1, 25]};
+const tSeg = (a, b, x, z) => {                                       /* расстояние до отрезка и где на нём ближайшая точка */
+  const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz, t = l2 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2)) : 0;
+  return [Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t), t];
+};
+const tLine = (pts, x, z) => {                                       /* ближайшая точка ломаной: расстояние, отрезок, доля */
+  let d = Infinity, i = 0, t = 0;
+  for (let k = 0; k + 1 < pts.length; k++) {
+    const [dk, tk] = tSeg(pts[k], pts[k + 1], x, z);
+    if (dk < d) { d = dk; i = k; t = tk; }
+  }
+  return {d, i, t};
+};
+const tInPoly = (r, x, z) => {
+  let c = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    if ((r[i][1] > z) !== (r[j][1] > z) && x < (r[j][0] - r[i][0]) * (z - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c;
+  }
+  return c;
+};
+const tInArea = (a, x, z) => tInPoly(a.ring, x, z) && !(a.holes || []).some(h => tInPoly(h, x, z));
+const tCentroid = r => r.reduce((s, p) => [s[0] + p[0] / r.length, s[1] + p[1] / r.length], [0, 0]);
+/* плавный шум: холмики в сотни метров, по абсолютным координатам — одинаковый при любой середине сцены */
+const tNoise = (x, z) => {
+  const h = (i, j) => { let n = Math.imul(i, 374761393) + Math.imul(j, 668265263) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+  const f = (u, v) => {
+    const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, su = a * a * (3 - 2 * a), sv = b * b * (3 - 2 * b);
+    return (h(i, j) * (1 - su) + h(i + 1, j) * su) * (1 - sv) + (h(i, j + 1) * (1 - su) + h(i + 1, j + 1) * su) * sv;
+  };
+  return f(x / 260, z / 260) * 0.7 + f((x + 977) / 110, (z - 431) / 110) * 0.3 - 0.5;
+};
+const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k / 4; };
+/* ось Яузы в метрах: точки сверху вниз по течению, длина вдоль до каждой */
+function terrAxis(pts) {
+  const s = [0];
+  for (let i = 1; i < pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  return {pts, s, len: s[s.length - 1]};
+}
+/* плато над Яузой без шума: [высота, расстояние до оси] */
+function terrRegional(ax, x, z) {
+  const {d, i, t} = tLine(ax.pts, x, z), s = ax.s[i] + (ax.s[i + 1] - ax.s[i]) * t;
+  return [TERR.slopeY * (ax.len - s) + TERR.aY * (1 - Math.exp(-d / TERR.wY)), d];
+}
+/* Уровни воды. streams: [{id, w, pts}], waters: [{id, ring, holes}] — в метрах; reg(x, z) — высота окрестности.
+   Яуза — участки «Вода» у её оси: уровень по оси. Речка, что кончается у Яузы, — её устьем; от устья вверх уровень растёт
+   вслед за окрестностью (на inc ниже неё), но не медленнее gMin и не быстрее gMax. Что кончается на речке — впадает в неё на
+   её уровне; пруд, которого речка касается, стоит на её самом низком уровне у него; речка, что кончается в пруду, впадает
+   в него. Чего вода не достала, — сама по себе: устье — у нижнего конца. Внутри пруда речка — на уровне пруда.
+   → {st: {id: [уровень у каждой точки]}, wa: {id: уровень}, mouth: {id: индекс точки-устья}, yauza: {id: true}} */
+function terrHydrology(ax, streams, waters, reg) {
+  const st = {}, wa = {}, mouth = {}, yauza = {};
+  const axisAt = (x, z) => { const n = tLine(ax.pts, x, z); return [n.d, TERR.slopeY * (ax.len - (ax.s[n.i] + (ax.s[n.i + 1] - ax.s[n.i]) * n.t))]; };
+  const ringDist = (a, x, z) => {
+    let d = Infinity;
+    [a.ring, ...(a.holes || [])].forEach(r => r.forEach((p, i) => { d = Math.min(d, tSeg(p, r[(i + 1) % r.length], x, z)[0]); }));
+    return d;
+  };
+  const touchArea = (a, p, w) => tInArea(a, p[0], p[1]) || ringDist(a, p[0], p[1]) < w / 2 + 3;
+  waters.forEach(a => {
+    const c = tCentroid(a.ring), [d, lev] = axisAt(c[0], c[1]);
+    if (d < 60 || ax.pts.some(p => tInArea(a, p[0], p[1]))) { yauza[a.id] = true; wa[a.id] = lev; }
+  });
+  const ends = s => [0, s.pts.length - 1];
+  const level = (s, e, L0) => {
+    const n = s.pts.length, out = new Array(n), inc = TERR.inc(s.w);
+    let prev = L0, k = e, step = e === 0 ? 1 : -1;
+    out[k] = L0;
+    for (let m = 1; m < n; m++) {
+      const p = s.pts[k], q = s.pts[k + step], ds = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      prev = Math.min(prev + TERR.gMax * ds, Math.max(prev + TERR.gMin * ds, reg(q[0], q[1]) - inc));
+      k += step;
+      out[k] = prev;
+    }
+    st[s.id] = out;
+    mouth[s.id] = e;
+  };
+  const levelOn = (s, n) => st[s.id][n.i] + (st[s.id][n.i + 1] - st[s.id][n.i]) * n.t;
+  const queue = [];
+  streams.forEach(s => {                                           /* устья у Яузы */
+    let best = null;
+    for (const e of ends(s)) {
+      const p = s.pts[e], [d, lev] = axisAt(p[0], p[1]), ya = waters.find(a => yauza[a.id] && touchArea(a, p, s.w));
+      if (ya || d < 35) {
+        const L = ya ? wa[ya.id] : lev;
+        if (!best || L < best.L) best = {s, e, L};
+      }
+    }
+    if (best) queue.push(Object.assign({kind: 's'}, best));
+  });
+  queue.sort((a, b) => a.L - b.L);
+  const run = () => {
+    while (queue.length) {
+      const it = queue.shift();
+      if (it.kind === 's') {
+        if (st[it.s.id]) continue;
+        level(it.s, it.e, it.L);
+        const s = it.s;
+        streams.forEach(t => {                                       /* что впадает в эту речку */
+          if (st[t.id] || t === s) return;
+          for (const e of ends(t)) {
+            const n = tLine(s.pts, t.pts[e][0], t.pts[e][1]);
+            if (n.d < (s.w + t.w) / 2 + 2) { queue.push({kind: 's', s: t, e, L: levelOn(s, n)}); break; }
+          }
+        });
+        waters.forEach(a => {                                        /* пруды на ней: на её самом низком уровне у пруда */
+          if (a.id in wa) return;
+          let L = Infinity;
+          s.pts.forEach((p, i) => { if (touchArea(a, p, s.w)) L = Math.min(L, st[s.id][i]); });
+          if (L < Infinity) { wa[a.id] = L; queue.push({kind: 'a', a}); }
+        });
+      } else {
+        const a = it.a;
+        streams.forEach(t => {
+          if (st[t.id]) return;
+          for (const e of ends(t)) if (touchArea(a, t.pts[e], t.w)) { queue.push({kind: 's', s: t, e, L: wa[a.id]}); break; }
+        });
+        waters.forEach(b => {                                        /* пруд в пруд — один уровень */
+          if (b.id in wa) return;
+          if (b.ring.some(p => tInArea(a, p[0], p[1])) || a.ring.some(p => tInArea(b, p[0], p[1]))) { wa[b.id] = wa[a.id]; queue.push({kind: 'a', a: b}); }
+        });
+      }
+    }
+  };
+  run();
+  for (let s; (s = streams.find(t => !st[t.id]));) {                /* сама по себе: устье — у нижнего конца */
+    const n = s.pts.length - 1, r0 = reg(s.pts[0][0], s.pts[0][1]), r1 = reg(s.pts[n][0], s.pts[n][1]);
+    queue.push({kind: 's', s, e: r0 <= r1 ? 0 : n, L: Math.min(r0, r1) - TERR.inc(s.w)});
+    run();
+  }
+  waters.forEach(a => { if (!(a.id in wa)) { const c = tCentroid(a.ring); wa[a.id] = reg(c[0], c[1]) - 1; } });
+  /* речка в пруду — на уровне пруда (ниже по течению пруда она уже не выше его) */
+  streams.forEach(s => waters.forEach(a => {
+    if (yauza[a.id]) return;
+    s.pts.forEach((p, i) => { if (tInArea(a, p[0], p[1])) st[s.id][i] = Math.min(st[s.id][i], wa[a.id]); });
+  }));
+  return {st, wa, mouth, yauza};
+}
+/* Растр высот (клетка cell м, квадрат ±half м вокруг середины сцены). reg — плато (на сетке 16 м), долины — от каждой
+   воды: ближайшая «точка воды» с уровнем и склоном переносится от клетки к клетке (два прохода туда и обратно, дважды);
+   в клетке берётся та, что даёт самую низкую землю. Земля = плавный минимум плато и долин; у воды — берег не ниже воды,
+   в воде — дно ниже. → {n, cell, x0, h, lev, e, bed}: высота, уровень ближайшей воды, расстояние до неё (в воде — < 0),
+   дно русла речки (NaN — не русло). nz — сдвиг сцены для шума. */
+function terrRaster(ax, streams, waters, hyd, half, cell, nz) {
+  const n = Math.round(2 * half / cell) + 1, x0 = -half, N = n * n;
+  const rc = 16, rn = Math.ceil(2 * half / rc) + 2, R0 = new Float32Array(rn * rn), D0 = new Float32Array(rn * rn);
+  for (let j = 0; j < rn; j++) for (let i = 0; i < rn; i++) { const r = terrRegional(ax, x0 + i * rc, x0 + j * rc); R0[j * rn + i] = r[0]; D0[j * rn + i] = r[1]; }
+  const bil = (A, x, z) => {
+    const u = Math.max(0, Math.min(rn - 1.001, (x - x0) / rc)), v = Math.max(0, Math.min(rn - 1.001, (z - x0) / rc)), i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+    return (A[j * rn + i] * (1 - fu) + A[j * rn + i + 1] * fu) * (1 - fv) + (A[(j + 1) * rn + i] * (1 - fu) + A[(j + 1) * rn + i + 1] * fu) * fv;
+  };
+  const h = new Float32Array(N), lev = new Float32Array(N).fill(NaN), e = new Float32Array(N).fill(1e9), bed = new Float32Array(N).fill(NaN);
+  for (let j = 0, c = 0; j < n; j++) for (let i = 0; i < n; i++, c++) {
+    const x = x0 + i * cell, z = x0 + j * cell;
+    h[c] = bil(R0, x, z) + TERR.noise * tNoise(x + nz[0], z + nz[1]) * Math.min(1, bil(D0, x, z) / 150);
+  }
+  /* точки воды: вдоль речек и по краям участков «Вода», через 1 м */
+  const SX = [], SZ = [], SL = [], SW = [], SC = [], SA = [];
+  const CLS = [], cls = (A, W) => { const k = CLS.findIndex(c => c[0] === A && c[1] === W); if (k >= 0) return k; CLS.push([A, W]); return CLS.length - 1; };
+  const inBox = (x, z) => x > x0 - 60 && x < -x0 + 60 && z > x0 - 60 && z < -x0 + 60;
+  streams.forEach(s => {
+    const L = hyd.st[s.id], [A, W] = TERR.valley(s.w), k = cls(A, W);
+    for (let i = 0; i + 1 < s.pts.length; i++) {
+      const p = s.pts[i], q = s.pts[i + 1], len = Math.hypot(q[0] - p[0], q[1] - p[1]), m = Math.max(1, Math.ceil(len));
+      for (let t = 0; t <= m; t++) {
+        const x = p[0] + (q[0] - p[0]) * t / m, z = p[1] + (q[1] - p[1]) * t / m;
+        if (!inBox(x, z)) continue;
+        SX.push(x); SZ.push(z); SL.push(L[i] + (L[i + 1] - L[i]) * t / m); SW.push(s.w / 2); SC.push(k); SA.push(-1);
+      }
+    }
+  });
+  const AI = new Int32Array(N).fill(-1);
+  waters.forEach((a, ai) => {
+    const L = hyd.wa[a.id], [A, W] = hyd.yauza[a.id] ? TERR.yauza : TERR.pond, k = cls(A, W);
+    [a.ring, ...(a.holes || [])].forEach(r => r.forEach((p, i) => {
+      const q = r[(i + 1) % r.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]), m = Math.max(1, Math.ceil(len));
+      for (let t = 0; t < m; t++) {
+        const x = p[0] + (q[0] - p[0]) * t / m, z = p[1] + (q[1] - p[1]) * t / m;
+        if (!inBox(x, z)) continue;
+        SX.push(x); SZ.push(z); SL.push(L); SW.push(0); SC.push(k); SA.push(ai);
+      }
+    }));
+    /* клетки внутри участка */
+    let bx0 = Infinity, bz0 = Infinity, bx1 = -Infinity, bz1 = -Infinity;
+    a.ring.forEach(p => { bx0 = Math.min(bx0, p[0]); bx1 = Math.max(bx1, p[0]); bz0 = Math.min(bz0, p[1]); bz1 = Math.max(bz1, p[1]); });
+    const i0 = Math.max(0, Math.floor((bx0 - x0) / cell)), i1 = Math.min(n - 1, Math.ceil((bx1 - x0) / cell));
+    const j0 = Math.max(0, Math.floor((bz0 - x0) / cell)), j1 = Math.min(n - 1, Math.ceil((bz1 - x0) / cell));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (tInArea(a, x0 + i * cell, x0 + j * cell)) AI[j * n + i] = ai;
+  });
+  /* склон долины по расстоянию: таблица через 0,25 м до 400 м, дальше — прямая */
+  const LUT = CLS.map(([A, W]) => { const t = new Float32Array(1601); for (let i = 0; i <= 1600; i++) { const d = i / 4; t[i] = A * (1 - Math.exp(-d / W)) + TERR.tail * d; } return t; });
+  const slope = (k, d) => {
+    const bank = TERR.bank[0] * Math.min(1, d / TERR.bank[1]);
+    return bank + (d < 400 ? LUT[k][Math.round(d * 4)] : CLS[k][0] + TERR.tail * d);
+  };
+  const V = new Float32Array(N).fill(Infinity), SRC = new Int32Array(N).fill(-1), EE = new Float32Array(N);
+  const fx = Float64Array.from(SX), fz = Float64Array.from(SZ), fl = Float32Array.from(SL), fw = Float32Array.from(SW), fc = Int32Array.from(SC), fa = Int32Array.from(SA);
+  const tryAt = (c, x, z, k) => {
+    if (k < 0) return;
+    const dx = x - fx[k], dz = z - fz[k], dd = Math.sqrt(dx * dx + dz * dz);
+    let ee, v;
+    if (fa[k] >= 0) {                                              /* край участка «Вода»: внутри — дно, снаружи — склон */
+      ee = AI[c] === fa[k] ? -dd : dd;
+      v = ee < 0 ? fl[k] - Math.min(1.2, 0.2 + 0.12 * dd) : fl[k] + slope(fc[k], ee);
+    } else {                                                       /* речка: от оси минус полширины */
+      ee = dd - fw[k];
+      v = ee < 0 ? fl[k] - TERR.bed : fl[k] + slope(fc[k], ee);
+    }
+    if (v < V[c]) { V[c] = v; SRC[c] = k; EE[c] = ee; }
+  };
+  for (let k = 0; k < SX.length; k++) {
+    const i = Math.round((SX[k] - x0) / cell), j = Math.round((SZ[k] - x0) / cell);
+    if (i >= 0 && i < n && j >= 0 && j < n) tryAt(j * n + i, x0 + i * cell, x0 + j * cell, k);
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const c = j * n + i, x = x0 + i * cell, z = x0 + j * cell;
+      if (i > 0) tryAt(c, x, z, SRC[c - 1]);
+      if (j > 0) { tryAt(c, x, z, SRC[c - n]); if (i > 0) tryAt(c, x, z, SRC[c - n - 1]); if (i < n - 1) tryAt(c, x, z, SRC[c - n + 1]); }
+    }
+    for (let j = n - 1; j >= 0; j--) for (let i = n - 1; i >= 0; i--) {
+      const c = j * n + i, x = x0 + i * cell, z = x0 + j * cell;
+      if (i < n - 1) tryAt(c, x, z, SRC[c + 1]);
+      if (j < n - 1) { tryAt(c, x, z, SRC[c + n]); if (i < n - 1) tryAt(c, x, z, SRC[c + n + 1]); if (i > 0) tryAt(c, x, z, SRC[c + n - 1]); }
+    }
+  }
+  for (let c = 0; c < N; c++) {
+    if (SRC[c] < 0) continue;
+    h[c] = smin(h[c], V[c], 1.5);
+    lev[c] = fl[SRC[c]];
+    e[c] = EE[c];
+  }
+  /* Перенос «ближайшей воды» от клетки к клетке иногда ошибается на клетку — на склоне выходят ямки. Склоны дальше 3 м от
+     воды сглаживаем (5 × 5), берег и русло не трогаем. */
+  const K5 = [1, 4, 6, 4, 1], tmp = new Float32Array(N), hb = new Float32Array(N);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    let a = 0, w = 0;
+    for (let k = -2; k <= 2; k++) { const ii = i + k; if (ii >= 0 && ii < n) { a += h[j * n + ii] * K5[k + 2]; w += K5[k + 2]; } }
+    tmp[j * n + i] = a / w;
+  }
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    let a = 0, w = 0;
+    for (let k = -2; k <= 2; k++) { const jj = j + k; if (jj >= 0 && jj < n) { a += tmp[jj * n + i] * K5[k + 2]; w += K5[k + 2]; } }
+    hb[j * n + i] = a / w;
+  }
+  for (let c = 0; c < N; c++) {
+    const ee = e[c], t = Math.max(0, Math.min(1, (ee - 3) / 3));
+    let y = h[c] + (hb[c] - h[c]) * t;
+    if (SRC[c] >= 0) {
+      const L = lev[c];
+      if (ee >= 0 && ee < 2.5) y = Math.max(y, L + 0.08 + 0.12 * ee);   /* берег не ниже воды */
+      if (ee < 0) y = Math.min(y, L - 0.2);                             /* в воде — дно ниже уровня */
+      if (ee < 0 && fa[SRC[c]] < 0) bed[c] = L - TERR.bed;
+    }
+    h[c] = y;
+  }
+  return {n, cell, x0, h, lev, e, bed};
+}
+/* неравномерная сетка: шаг s0 у середины, растёт на 1/k на метр, до ±half */
+function terrGrid(half, s0, k) {
+  const pos = [0];
+  for (let x = 0; x < half;) { x = Math.min(half, x + s0 + x / k); pos.push(x); }
+  const m = pos.length;
+  if (m > 2 && pos[m - 1] - pos[m - 2] < 0.5 * (pos[m - 2] - pos[m - 3])) pos.splice(m - 2, 1);   /* без узкой полоски у края */
+  return pos.slice(1).reverse().map(v => -v).concat(pos);
+}
+/* Высоты узлов сетки X × X (одни и те же точки по x и по z): из растра (билинейно), а у речек — по самой воде. Русло — до
+   dw = max(w/2, 0,75 шага сетки) от оси, дальше на шаг — первый ряд берега: там земля идёт ровно по профилю «уровень +
+   bed·(d − dw)/dw» (под водой у оси — на bed, у кромки — вровень с водой), так что кромка воды между узлами — ровная линия
+   на dw от оси, без зубцов. Ещё дальше, до max(1,2 м, шаг) — берег не ниже профиля и не круче 0,3 м над ним. Из нескольких
+   речек рядом берётся самая низкая. Узел внутри участка «Вода» — не выше его уровня − 0,2. Шаг сетки растёт вдаль, и русло
+   вдали шире, зато не рвётся. */
+function terrHeights(ras, X, streams, waters, hyd) {
+  const n = X.length, N = n * n, H = new Float32Array(N), rn = ras.n, rc = ras.cell, r0 = ras.x0, rh = ras.h;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const u = Math.max(0, Math.min(rn - 1.001, (X[i] - r0) / rc)), v = Math.max(0, Math.min(rn - 1.001, (X[j] - r0) / rc));
+    const a = Math.floor(u), b = Math.floor(v), fu = u - a, fv = v - b, c = b * rn + a;
+    H[j * n + i] = (rh[c] * (1 - fu) + rh[c + 1] * fu) * (1 - fv) + (rh[c + rn] * (1 - fu) + rh[c + rn + 1] * fu) * fv;
+  }
+  const sp = new Float32Array(n);                                   /* шаг сетки у узла */
+  for (let i = 0; i < n; i++) sp[i] = Math.max(i > 0 ? X[i] - X[i - 1] : 0, i < n - 1 ? X[i + 1] - X[i] : 0);
+  const first = v => { let a = 0, b = n; while (a < b) { const m = (a + b) >> 1; if (X[m] < v) a = m + 1; else b = m; } return a; };
+  const each = (bx0, bz0, bx1, bz1, fn) => {                         /* узлы в прямоугольнике */
+    const i0 = first(bx0), i1 = first(bx1 + 1e-6) - 1, j0 = first(bz0), j1 = first(bz1 + 1e-6) - 1;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) fn(i, j);
+  };
+  const reach = 2.2 * sp.reduce((a, v) => Math.max(a, v), 0);      /* с запасом на самый крупный шаг */
+  const PM = new Float32Array(N).fill(Infinity), NEAR = new Uint8Array(N);   /* профиль; 1 — в русле или в первом ряду берега */
+  streams.forEach(s => {
+    const L = hyd.st[s.id];
+    if (!L) return;
+    for (let k = 0; k + 1 < s.pts.length; k++) {
+      const p = s.pts[k], q = s.pts[k + 1], R = s.w / 2 + reach;
+      each(Math.min(p[0], q[0]) - R, Math.min(p[1], q[1]) - R, Math.max(p[0], q[0]) + R, Math.max(p[1], q[1]) + R, (i, j) => {
+        const [d, t] = tSeg(p, q, X[i], X[j]), sl = Math.max(sp[i], sp[j]), dw = Math.max(s.w / 2, 0.75 * sl);
+        if (d >= dw + Math.max(1.2, sl)) return;
+        const c = j * n + i, prof = L[k] + (L[k + 1] - L[k]) * t + TERR.bed * (d - dw) / dw;
+        if (prof < PM[c]) PM[c] = prof;
+        if (d < dw + sl) NEAR[c] = 1;
+      });
+    }
+  });
+  for (let c = 0; c < N; c++) if (PM[c] < Infinity) H[c] = NEAR[c] ? PM[c] : Math.max(PM[c], Math.min(H[c], PM[c] + 0.3));
+  waters.forEach(a => {
+    const L = hyd.wa[a.id];
+    if (L === undefined) return;
+    let bx0 = Infinity, bz0 = Infinity, bx1 = -Infinity, bz1 = -Infinity;
+    a.ring.forEach(p => { bx0 = Math.min(bx0, p[0]); bx1 = Math.max(bx1, p[0]); bz0 = Math.min(bz0, p[1]); bz1 = Math.max(bz1, p[1]); });
+    each(bx0, bz0, bx1, bz1, (i, j) => { if (tInArea(a, X[i], X[j])) H[j * n + i] = Math.min(H[j * n + i], L - 0.2); });
+  });
+  return H;
+}
+/* высота поверхности сетки в точке: те же треугольники, что у меша (диагональ — из узла (i, j) в (i + 1, j + 1)) */
+function terrSurface(X, H) {
+  const n = X.length;
+  const cellOf = v => { let a = 0, b = n - 2; while (a < b) { const m = (a + b + 1) >> 1; if (X[m] <= v) a = m; else b = m - 1; } return a; };
+  return (x, z) => {
+    const i = cellOf(x), j = cellOf(z), c = j * n + i;
+    const fu = Math.max(0, Math.min(1, (x - X[i]) / (X[i + 1] - X[i]))), fv = Math.max(0, Math.min(1, (z - X[j]) / (X[j + 1] - X[j])));
+    const a = H[c], b = H[c + 1], cc = H[c + n], d = H[c + n + 1];
+    return fu >= fv ? a + (b - a) * fu + (d - b) * fv : a + (cc - a) * fv + (d - cc) * fu;
+  };
+}
+/* площадка под настилом: внутри контура земля не выше Y − 0,12, вокруг на 3 м — откос 1 : 2 */
+function terrFlatten(X, H, ring, Y) {
+  const n = X.length;
+  let bx0 = Infinity, bz0 = Infinity, bx1 = -Infinity, bz1 = -Infinity;
+  ring.forEach(p => { bx0 = Math.min(bx0, p[0]); bx1 = Math.max(bx1, p[0]); bz0 = Math.min(bz0, p[1]); bz1 = Math.max(bz1, p[1]); });
+  for (let j = 0; j < n; j++) {
+    if (X[j] < bz0 - 3 || X[j] > bz1 + 3) continue;
+    for (let i = 0; i < n; i++) {
+      if (X[i] < bx0 - 3 || X[i] > bx1 + 3) continue;
+      const x = X[i], z = X[j];
+      let d = 0;
+      if (!tInPoly(ring, x, z)) { d = Infinity; ring.forEach((p, k) => { d = Math.min(d, tSeg(p, ring[(k + 1) % ring.length], x, z)[0]); }); }
+      if (d <= 3) H[j * n + i] = Math.min(H[j * n + i], Y - 0.12 + 0.5 * d);
+    }
+  }
+}
+/* TERRAIN-END */
+
+
 const parsDat = n => n % 10 === 1 && n % 100 !== 11 ? 'паре' : 'парам';
 
 const ABOUT_HEAD = '<h2>О карте</h2>' +
@@ -1958,8 +2319,10 @@ if (!window.L) {
      У каждого дома свой оттенок — через цвет вершин. */
   function batcher() {
     const parts = {};
-    let tint = [1, 1, 1];
+    let tint = [1, 1, 1], lift = 0;                               /* lift — подъём: число (весь предмет) или функция (x, z) — по земле */
+    const up = v => typeof lift === 'function' ? [v[0], v[1] + lift(v[0], v[2]), v[2]] : lift ? [v[0], v[1] + lift, v[2]] : v;
     const tri = (key, a, b, c, ua, ub, uc, ta, tb, tc) => {
+      a = up(a); b = up(b); c = up(c);
       const g = parts[key] = parts[key] || {p: [], n: [], uv: [], c: []};
       const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
       const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
@@ -1975,7 +2338,7 @@ if (!window.L) {
       tri(key, a, b, c, ua, ub, uc, t4 && t4[0], t4 && t4[1], t4 && t4[2]);
       tri(key, a, c, d, ua, uc, ud, t4 && t4[0], t4 && t4[2], t4 && t4[3]);
     };
-    return {parts, tri, quad, blocks: [], setTint: t => { tint = t; }};
+    return {parts, tri, quad, blocks: [], setTint: t => { tint = t; }, setLift: v => { lift = v || 0; }};
   }
 
   /* ---------- Дом из частей. Текстуры частей рисуются здесь же: у каждой — рисунок (почти белый, цвет даёт тип дома)
@@ -2901,6 +3264,7 @@ if (!window.L) {
     const ghost = !!o.ghost, k = o.k || 0, rk = (k * 7.31) % 1, wooden = !!WOODEN[S.walls], cls = wooden ? 'house' : 'building';
     const K = part => (ghost ? 'g:' : '') + cls + '|' + part;
     const floors = Math.max(1, o.floors || 1), bh = S.base, fh = o.fh || S.fh, H = bh + floors * fh;
+    const foot = Math.min(0, o.foot || 0);                 /* на склоне: цоколь и крыльцо — вниз до земли у нижнего угла (foot < 0) */
     const W = jitter(S.wc, S.vary, k), Rc = jitter(S.rc, S.vary * 0.6, rk), Bc = jitter(S.bc, S.vary * 0.4, (k * 3.3) % 1);
     const Tc = lin(S.tc), Fc = lin(S.fc), Sc = lin(S.sc), Dc = jitter(S.dc, 0.2, (k * 5.1) % 1), Xc = lin(S.xc);
     const low = W.map(v => v * 0.6), dark = (c, f) => c.map(v => v * f);
@@ -2986,9 +3350,9 @@ if (!window.L) {
       quad(wpart, P3(p, bh), P3(e.q, bh), P3(e.q, y1), P3(p, y1), [uo, bh + vo], [uo + len, bh + vo], [uo + len, y1 + vo], [uo, y1 + vo], W, [low, low, W, W]);
       if (H > y1) quad(wpart, P3(p, y1), P3(e.q, y1), P3(e.q, H), P3(p, H), [uo, y1 + vo], [uo + len, y1 + vo], [uo + len, H + vo], [uo, H + vo], W);
       /* цоколь — чуть шире стены */
-      if (bh > 0.02) {
+      if (bh > 0.02 || foot < -0.02) {
         const a = [p[0] - t[0] * 0.05 + n[0] * 0.05, p[1] - t[1] * 0.05 + n[1] * 0.05];
-        panel(S.walls === 'brick' ? 'base:brick' : 'base:stone', a, t, n, 0, len + 0.1, 0, 0, bh, Bc, false, [dark(Bc, 0.75), dark(Bc, 0.75), Bc, Bc]);
+        panel(S.walls === 'brick' ? 'base:brick' : 'base:stone', a, t, n, 0, len + 0.1, 0, foot, Math.max(bh, 0.02), Bc, false, [dark(Bc, 0.75), dark(Bc, 0.75), Bc, Bc]);
       }
       if (logsOut) {                                         /* углы «в обло»: брёвна выходят за угол, на концах — торцы; под свесом крыши — ниже ската */
         const X = 0.3, top = H - X * (roofKind === 'mansard' ? 2.75 : tan) - 0.05;
@@ -3080,6 +3444,7 @@ if (!window.L) {
          у калитки — фонарь на столбе, дорожка к крыльцу, по сторонам — клумбы (их места — в o.garden.flowers: там вырастут цветы) */
       const gdn = S.garden === 'flowers' && o.garden && door ? Math.min(6, o.garden.depth || 0) : 0;
       if (gdn >= 2) {
+        if (o.ground) B.setLift(o.ground);                   /* палисадник — по земле, а не вровень с домом */
         const {p, t, n, len} = fe, G = (sv, d) => [p[0] + t[0] * sv + n[0] * d, p[1] + t[1] * sv + n[1] * d];
         const s0 = -0.4, s1 = len + 0.4, g0 = door.s - 0.55, g1 = door.s + 0.55, fh2 = 1.05, wood = lin(o.garden.fence || '#9c7a55'), iron = lin('#2b2824');
         const pick = (a, b) => {
@@ -3115,6 +3480,7 @@ if (!window.L) {
           flatQ('flowerbed', q, 0.02);
           if (o.garden.flowers) o.garden.flowers.push(q);
         });
+        if (o.ground) B.setLift(o.lift || 0);
       }
       /* вывеска мастера: кованый прут от стены у двери, под ним на кольцах — железная доска со знаком ремесла (поперёк фасада — видна вдоль улицы) */
       const trade = S.sign === 'none' || !door || o.church ? '' : TRADES.includes(S.sign) ? S.sign : o.trade || TRADES[Math.floor(((k * 13.7) % 1) * TRADES.length) % TRADES.length];
@@ -3149,10 +3515,10 @@ if (!window.L) {
       const wood = wooden, part = wood ? 'wood' : 'base:stone', tint = wood ? dark(W, 0.92) : Bc, pw = dw + 0.6;
       const ld = S.porch === 'none' || bh < 0.3 ? 0 : S.porch === 'roofed' ? 1.3 : 0.9, nst = Math.round(bh / 0.18), sh = bh / Math.max(1, nst);
       const at = d => [p[0] + t[0] * s + n[0] * d, p[1] + t[1] * s + n[1] * d];
-      if (ld > 0) box(part, at(ld / 2), t, n, pw / 2, ld / 2, 0, bh, tint);
+      if (ld > 0) box(part, at(ld / 2), t, n, pw / 2, ld / 2, foot, bh, tint);
       for (let i = ld > 0 ? 1 : 0; i < nst; i++) {
         const d0 = ld + (i - (ld > 0 ? 1 : 0)) * 0.3;
-        box(part, at(d0 + 0.15), t, n, pw / 2 - 0.05, 0.15, 0, bh - i * sh, tint);
+        box(part, at(d0 + 0.15), t, n, pw / 2 - 0.05, 0.15, foot, bh - i * sh, tint);
       }
       if (S.porch === 'roofed' && ld > 0) {
         const top = Math.min(bh + 2.35, H - 0.15), pd = ld + 0.25;
@@ -3792,6 +4158,91 @@ if (!window.L) {
     /* улицы из разметки: лентой 7 м, дорога — земля, брусчатка или доски */
     const roads = merged.streets.map(st => ({pts: ringXZ(st.pts), w: 7, r: st.r || 'earth'})).filter(x => boxDist(x.pts) < R);
     const M = AR ? null : groundRaster(areas, streams, roads, BIRD ? 2 : 1);
+    /* Рельеф (кроме AR и адреса с ?flat): долина Яузы, речки и пруды — в своих долинах, вода течёт вниз (TERRAIN-BEGIN). Уровни
+       воды считаются по всем речкам и прудам разметки, а не только по видимым, — у каждой пересобранной сцены они те же. */
+    const TER = AR || new URLSearchParams(location.search).has('flat') ? null : (() => {
+      const half = GW * M.cell / 2, ax = terrAxis(ringXZ(YAUZA_AXIS));
+      const all = merged.streams.map(r => ({id: r.id, w: r.w, pts: ringXZ(r.pts)}));
+      const pools = merged.areas.filter(f => f.k === 'w').map(f => ({id: f.id, ring: ringXZ(f.rings[0]), holes: f.rings.slice(1).concat(f.cut || []).map(ringXZ)}));
+      const hyd = terrHydrology(ax, all, pools, (x, z) => terrRegional(ax, x, z)[0]);
+      const hit = pts => {                                         /* задевает квадрат земли (с запасом) */
+        let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+        pts.forEach(q => { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); });
+        return x0 < half + 80 && x1 > -half - 80 && z0 < half + 80 && z1 > -half - 80;
+      };
+      const st = all.filter(x => hit(x.pts)), wa = pools.filter(a => hit(a.ring));
+      const ras = terrRaster(ax, st, wa, hyd, half, BIRD ? 4 : 2, [(lon0 - 37.68) * kx, -(lat0 - 55.765) * kz]);
+      const X = terrGrid(half, BIRD ? 3 : 1.5, BIRD ? 200 : 130);
+      return {half, hyd, ras, X, H: terrHeights(ras, X, st, wa, hyd)};
+    })();
+    /* G — высота земли в точке (без рельефа — 0); levelAt — уровень ближайшей воды, если до неё меньше 3 м (иначе NaN):
+       в воде то, что ниже этого уровня */
+    const rasAt = (x, z) => {
+      const r = TER.ras, i = Math.round((x - r.x0) / r.cell), j = Math.round((z - r.x0) / r.cell);
+      return i >= 0 && j >= 0 && i < r.n && j < r.n ? j * r.n + i : -1;
+    };
+    const levelAt = (x, z) => { if (!TER) return NaN; const c = rasAt(x, z); return c >= 0 && TER.ras.e[c] < 3 ? TER.ras.lev[c] : NaN; };
+    /* причалы: настил на 0,6 м над водой рядом (воды нет — на 0,35 м над землёй); земля под настилом срезается площадкой */
+    const pierY = new Map();
+    if (TER) areas.filter(a => a.f.k === 'd').forEach(a => {
+      const ring = a.rings[0], g0 = terrSurface(TER.X, TER.H);
+      let lw = Infinity, gm = -Infinity;
+      ring.forEach((p, i) => {
+        const q = ring[(i + 1) % ring.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        for (let d = 0; d < l; d += 1.5) {
+          const x = p[0] + (q[0] - p[0]) * d / l, z = p[1] + (q[1] - p[1]) * d / l;
+          gm = Math.max(gm, g0(x, z));
+          for (const o of [-1.5, 1.5]) {
+            const lv = levelAt(x + (q[1] - p[1]) / l * o, z - (q[0] - p[0]) / l * o);
+            if (!isNaN(lv)) lw = Math.min(lw, lv);
+          }
+        }
+      });
+      const c = ring.reduce((s2, p) => [s2[0] + p[0] / ring.length, s2[1] + p[1] / ring.length], [0, 0]);
+      const Y = lw < Infinity ? lw + 0.6 : Math.min(gm, g0(c[0], c[1]) + 0.6) + 0.35;
+      pierY.set(a.f.id, Y);
+      terrFlatten(TER.X, TER.H, ring, Y);
+    });
+    const G = TER ? terrSurface(TER.X, TER.H) : () => 0;
+    const upN = (x, z) => {                                        /* нормаль земли в точке */
+      if (!TER) return [0, 1, 0];
+      const dx = G(x + 0.7, z) - G(x - 0.7, z), dz = G(x, z + 0.7) - G(x, z - 0.7), l = Math.hypot(dx, 1.4, dz);
+      return [-dx / l, 1.4 / l, -dz / l];
+    };
+    const gridStep = (x, z) => TER ? (BIRD ? 3 : 1.5) + Math.max(Math.abs(x), Math.abs(z)) / (BIRD ? 200 : 130) : 0;   /* как в terrGrid */
+    const inSquare = pts => !TER || pts.some(p => Math.abs(p[0]) < TER.half && Math.abs(p[1]) < TER.half);
+    /* Наложить плоский слой на землю: треугольники дробятся до max м по стороне, вершины ложатся на G + dy. g — в плоскости xz. */
+    const drape = (g, max, dy) => {
+      if (!TER) return g;
+      const src = g.index ? g.toNonIndexed() : g, P0 = src.attributes.position.array, U0 = src.attributes.uv ? src.attributes.uv.array : null;
+      const pos = [], uv = [], m2 = max * max;
+      const split = (a, b, c, ua, ub, uc, depth) => {
+        const d2 = (p, q) => (p[0] - q[0]) ** 2 + (p[2] - q[2]) ** 2, ab = d2(a, b), bc = d2(b, c), ca = d2(c, a), big = Math.max(ab, bc, ca);
+        if (big <= m2 || depth > 14) {
+          [a, b, c].forEach(v => pos.push(v[0], G(v[0], v[2]) + dy, v[2]));
+          if (U0) uv.push(...ua, ...ub, ...uc);
+          return;
+        }
+        const mid = (p, q) => [(p[0] + q[0]) / 2, 0, (p[2] + q[2]) / 2], muv = (p, q) => p && [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+        if (big === ab) { const m = mid(a, b), mu = muv(ua, ub); split(a, m, c, ua, mu, uc, depth + 1); split(m, b, c, mu, ub, uc, depth + 1); }
+        else if (big === bc) { const m = mid(b, c), mu = muv(ub, uc); split(a, b, m, ua, ub, mu, depth + 1); split(a, m, c, ua, mu, uc, depth + 1); }
+        else { const m = mid(c, a), mu = muv(uc, ua); split(a, b, m, ua, ub, mu, depth + 1); split(m, b, c, mu, ub, uc, depth + 1); }
+      };
+      for (let i = 0; i < P0.length; i += 9) {
+        const v = k => [P0[i + k], 0, P0[i + k + 2]], u = k => U0 ? [U0[(i / 3 + k) * 2], U0[(i / 3 + k) * 2 + 1]] : null;
+        split(v(0), v(3), v(6), u(0), u(1), u(2), 0);
+      }
+      if (src !== g) src.dispose();
+      g.dispose();
+      const out = geo(new T.BufferGeometry()), nor = [];
+      for (let i = 0; i < pos.length; i += 3) nor.push(...upN(pos[i], pos[i + 2]));
+      out.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+      out.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+      if (U0) out.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+      return out;
+    };
+    /* слой поверх земли: не пишет глубину и сдвинут к камере — иначе мерцал бы с землёй */
+    const onTop = m => { if (TER) { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -4; } return m; };
     if (!AR) {
       const gp = paintGround(T, M);
       disposables.push(gp.color, gp.cls);
@@ -3804,7 +4255,41 @@ if (!window.L) {
           .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= texture2D(detailMap, vWxz / 2.3).rgb * texture2D(detailMap, vWxz / 9.7).rgb * 2.6;');
       };
       gm.customProgramCacheKey = () => 'sloboda-ground';
-      const plane = flat(geo(new T.PlaneGeometry(GW * M.cell, GW * M.cell).rotateX(-Math.PI / 2)), gm, -2000, 'road');
+      let plane;
+      if (TER) {
+        /* Земля — сетка высот: шаг 1,5 м у вас (сверху — 3 м), вдаль крупнее; пишет глубину — холмы заслоняют то, что за ними.
+           По краю квадрата — «юбка» вниз до круга-подложки: из-за края не видно неба. */
+        gm.depthWrite = true;
+        const {X, H, half} = TER, n = X.length, N = n * n;
+        let lowE = Infinity;
+        for (let i = 0; i < n; i++) lowE = Math.min(lowE, H[i], H[N - n + i], H[i * n], H[i * n + n - 1]);
+        const yb = lowE - 0.5, edge = [];
+        for (let i = 0; i < n - 1; i++) edge.push(i);                       /* по часовой стрелке (сверху): север, восток, юг, запад */
+        for (let j = 0; j < n - 1; j++) edge.push(j * n + n - 1);
+        for (let i = n - 1; i > 0; i--) edge.push(N - n + i);
+        for (let j = n - 1; j > 0; j--) edge.push(j * n);
+        const V = N + 2 * edge.length, pos = new Float32Array(V * 3), uv = new Float32Array(V * 2);
+        const setV = (k, x, y, z) => { pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z; uv[k * 2] = (x + half) / (2 * half); uv[k * 2 + 1] = (half - z) / (2 * half); };
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) setV(j * n + i, X[i], H[j * n + i], X[j]);
+        edge.forEach((k, e) => { setV(N + e, pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]); setV(N + edge.length + e, pos[k * 3], yb, pos[k * 3 + 2]); });
+        const idx = new Uint32Array(6 * (n - 1) * (n - 1) + 6 * edge.length);
+        let t = 0;
+        for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+          const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
+          idx[t++] = a; idx[t++] = c; idx[t++] = d; idx[t++] = a; idx[t++] = d; idx[t++] = b;
+        }
+        for (let e = 0; e < edge.length; e++) {
+          const pT = N + e, qT = N + (e + 1) % edge.length, pB = pT + edge.length, qB = qT + edge.length;
+          idx[t++] = pT; idx[t++] = qB; idx[t++] = pB; idx[t++] = pT; idx[t++] = qT; idx[t++] = qB;
+        }
+        const g = geo(new T.BufferGeometry());
+        g.setAttribute('position', new T.BufferAttribute(pos, 3));
+        g.setAttribute('uv', new T.BufferAttribute(uv, 2));
+        g.setIndex(new T.BufferAttribute(idx, 1));
+        g.computeVertexNormals();
+        plane = flat(g, gm, -2000, 'road');
+        base.position.y = yb;
+      } else plane = flat(geo(new T.PlaneGeometry(GW * M.cell, GW * M.cell).rotateX(-Math.PI / 2)), gm, -2000, 'road');
       plane.userData.segMap = gp.cls;                         /* для карты «что где»: своя картинка классов */
     }
     const houses = [], mine = [];                                  /* занятые места: [x, z, радиус]; mine — ваши дома */
@@ -3843,6 +4328,8 @@ if (!window.L) {
       const k = M.idx(x, z);
       return k >= 0 && M.K[k] === 10;                             /* вода; берег (11) — суша */
     };
+    /* с рельефом мокро и там, где земля ниже воды рядом: русло на сетке бывает шире, чем на растре */
+    const soggy = (x, z) => { if (wet(x, z)) return true; if (!TER) return false; const lv = levelAt(x, z); return !isNaN(lv) && G(x, z) < lv + 0.05; };
     /* Вода по самим контурам: участки «Вода» и русла речек (для берегов и заборов — точнее растра у кромки) */
     const bboxOf = pts => pts.reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])], [Infinity, Infinity, -Infinity, -Infinity]);
     const waterAreas = areas.filter(a => a.f.k === 'w').map(a => ({a, box: bboxOf(a.rings[0])}));
@@ -3880,7 +4367,13 @@ if (!window.L) {
       if (L < 1 || boxDist(P) > NEAR) return;
       const o = BR3[b.t] || BR3.log, W = o.w;
       const u = [(Z[0] - A[0]) / L, (Z[1] - A[1]) / L], n = [-u[1], u[0]];
-      const base = l => wet(A[0] + u[0] * l, A[1] + u[1] * l) ? -0.3 : 0;
+      /* с рельефом мост лежит на «пандусе» от земли у одного конца до земли у другого (конец в воде — над водой); все высоты
+         ниже — от пандуса, опоры — до земли (под водой — до дна) */
+      const endY = p => { const lv = levelAt(p[0], p[1]); return Math.max(G(p[0], p[1]), isNaN(lv) ? -Infinity : lv + 0.15); };
+      const gA = TER ? endY(A) : 0, gZ = TER ? endY(Z) : 0, ramp = l => gA + (gZ - gA) * Math.max(0, Math.min(1, l / L));
+      const wetL = l => wet(A[0] + u[0] * l, A[1] + u[1] * l);
+      const base = TER ? l => G(A[0] + u[0] * l, A[1] + u[1] * l) - ramp(l) : l => wetL(l) ? -0.3 : 0;
+      B.setLift(TER ? (x, z) => ramp((x - A[0]) * u[0] + (z - A[1]) * u[1]) : 0);
       /* Каменный: настил ровный посередине и спускается к концам (чем длиннее мост, тем ровнее); арки — между местами, где настил
          поднялся на три четверти. Арок сколько задано (b.n), иначе по длине — по 8 м над водой (воды нет — над серединой).
          Между арками — быки; высота моста — по пролёту, чтобы свод был почти полукруглым. Остальные — горбом (настил — ровно). */
@@ -3890,7 +4383,7 @@ if (!window.L) {
         let a0 = e0, a1 = L - e0, na = b.n || 0;
         if (!na) {
           let w0 = Infinity, w1 = -Infinity;
-          for (let l = 0; l <= L; l += 0.25) if (base(l) < 0) { w0 = Math.min(w0, l); w1 = Math.max(w1, l); }
+          for (let l = 0; l <= L; l += 0.25) if (wetL(l)) { w0 = Math.min(w0, l); w1 = Math.max(w1, l); }
           if (w1 >= w0 && Math.min(L - e0, w1 + 0.6) - Math.max(e0, w0 - 0.6) >= 1) { a0 = Math.max(e0, w0 - 0.6); a1 = Math.min(L - e0, w1 + 0.6); }
           na = Math.max(1, Math.min(ARCHES_MAX, Math.round((a1 - a0) / 8)));
         }
@@ -3900,7 +4393,7 @@ if (!window.L) {
       }
       const hAt = b.t === 'planks' ? l => 0.06 + (H - 0.06) * Math.min(1, l / 0.6, (L - l) / 0.6)     /* верх настила на расстоянии l от начала */
         : l => 0.06 + (H - 0.06) * (1 - Math.pow(Math.abs(2 * l / L - 1), pw));
-      spans.push({A, u, n, L, W, hAt, feat: {t: 'bridge', b: b.t, n: arc ? arc.na : 0, x: (A[0] + Z[0]) / 2, z: (A[1] + Z[1]) / 2}});
+      spans.push({A, u, n, L, W, hAt, ramp, feat: {t: 'bridge', b: b.t, n: arc ? arc.na : 0, x: (A[0] + Z[0]) / 2, z: (A[1] + Z[1]) / 2}});
       houses.push([(A[0] + Z[0]) / 2, (A[1] + Z[1]) / 2, L / 2 + 1]);
       [[A[0] - u[0] * 5, A[1] - u[1] * 5], [Z[0] + u[0] * 5, Z[1] + u[1] * 5]].forEach(c => houses.push([c[0], c[1], Math.max(3.5, W / 2 + 2)]));   /* подходы — свободны */
       const P3 = (l, sd, y) => [A[0] + u[0] * l + n[0] * sd, y, A[1] + u[1] * l + n[1] * sd];
@@ -4023,28 +4516,36 @@ if (!window.L) {
           for (const sd of [W / 2 - 0.12, -W / 2 + 0.12]) post('wood', l, sd, 0.07, base(l), deckBot(l));
         }
       }
+      B.setLift(0);
     });
-    /* высота настила моста под точкой (0 — не на мосту) */
-    const deckAt = (x, z) => {
-      let y = 0;
+    /* высота настила моста или причала под точкой (−∞ — не на настиле) */
+    const deckY = (x, z) => {
+      let y = -Infinity;
       for (const sp of spans) {
         const dx = x - sp.A[0], dz = z - sp.A[1], l = dx * sp.u[0] + dz * sp.u[1], sd = dx * sp.n[0] + dz * sp.n[1];
-        if (l >= 0 && l <= sp.L && Math.abs(sd) <= sp.W / 2) y = Math.max(y, sp.hAt(l));
+        if (l >= 0 && l <= sp.L && Math.abs(sd) <= sp.W / 2) y = Math.max(y, sp.hAt(l) + sp.ramp(l));
       }
       for (const d of decks) if (x >= d.box[0] && x <= d.box[2] && z >= d.box[1] && z <= d.box[3] && insideArea(d.a, x, z)) y = Math.max(y, d.Y);
       return y;
     };
+    /* где стоят ноги: земля, настил, а в воде — дно, но не глубже 0,35 м под водой (вброд) */
+    const deckAt = (x, z) => {
+      const lv = levelAt(x, z);
+      return Math.max(G(x, z), deckY(x, z), isNaN(lv) ? -Infinity : lv - 0.35);
+    };
 
     areas.forEach((a, i) => {
       if (!AR && a.f.k !== 'o' && a.f.k !== 'w') return;      /* остальное уже нарисовано на земле */
+      if (TER && !inSquare(a.rings[0])) return;
       const f = a.f, shape = new T.Shape(a.rings[0].map(p => new T.Vector2(p[0], -p[1])));
       shape.holes = a.rings.slice(1).concat(a.cut).map(h => new T.Path(h.map(p => new T.Vector2(p[0], -p[1]))));
       const m = f.k === 'w' ? water : AR ? mat({color: KINDS[f.k] ? KINDS[f.k].color : '#8a8070', transparent: true, opacity: 0.3, depthWrite: false, side: T.DoubleSide}, null, T.MeshBasicMaterial)
         : f.k === 'o' && f.crop ? cropBeds(f.crop)
         : mat({color: GROUND3[f.k] || STREET3, depthWrite: false}, f.k === 'o' ? tex.beds : 'vglplm'.includes(f.k) ? tex.grass : tex.ground);
-      const mesh = flat(geo(new T.ShapeGeometry(shape).rotateX(-Math.PI / 2)), m, f.k === 'w' && !AR ? -1500 : -1900 + i, GROUND_CLS[f.k] || 'earth');
+      const g0 = geo(new T.ShapeGeometry(shape).rotateX(-Math.PI / 2));
+      const mesh = flat(f.k === 'w' ? g0 : drape(g0, BIRD ? 4 : 2.5, 0.03), f.k === 'w' ? m : onTop(m), f.k === 'w' && !AR ? -1500 : -1900 + i, GROUND_CLS[f.k] || 'earth');
       mesh.userData.layer = f.k === 'w' ? 'water' : 'ground';
-      if (f.k === 'w' && !AR) mesh.position.y = -0.32;          /* вода — ниже берега */
+      if (f.k === 'w' && !AR) mesh.position.y = TER ? TER.hyd.wa[f.id] : -0.32;   /* вода — ниже берега: с рельефом — на своём уровне */
     });
     /* AR: границы участков — ленты высотой полметра цветом вида участка. Лежащая на земле линия издали не видна,
        а стоящая лента видна с любого места. */
@@ -4139,6 +4640,16 @@ if (!window.L) {
     /* палисадники: места клумб (там вырастут цветы) и проёмы в заборах дворов вдоль палисадников: «номер участка:сторона» → [[от, до] в метрах] */
     const gardenBeds = [], yardGaps = new Map(), gardenCuts = [];   /* gardenCuts — у ваших домов: забор поперёк палисадника расступается */
     const FENCE_COL = [['#9c7a55', 6], ['#8a6a48', 3], ['#e6e0d2', 2], ['#5f7d5a', 1]];
+    /* Дом на склоне стоит ровно: на самом высоком из углов (и середины), ниже — цоколь до земли; палисадник — по земле.
+       Подъём остаётся в B до B.setLift(0). */
+    const seat = cs => {
+      if (!TER) return {};
+      let hi = -Infinity, lo = Infinity;
+      const c = cs.reduce((s2, p) => [s2[0] + p[0] / cs.length, s2[1] + p[1] / cs.length], [0, 0]);
+      cs.concat([c]).forEach(p => { const y = G(p[0], p[1]); hi = Math.max(hi, y); lo = Math.min(lo, y); });
+      B.setLift(hi);
+      return {lift: hi, foot: lo - hi - 0.15, ground: G};
+    };
     /* ваши дома — первыми, чтобы условные не встали на их место; у дома со своим видом — он, иначе — его тип.
        Вывеска «по кварталу» — ремесло участка, в котором стоит дом; палисадник — сколько есть места перед фасадом (не на улице), до 4 м */
     areas.filter(a => a.f.k === 'h' && boxDist(a.rings[0]) < NEAR).forEach(a => {
@@ -4158,7 +4669,8 @@ if (!window.L) {
           gardenCuts.push([m, [m[0] + n[0] * (depth + 0.3), m[1] + n[1] * (depth + 0.3)], l / 2 + 0.45]);
         }
       }
-      kitHouse(B, ring, S, {floors: h.fl, roof: h.rf, k: kr(), trade: (par && par.trade) || '', garden});
+      kitHouse(B, ring, S, Object.assign({floors: h.fl, roof: h.rf, k: kr(), trade: (par && par.trade) || '', garden}, seat(ring)));
+      B.setLift(0);
       if (garden) garden.flowers.forEach(q => gardenBeds.push({f: {k: 'o', crop: 'flowers'}, rings: [q], cut: []}));
       feats.push(h.d ? {t: 'own:' + a.f.id, S, x: c[0], z: c[1]} : {t: id, x: c[0], z: c[1]});
       const r = Math.max(...ring.map(p => Math.hypot(p[0] - c[0], p[1] - c[1])));
@@ -4174,7 +4686,8 @@ if (!window.L) {
       const sign = s2 > 0 ? 1 : -1, box = a.f.box, mix = (a.f.mix || []).filter(id => TY[id]);   /* на участке выбраны дома — только они */
       const inS = insideRings([SLOBODA], (box[0] + box[2]) / 2, (box[1] + box[3]) / 2);
       const ok = (cs, x, z, rad) => cs.every(c => insideArea(a, c[0], c[1])) && free(x, z, rad) && !mine.some(h => Math.hypot(h[0] - x, h[1] - z) < h[2] + rad + o.clear) && !onViewer(cs) &&
-        !(roads.length && [[x, z]].concat(cs, cs.map((c, i) => [(c[0] + cs[(i + 1) % 4][0]) / 2, (c[1] + cs[(i + 1) % 4][1]) / 2])).some(c => onRoad(c[0], c[1], 0.8)));
+        !(roads.length && [[x, z]].concat(cs, cs.map((c, i) => [(c[0] + cs[(i + 1) % 4][0]) / 2, (c[1] + cs[(i + 1) % 4][1]) / 2])).some(c => onRoad(c[0], c[1], 0.8))) &&
+        !(TER && [[x, z]].concat(cs).some(c => soggy(c[0], c[1]) || inStream(c[0], c[1], null, 1.5)));   /* с рельефом — не в русле */
       const rect = (p, t, n, s, w, d0, d) => {
         const cx = p[0] + t[0] * (s + w / 2) + n[0] * (d0 + d / 2), cz = p[1] + t[1] * (s + w / 2) + n[1] * (d0 + d / 2);
         return {x: cx, z: cz, rad: Math.hypot(w, d) / 2,
@@ -4196,7 +4709,8 @@ if (!window.L) {
             if (!ok(h.cs, h.x, h.z, h.rad)) continue;
             const gx = p[0] + t[0] * (s + w / 2) + n[0] * set / 2, gz = p[1] + t[1] * (s + w / 2) + n[1] * set / 2, gr = Math.hypot(w + 0.8, set) / 2;
             const garden = gdn && free(gx, gz, gr * 0.7) && !onViewer(rect(p, t, n, s - 0.4, w + 0.8, 0, set).cs) ? {depth: set - 0.25, fence: pickW(vr, FENCE_COL), flowers: []} : null;
-            kitHouse(B, h.cs, S, {floors: Math.min(floorsOf(S, (k * 5.9) % 1), o.fl[Math.floor(k * o.fl.length)] + 1), ghost: !!a.f.proj, k, trade: a.f.trade || '', garden});
+            kitHouse(B, h.cs, S, Object.assign({floors: Math.min(floorsOf(S, (k * 5.9) % 1), o.fl[Math.floor(k * o.fl.length)] + 1), ghost: !!a.f.proj, k, trade: a.f.trade || '', garden}, seat(h.cs)));
+            B.setLift(0);
             houses.push([h.x, h.z, h.rad]);
             if (garden) {
               houses.push([gx, gz, gr]);                                        /* в палисаднике деревья не растут */
@@ -4211,7 +4725,8 @@ if (!window.L) {
               const bw = 4 + r() * 3, bh = rect(p, t, n, s + (w - bw) * r(), bw, set + d + 4 + r() * 6, 3 + r() * 2);
               if (ok(bh.cs, bh.x, bh.z, bh.rad)) {
                 const kb = r(), id = pickType('yard', 'barn', (kb * 13.1) % 1);
-                kitHouse(B, bh.cs, TY[id], {floors: floorsOf(TY[id], (kb * 5.9) % 1), ghost: !!a.f.proj, k: kb});
+                kitHouse(B, bh.cs, TY[id], Object.assign({floors: floorsOf(TY[id], (kb * 5.9) % 1), ghost: !!a.f.proj, k: kb}, seat(bh.cs)));
+                B.setLift(0);
                 houses.push([bh.x, bh.z, bh.rad]);
                 feats.push({t: id, x: bh.x, z: bh.z});
               }
@@ -4243,17 +4758,23 @@ if (!window.L) {
       ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length]; size += (p[0] * q[1] - q[0] * p[1]) / 2; });
       size = Math.abs(size);
       feats.push({t: 'church', faith: fa, x: c[0], z: c[1]});
+      const t0 = tops.length, r0 = roses.length, raise = lift => {
+        for (let i = t0; i < tops.length; i++) tops[i].y += lift || 0;
+        for (let i = r0; i < roses.length; i++) roses[i].y += lift || 0;
+        B.setLift(0);
+      };
       if (size < 700) {
-        const o = {k: 0.6, church: true};
+        const o = Object.assign({k: 0.6, church: true}, seat(ring));
         bare.add(a.f.id);
         if (fa === 'lutheran') tops.push({x: c[0], z: c[1], y: kitHouse(B, ring, KIRCHE, Object.assign(o, {floors: 2, fh: 4.2, roof: 'gable', pitch: 56})), kind: 'spire', k: 1});
         else if (fa === 'catholic') tops.push({x: c[0], z: c[1], y: kitHouse(B, ring, KOSTEL, Object.assign(o, {floors: 2, fh: 4.3, roof: 'gable', pitch: 48})), kind: 'helm', k: 0.6, base: true});
         else if (fa === 'reformed') tops.push({x: c[0], z: c[1], y: kitHouse(B, ring, REFORMED, Object.assign(o, {floors: 2, fh: 3.7, roof: 'hip', pitch: 52})), kind: 'turret', k: 1});
         else tops.push({x: c[0], z: c[1], y: kitHouse(B, ring, CHURCH, Object.assign(o, {floors: 2, fh: 5.2, roof: 'hip'})), kind: 'onion', k: 1});
+        raise(o.lift);
         houses.push([c[0], c[1], Math.sqrt(size) / 1.4]);
         return;
       }
-      const s = Math.min(1, Math.sqrt(size) / 40), o = {k: 0.62, church: true};
+      const s = Math.min(1, Math.sqrt(size) / 40), o = Object.assign({k: 0.62, church: true}, seat(box(c[0] + 1.5 * s, c[1], 35 * s, 12 * s)));
       if (fa === 'lutheran') {
         /* зал 20×11 м и башня 6×6 м в четыре яруса, вход — с запада, через башню */
         const nx = c[0] + 3 * s, tx = nx - 13 * s + 0.3;
@@ -4281,6 +4802,7 @@ if (!window.L) {
         tops.push({x: x - 19 * s, z: c[1], y: kitHouse(B, box(x - 19 * s, c[1], 6 * s, 6 * s), CHURCH, Object.assign({}, o, {floors: 4, fh: 4.4, roof: 'hip', pitch: 72})),
           kind: 'onion', k: 0.5});
       }
+      raise(o.lift);
       houses.push([c[0], c[1], 22 * s]);
     });
 
@@ -4314,6 +4836,7 @@ if (!window.L) {
       /* лавка: c — середина, t — вдоль ряда, f — к проходу (лицом) */
       const stall = (c, t, f, r) => {
         const P = frame(c, t, f), hs = 1.4, hd = 1.15, hb = 2.55, hf = 2.25, ov = 0.55;
+        B.setLift(TER ? G : 0);
         const roofY = d => hb + 0.12 + (hf - hb - 0.12) * (d + hd + 0.15) / (2 * hd + ov + 0.15);
         B.setTint(lin(pickOf(r, MK_WOOD)));
         wall('wall:planks', P(-hs, -hd), P(hs, -hd), 0, hb);
@@ -4347,10 +4870,12 @@ if (!window.L) {
         }
         B.blocks.push([P(-hs, -hd), P(hs, -hd), P(hs, hd), P(-hs, hd)]);
         houses.push([c[0], c[1], 1.9]);
+        B.setLift(0);
       };
       /* телега: кузов на двух колёсах, оглобли вперёд, в кузове — сено или мешки */
       const cart = (c, t, r) => {
         const f = [-t[1], t[0]], P = frame(c, t, f);
+        if (TER) B.setLift((G(...P(-0.15, 0.7)) + G(...P(-0.15, -0.7))) / 2);
         B.setTint(lin('#7a5c40'));
         block('wall:planks', P, 0, 0, 1.15, 0.58, 0.7, 0.78);
         [[P(-1.15, -0.58), P(1.15, -0.58)], [P(1.15, 0.58), P(-1.15, 0.58)], [P(-1.15, 0.58), P(-1.15, -0.58)], [P(1.15, -0.58), P(1.15, 0.58)]]
@@ -4362,6 +4887,7 @@ if (!window.L) {
         block('cloth', P, 0, 0, 0.95, 0.46, 0.78, 1.2 + r() * 0.25);
         B.blocks.push([P(-1.2, -0.8), P(1.2, -0.8), P(1.2, 0.8), P(-1.2, 0.8)]);
         houses.push([c[0], c[1], 1.8]);
+        B.setLift(0);
       };
       areas.filter(a => a.f.k === 't' && boxDist(a.rings[0]) < NEAR).forEach(a => {
         const ring = a.rings[0], r = rng('mk' + a.f.id);
@@ -4413,7 +4939,7 @@ if (!window.L) {
        На настиле — бочки, мешки, ящики, но не у самой воды. Доски — поперёк длинной стороны. Трава, деревья, камыш и заборы
        на настил не лезут; по нему ходят (deckAt). */
     {
-      const pk = part => 'house|' + part, Y = 0.35;
+      const pk = part => 'house|' + part;
       const isWater = (x, z) => inAreaWater(x, z, null) || inStream(x, z, null, -0.2);
       const low = (x, z) => inAreaWater(x, z, null) || inStream(x, z, null, 2.5);      /* вода или берег — свая уходит к воде */
       const P3 = (p, y) => [p[0], y, p[1]];
@@ -4438,8 +4964,8 @@ if (!window.L) {
         B.quad(pk('cloth'), P3(hi[0], y + 0.36), P3(hi[1], y + 0.36), P3(hi[2], y + 0.36), P3(hi[3], y + 0.36), [0, 0], [0.4, 0], [0.4, 0.25], [0, 0.25]);
       };
       /* лодка: корпус из досок с острыми носом и кормой, днище, банки, весло; большая — с мачтой и подвязанным парусом */
-      const boat = (c, t, L, W, r, mast) => {
-        const n = [-t[1], t[0]], w0 = -0.32, N = 10;
+      const boat = (c, t, L, W, r, mast, w0) => {                    /* w0 — уровень воды */
+        const n = [-t[1], t[0]], N = 10;
         const at = (s, d) => [c[0] + t[0] * s + n[0] * d, c[1] + t[1] * s + n[1] * d], P = (s, d, y) => P3(at(s, d), y);
         const hw = s => W / 2 * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(s) / (L / 2), 2)), 0.55);
         const yg = s => w0 + 0.42 + 0.22 * Math.pow(s / (L / 2), 2), yk = w0 - 0.3, yf = w0 + 0.1;
@@ -4474,7 +5000,7 @@ if (!window.L) {
           if (l > best) { best = l; ax = [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; }
           cx += p[0] / ring.length; cz += p[1] / ring.length; sq += (p[0] * q[1] - q[0] * p[1]) / 2;
         });
-        const nv = [-ax[1], ax[0]], bx = bboxOf(ring);
+        const nv = [-ax[1], ax[0]], bx = bboxOf(ring), Y = pierY.has(a.f.id) ? pierY.get(a.f.id) : 0.35;   /* без рельефа — на 0,35 м над землёй */
         decks.push({a, Y, box: bx});
         feats.push({t: 'pier', x: cx, z: cz});
         /* настил: доски поперёк длинной стороны */
@@ -4498,7 +5024,7 @@ if (!window.L) {
           B.setTint(lin('#5b4632'));
           for (let j = 0, k = Math.max(1, Math.round(l / 2.4)); j < k; j++) {
             const x = p[0] + (q[0] - p[0]) * j / k - out[0] * 0.14, z = p[1] + (q[1] - p[1]) * j / k - out[1] * 0.14;
-            post([x, z], 0.12, low(x + out[0] * 0.3, z + out[1] * 0.3) ? -0.3 : 0, Y - 0.02, 'wood');
+            post([x, z], 0.12, TER ? G(x, z) - 0.1 : low(x + out[0] * 0.3, z + out[1] * 0.3) ? -0.3 : 0, Y - 0.02, 'wood');
           }
           if ([0.25, 0.5, 0.75].filter(t => isWater(p[0] + (q[0] - p[0]) * t + out[0] * 1.2, p[1] + (q[1] - p[1]) * t + out[1] * 1.2)).length >= 2) {
             shoreEdges.push({p, u, out, l});
@@ -4520,7 +5046,8 @@ if (!window.L) {
               .map(([ds, dd]) => [c[0] + u[0] * ds + out[0] * dd, c[1] + u[1] * ds + out[1] * dd]);
             if (Math.hypot(c[0], c[1]) < NEAR - 10 && fp.every(([x, z]) => isWater(x, z) && !insideArea(a, x, z)) &&
                 !boats.some(b => Math.hypot(b[0] - c[0], b[1] - c[1]) < (b[2] + Lb) / 2 + 0.5)) {
-              boat(c, r() < 0.5 ? u : [-u[0], -u[1]], Lb, Wb, r, big);
+              const lv = levelAt(c[0], c[1]);
+              boat(c, r() < 0.5 ? u : [-u[0], -u[1]], Lb, Wb, r, big, !TER ? -0.32 : isNaN(lv) ? Y - 0.6 : lv);
               boats.push([c[0], c[1], Lb]);
               if (big) bigs++;
               s += Lb + 1 + r() * 2.5;
@@ -4564,7 +5091,7 @@ if (!window.L) {
         for (let z = z0; z < z1; z += step) {
           if (r() > chance || trees.length > 7000) continue;
           const tx = x + (r() - 0.5) * jitter, tz = z + (r() - 0.5) * jitter;
-          if (Math.hypot(tx, tz) < 3 || !insideArea(a, tx, tz) || wet(tx, tz) || !free(tx, tz, 1.5) || (roads.length && onRoad(tx, tz, 1.5))) continue;
+          if (Math.hypot(tx, tz) < 3 || !insideArea(a, tx, tz) || soggy(tx, tz) || !free(tx, tz, 1.5) || (roads.length && onRoad(tx, tz, 1.5))) continue;
           trees.push([tx, tz, size[0] + r() * (size[1] - size[0]), r(), species]);
         }
       }
@@ -4635,21 +5162,31 @@ if (!window.L) {
       return (roadMats[r] = m);
     };
     roads.forEach(({pts, w, r}) => {
-      const pos = [], uv = [];
+      if (!inSquare(pts)) return;
+      const pos = [], uv = [], nor = [];
       let run = 0;
+      /* с рельефом лента дробится: вдоль — по 2,5 м, поперёк — посередине, и ложится на землю */
+      const across = TER ? [1, 0, -1] : [1, -1];
       for (let i = 0; i < pts.length - 1; i++) {
         const p = pts[i], q = pts[i + 1], len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
-        const n = [-(q[1] - p[1]) / len * w / 2, (q[0] - p[0]) / len * w / 2];
-        pos.push(p[0] + n[0], 0, p[1] + n[1], q[0] + n[0], 0, q[1] + n[1], q[0] - n[0], 0, q[1] - n[1],
-          p[0] + n[0], 0, p[1] + n[1], q[0] - n[0], 0, q[1] - n[1], p[0] - n[0], 0, p[1] - n[1]);
-        uv.push(run, 0, run + len, 0, run + len, w, run, 0, run + len, w, run, w);
+        const n = [-(q[1] - p[1]) / len * w / 2, (q[0] - p[0]) / len * w / 2], m = TER ? Math.max(1, Math.ceil(len / (BIRD ? 4 : 2.5))) : 1;
+        const V = (t, sd) => { const x = p[0] + (q[0] - p[0]) * t + n[0] * sd, z = p[1] + (q[1] - p[1]) * t + n[1] * sd; return [x, TER ? G(x, z) + 0.04 : 0, z]; };
+        for (let k = 0; k < m; k++) {
+          for (let c = 0; c + 1 < across.length; c++) {
+            const t0 = k / m, t1 = (k + 1) / m, s0 = across[c], s1 = across[c + 1], a = V(t0, s0), b = V(t1, s0), cc = V(t1, s1), d = V(t0, s1);
+            pos.push(...a, ...b, ...cc, ...a, ...cc, ...d);
+            [a, b, cc, a, cc, d].forEach(v => nor.push(...upN(v[0], v[2])));
+            const u0 = run + len * t0, u1 = run + len * t1, v0 = (1 - s0) * w / 2, v1 = (1 - s1) * w / 2;
+            uv.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1);
+          }
+        }
         run += len;
       }
       const g = geo(new T.BufferGeometry());
       g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-      g.setAttribute('normal', new T.Float32BufferAttribute(pos.map((x, i) => i % 3 === 1 ? 1 : 0), 3));
+      g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
       g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-      flat(g, roadMat(r), -1000, 'road').userData.layer = 'ground';
+      flat(g, onTop(roadMat(r)), -1000, 'road').userData.layer = 'ground';
     });
     /* дорога под ногами (до середины ленты), '' — не на улице из разметки */
     const roadAt = (x, z) => {
@@ -4666,6 +5203,7 @@ if (!window.L) {
        поэтому русло «прорезает» землю. По кромке — камыш. */
     const bankPos = [], bankUv = [], reeds = [];
     const bank = (p, q, n, inner, outer) => {             /* n — единичная нормаль от воды к суше */
+      if (TER) return;                                     /* с рельефом берег — сама земля */
       const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
       const a1 = [p[0] + n[0] * inner, -0.4, p[1] + n[1] * inner], b1 = [q[0] + n[0] * inner, -0.4, q[1] + n[1] * inner];
       const a2 = [p[0] + n[0] * outer, 0, p[1] + n[1] * outer], b2 = [q[0] + n[0] * outer, 0, q[1] + n[1] * outer];
@@ -4710,13 +5248,49 @@ if (!window.L) {
         });
       });
     }
+    /* Речка с рельефом: лента по уровню воды у каждой точки (уровень падает к устью), шире русла на шаг сетки — края уходят
+       под берег. Повороты — со скосом (без щелей и нахлёстов). У устья и в пруду лента на 3 см ниже: сверху остаётся вода,
+       в которую речка впадает, и две воды не мерцают друг сквозь друга. */
+    const streamRibbon = self => {
+      const {w} = self, L = TER.hyd.st[self.id], mi = TER.hyd.mouth[self.id], n = self.pts.length, pos = [], uv = [], nor = [], idx = [];
+      /* концы — чуть дальше точек: русло у истока закруглено, у устья лента уходит под воду, куда впадает */
+      const ext = (a, b) => { const l = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, e = 0.6 * Math.max(w / 2, 0.75 * gridStep(a[0], a[1])); return [a[0] + (a[0] - b[0]) / l * e, a[1] + (a[1] - b[1]) / l * e]; };
+      const pts = self.pts.map((p, i) => i === 0 ? ext(p, self.pts[1]) : i === n - 1 ? ext(p, self.pts[n - 2]) : p);
+      const run = [0];
+      for (let i = 1; i < n; i++) run.push(run[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+      for (let i = 0; i < n; i++) {
+        const p = pts[i], dir = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+        const d1 = dir(pts[Math.max(0, i - 1)], pts[Math.max(1, i)]), d2 = dir(pts[Math.min(n - 2, i)], pts[Math.min(n - 1, i + 1)]);
+        let t = [d1[0] + d2[0], d1[1] + d2[1]];
+        const tl = Math.hypot(t[0], t[1]) || 1;
+        t = [t[0] / tl, t[1] / tl];
+        const miter = 1 / Math.max(0.5, t[0] * d1[0] + t[1] * d1[1]), sl = gridStep(p[0], p[1]), hw = (Math.max(w / 2, 0.75 * sl) + 0.9 * sl) * miter;
+        const dm = mi === 0 ? run[i] : run[n - 1] - run[i], y = L[i] - (inAreaWater(p[0], p[1], null) ? 0.03 : 0.03 * Math.max(0, 1 - dm / 12));
+        for (const sd of [1, -1]) {
+          const x = p[0] - t[1] * hw * sd, z = p[1] + t[0] * hw * sd;
+          pos.push(x, y, z);
+          uv.push(x, -z);
+          nor.push(0, 1, 0);
+        }
+        if (i > 0 && (inSquare([p]) || inSquare([pts[i - 1]]))) {
+          const a = 2 * (i - 1), b = a + 1, c = a + 2, d = a + 3;     /* a, c — слева; b, d — справа */
+          idx.push(a, d, b, a, c, d);
+        }
+      }
+      const g = geo(new T.BufferGeometry());
+      g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+      g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+      g.setIndex(idx);
+      return flat(g, water, -1450, 'water');
+    };
     streams.forEach(self => {
       const {pts, w} = self, key = self.pl || self.id, r = rng('w' + key + pts.length);
       const open = n => (u, v) => T3.some(t => O3.some(o => inStream(...along(u, v, n, t, w / 2 + o), self, 0.3)) || inAreaWater(...along(u, v, n, t, w / 2 + 2.5), null));
-      const rib = ribbon(pts, AR ? w : w + 0.6, water, AR ? -900 : -1450, 'water');
+      const rib = TER ? streamRibbon(self) : ribbon(pts, AR ? w : w + 0.6, water, AR ? -900 : -1450, 'water');
       rib.userData.layer = 'water';
       if (!AR) {
-        rib.position.y = -0.32;
+        if (!TER) rib.position.y = -0.32;
         for (let i = 0; i < pts.length - 1; i++) {
           const a = pts[i], b = pts[i + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len];
           const m = [-n[0], -n[1]];
@@ -4731,7 +5305,7 @@ if (!window.L) {
           if (r() < 0.4) continue;
           const side = r() < 0.5 ? -1 : 1, x = a[0] + (b[0] - a[0]) * d / len, z = a[1] + (b[1] - a[1]) * d / len;
           const off = w / 2 + 1.8 + r() * 2.5, tx = x - (b[1] - a[1]) / len * off * side, tz = z + (b[0] - a[0]) / len * off * side;
-          if (Math.hypot(tx, tz) < NEAR && !wet(tx, tz) && free(tx, tz, 1.5)) trees.push([tx, tz, 2.2 + r() * 1.6, 0.3 + r() * 0.4, 'willow']);
+          if (Math.hypot(tx, tz) < NEAR && !soggy(tx, tz) && free(tx, tz, 1.5)) trees.push([tx, tz, 2.2 + r() * 1.6, 0.3 + r() * 0.4, 'willow']);
         }
       }
     });
@@ -4876,9 +5450,9 @@ if (!window.L) {
       trees.forEach(([x, z, size, k, sp]) => {
         const S = SPEC[sp] || SPEC.fruit, r = rng('tree' + Math.round(x * 10) + ',' + Math.round(z * 10)), lerp = (a, t) => a[0] + (a[1] - a[0]) * t;
         const th = lerp(S.th, r()), R = lerp(S.cr, r()) * (0.8 + size / 9), lean = sp === 'willow' ? 0.1 + r() * 0.2 : r() * 0.06, la = r() * Math.PI * 2;
-        const top = [x + Math.sin(lean) * Math.cos(la) * th, th * Math.cos(lean), z + Math.sin(lean) * Math.sin(la) * th];
+        const gy = G(x, z), top = [x + Math.sin(lean) * Math.cos(la) * th, gy + th * Math.cos(lean), z + Math.sin(lean) * Math.sin(la) * th];
         const cy = top[1] + R * S.sq * 0.62, far = Math.hypot(x, z), n = Math.round(S.n * (far > 300 ? 0.35 : far > 190 ? 0.55 : 1));
-        trunks.push([x, z, top, 0.5 + R / 8]);
+        trunks.push([x, z, top, 0.5 + R / 8, gy]);
         for (let b = 0; b < 3; b++) {
           const a = la + b * 2.1 + r() * 0.8, e = 0.6 + r() * 0.35, len = R * (sp === 'broad' ? 0.5 : 0.38) * (0.8 + r() * 0.4);
           twigs.push([top, [top[0] + Math.cos(a) * Math.cos(e) * len, top[1] + Math.sin(e) * len, top[2] + Math.sin(a) * Math.cos(e) * len], 0.3 + R / 14]);
@@ -4895,18 +5469,18 @@ if (!window.L) {
         for (let i = 0; i < Math.round((S.strands || 0) * n / S.n); i++) {
           const phi = r() * Math.PI * 2, dy = -0.35 + r() * 0.7, rad = Math.sqrt(1 - dy * dy);
           const x = top[0] + Math.cos(phi) * rad * R * 0.95, y = cy + dy * R * S.sq * 0.95, z = top[2] + Math.sin(phi) * rad * R * 0.95;
-          strands.push([x, y, z, -phi + Math.PI / 2 + (r() - 0.5) * 0.5, (r() - 0.5) * 0.25, 0.7 + r() * 0.45, 1.4 + r() * 1.8, hue.map(v => v * (0.8 + r() * 0.25))]);
+          strands.push([x, y, z, -phi + Math.PI / 2 + (r() - 0.5) * 0.5, (r() - 0.5) * 0.25, 0.7 + r() * 0.45, 1.4 + r() * 1.8, hue.map(v => v * (0.8 + r() * 0.25)), gy]);
         }
       });
       const barkM = mat({color: '#7a6552', roughness: 1}, null);
       barkM.map = fol.bark;
       const tr = inst(new T.CylinderGeometry(0.11, 0.2, 1, 7).translate(0, 0.5, 0), barkM, trunks.length, 'tree', true);
-      trunks.forEach(([x, z, top, w], i) => {
-        dir.set(top[0] - x, top[1], top[2] - z);
+      trunks.forEach(([x, z, top, w, gy], i) => {
+        dir.set(top[0] - x, top[1] - gy, top[2] - z);
         const len = dir.length();
-        dummy.position.set(x, 0, z);
+        dummy.position.set(x, gy - 0.2, z);
         dummy.quaternion.setFromUnitVectors(up, dir.normalize());
-        dummy.scale.set(w, len + 0.4, w);
+        dummy.scale.set(w, len + 0.6, w);
         dummy.updateMatrix();
         tr.setMatrixAt(i, dummy.matrix);
       });
@@ -4932,10 +5506,10 @@ if (!window.L) {
       });
       const willowM = mat({map: fol.willow, alphaTest: 0.45, side: T.DoubleSide, roughness: 0.8});
       const wl = inst(new T.PlaneGeometry(1, 1).translate(0, -0.5, 0), willowM, strands.length, 'tree', true);
-      strands.forEach(([x, y, z, ry, rz, w, h, col], i) => {
+      strands.forEach(([x, y, z, ry, rz, w, h, col, gy], i) => {
         dummy.position.set(x, y, z);
         dummy.rotation.set(0, ry, rz);
-        dummy.scale.set(w, Math.min(h, y - 0.3), 1);
+        dummy.scale.set(w, Math.min(h, y - gy - 0.3), 1);
         dummy.updateMatrix();
         wl.setMatrixAt(i, dummy.matrix);
         wl.setColorAt(i, c.setRGB(col[0], col[1], col[2]));
@@ -4943,10 +5517,14 @@ if (!window.L) {
     }
     if (fences.length) {
       const F = batcher(), fr = rng('fences');
+      F.setLift(TER ? G : 0);
       fences.forEach(([p, q, len, h]) => {
-        const k = 0.8 + fr() * 0.3;
+        const k = 0.8 + fr() * 0.3, m = TER ? Math.max(1, Math.ceil(len / 2.5)) : 1;
         F.setTint([k, k, k]);
-        F.quad('fence', [p[0], 0, p[1]], [q[0], 0, q[1]], [q[0], h, q[1]], [p[0], h, p[1]], [0, 0], [len, 0], [len, 1], [0, 1]);
+        for (let i = 0; i < m; i++) {
+          const a = [p[0] + (q[0] - p[0]) * i / m, p[1] + (q[1] - p[1]) * i / m], b = [p[0] + (q[0] - p[0]) * (i + 1) / m, p[1] + (q[1] - p[1]) * (i + 1) / m];
+          F.quad('fence', [a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], h, b[1]], [a[0], h, a[1]], [len * i / m, 0], [len * (i + 1) / m, 0], [len * (i + 1) / m, 1], [len * i / m, 1]);
+        }
       });
       const g = F.parts.fence, fg = geo(new T.BufferGeometry());
       fg.setAttribute('position', new T.Float32BufferAttribute(g.p, 3));
@@ -4966,7 +5544,7 @@ if (!window.L) {
     if (reeds.length) {
       const rd = inst(crossed(), mat({map: fol.reed, alphaTest: 0.45, side: T.DoubleSide, roughness: 0.9}), reeds.length, 'grass', true);
       reeds.forEach(([x, z, h, k], i) => {
-        dummy.position.set(x, -0.38, z);
+        dummy.position.set(x, TER ? G(x, z) - 0.06 : -0.38, z);
         dummy.rotation.set(0, k * Math.PI, 0);
         dummy.scale.set(0.5 + k * 0.4, h, 0.5 + k * 0.4);
         dummy.updateMatrix();
@@ -4985,12 +5563,14 @@ if (!window.L) {
         for (let t = 0; t < 60000 && n < MAXT; t++) {
           const a = r() * Math.PI * 2, d = 0.6 + Math.pow(r(), 0.65) * 45, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, k = M.idx(x, z);
           if (k < 0) continue;
-          if ((spans.length || decks.length) && deckAt(x, z) > 0) continue;   /* под мостом и причалом трава не торчит сквозь настил */
+          if ((spans.length || decks.length) && deckY(x, z) > -Infinity) continue;   /* под мостом и причалом трава не торчит сквозь настил */
+          const gy = G(x, z);
+          if (TER) { const lv = levelAt(x, z); if (!isNaN(lv) && gy < lv + 0.02) continue; }   /* и не растёт из воды */
           const kind = M.K[k], sr = M.S[k], road = !kind && !sr && M.Rg[k] <= 1.9 && M.D[k] >= 1.5, mid = road && M.Rg[k] < 0.6;
           const p = sr ? (sr === 1 ? 0.04 : 0) : kind ? DENS[kind] : road ? (mid ? 0.6 : 0.01) : M.D[k] < 2.5 ? 0.95 : 0.6;
           if (r() > p) continue;
           const tall = kind === 5 || kind === 11 || kind === 9 || (!kind && !road && M.D[k] < 2.5);
-          dummy.position.set(x, 0, z);
+          dummy.position.set(x, gy, z);
           dummy.rotation.set(0, r() * Math.PI, 0);
           const w = mid ? 0.6 : 1;
           dummy.scale.set((0.35 + r() * 0.4) * w, (0.16 + r() * 0.22 + (tall ? 0.24 : 0)) * w, (0.35 + r() * 0.4) * w);
@@ -5042,7 +5622,7 @@ if (!window.L) {
       const put = (m, x, y, z, ry, sx, sy, sz, rgb) => {
         const n = counts.get(m) || 0;
         if (n >= m.instanceMatrix.count) return;
-        dummy.position.set(x, y, z);
+        dummy.position.set(x, y + G(x, z), z);
         dummy.rotation.set(0, ry, 0);
         dummy.scale.set(sx, sy, sz);
         dummy.updateMatrix();
@@ -5136,9 +5716,10 @@ if (!window.L) {
     scene.add(sun, sun.target);
     let sunK = 1;                                  /* вид сверху: тени — на всё, что видно (чем выше, тем шире и мягче) */
     const follow = (x, z) => {
-      sky.position.set(x, 0, z);
-      sun.position.set(x + SUN[0] * sunK, SUN[1] * sunK, z + SUN[2] * sunK);
-      sun.target.position.set(x, 0, z);
+      const gy = G(x, z);
+      sky.position.set(x, gy, z);
+      sun.position.set(x + SUN[0] * sunK, gy + SUN[1] * sunK, z + SUN[2] * sunK);
+      sun.target.position.set(x, gy, z);
     };
     const sunSpan = half => {
       const h = Math.max(140, Math.min(1400, half));
@@ -5167,7 +5748,8 @@ if (!window.L) {
       return best;
     };
     const toLL = (x, z) => [lat0 - z / kz, lon0 + x / kx];
-    return {scene, disposables, follow, sunSpan, feats, groundAt, areaAt, toLL, fromLL: local, plant, blocks: B.blocks, deckAt, roadAt,
+    const onBridge = (x, z) => deckY(x, z) - G(x, z) > 0.2;
+    return {scene, disposables, follow, sunSpan, feats, groundAt, areaAt, toLL, fromLL: local, plant, blocks: B.blocks, deckAt, roadAt, groundY: G, onBridge,
       stats: {houses: houses.length, mine: mine.length, trees: trees.length, fences: fences.length, areas: areas.length}};
   }
 
@@ -5356,7 +5938,7 @@ if (!window.L) {
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.toneMapping = T.ACESFilmicToneMapping;         /* как у фотоаппарата: мягкие света и тени */
     renderer.toneMappingExposure = 1.05;
-    const {scene, disposables, follow, sunSpan, stats, feats, groundAt, areaAt, toLL, fromLL, plant, blocks, deckAt, roadAt} = build3D(T, view, opts);
+    const {scene, disposables, follow, sunSpan, stats, feats, groundAt, areaAt, toLL, fromLL, plant, blocks, deckAt, roadAt, groundY, onBridge} = build3D(T, view, opts);
     if (opts && opts.aim) view.az = aimAz(feats);           /* попали сюда с карты — смотреть туда, где рядом больше домов */
     if (!v3.env) {                                           /* отражения неба: окружение снимается с неба один раз */
       const pm = new T.PMREMGenerator(renderer), es = new T.Scene();
@@ -5383,9 +5965,10 @@ if (!window.L) {
       typeof opts.bird === 'object' ? opts.bird.state : null) : null;
     const clampD = d => Math.max(35, Math.min(1600, d)), clampT = t => Math.max(0.05, Math.min(1.35, t));
     const birdCam = () => {
-      const b = bird, r = Math.sin(b.tilt) * b.d, h = Math.cos(b.tilt) * b.d;
-      camera.position.set(b.tx - Math.sin(b.az) * r, Math.max(3, h), b.tz + Math.cos(b.az) * r);
-      camera.lookAt(b.tx, 0, b.tz);
+      const b = bird, r = Math.sin(b.tilt) * b.d, h = Math.cos(b.tilt) * b.d, gy = groundY(b.tx, b.tz);   /* смотрит на землю под точкой */
+      const cx = b.tx - Math.sin(b.az) * r, cz = b.tz + Math.cos(b.az) * r;
+      camera.position.set(cx, Math.max(gy + h, groundY(cx, cz) + 3), cz);
+      camera.lookAt(b.tx, gy, b.tz);
       [st.x, st.z, st.yaw, st.pitch] = [b.tx, b.tz, -b.az, b.tilt - Math.PI / 2];   /* для мини-карты, подписи и «где» */
       const near = Math.max(0.3, Math.min(30, b.d * 0.02));          /* ближняя граница — по высоте: так дальние крыши не мерцают */
       if (Math.abs(camera.near - near) > 0.05) {
@@ -5649,6 +6232,7 @@ if (!window.L) {
       birdCam();
       camera.updateMatrixWorld();
       ray.setFromCamera(ndc, camera);
+      gPlane.constant = -groundY(bird.tx, bird.tz);                 /* плоскость — на высоте земли под точкой */
       const p = ray.ray.intersectPlane(gPlane, hitV);
       return p && Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < bird.d * 6 ? [p.x, p.z] : null;
     };
@@ -5744,7 +6328,7 @@ if (!window.L) {
     const passMaterial = (mode, cls, m0, mesh) => {
       if (mode === 'seg' && mesh && mesh.userData.segMap) {
         if (!passMat.segGround) {
-          passMat.segGround = new T.MeshBasicMaterial({map: mesh.userData.segMap, depthWrite: false, toneMapped: false});
+          passMat.segGround = new T.MeshBasicMaterial({map: mesh.userData.segMap, depthWrite: m0.depthWrite, toneMapped: false});
           disposables.push(passMat.segGround);
         }
         return passMat.segGround;
@@ -5829,7 +6413,7 @@ if (!window.L) {
     const aiPack = () => {
       const shots = capture(), ll = toLL(st.x, st.z), pl = warp.toPlan(ll[0], ll[1]), az = normAz(-st.yaw * 180 / Math.PI);
       const text = describeView({cover: coverOf(shots.seg), feats, x: st.x, z: st.z, yaw: st.yaw, hfov: 60, az,
-        pitch: Math.round(st.pitch * 180 / Math.PI), ground: groundAt(st.x, st.z), road: roadAt(st.x, st.z), onBridge: deckAt(st.x, st.z) > 0.2,
+        pitch: Math.round(st.pitch * 180 / Math.PI), ground: groundAt(st.x, st.z), road: roadAt(st.x, st.z), onBridge: onBridge(st.x, st.z),
         inSloboda: insideRings([SLOBODA], pl[0], pl[1])});
       const blob = c => new Promise(r => c.toBlob(r, 'image/png'));
       return Promise.all([blob(shots.frame), blob(shots.depth), blob(shots.seg)]).then(([frame, depth, seg]) => ({frame, depth, seg, text,
