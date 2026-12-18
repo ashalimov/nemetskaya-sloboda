@@ -751,7 +751,7 @@ const parsePairs = text => cleanPairs(String(text).split(/\r?\n/).map(s => s.tri
 
 /* LAYER-BEGIN — разметка «Что было»: файл с участками и ваши правки к нему. Без Leaflet и страницы,
    поэтому этот кусок тоже проверяется отдельно. Координаты — пиксели картинки плана. */
-const KIND_CODES = ['v', 'o', 'g', 'p', 'l', 'h', 'b', 'c', 't', 'w', 'm'];          /* t — рынок (торг) */
+const KIND_CODES = ['v', 'o', 'g', 'p', 'l', 'h', 'b', 'c', 't', 'd', 'w', 'm'];     /* t — рынок (торг), d — причал (dock) */
 /* Дом (вид 'h'): тип, этажей, крыша и откуда известно. Тип — встроенный или свой из конструктора домов (id вида t…);
    крыша «по типу» берётся из типа, остальные значения её заменяют. d — свой вид дома из конструктора (все свойства, как у типа):
    с ним дом от типа больше не зависит, тип остаётся как «на основе чего». */
@@ -1420,6 +1420,7 @@ if (!window.L) {
   const KINDS = {
     b: {key: 'Постройки', chip: 'Постройки', name: 'Постройки', color: '#8f2c23', text: 'Дома и другие постройки. На плане — тёмно-красные полосы вдоль улиц.'},
     c: {key: 'Церкви', chip: 'Церковь', name: 'Церковь', color: '#e0442a', text: 'На плане — ярко-красный знак.'},
+    d: {key: 'Причалы', chip: 'Причал', name: 'Причал', color: '#a8632f', text: 'Пристань: тесовый настил на сваях у воды, к нему привязаны лодки, на настиле — бочки, мешки, ящики. Такие места размечают вручную: край у воды проводите прямо по воде.'},
     t: {key: 'Рынки', chip: 'Рынок', name: 'Рынок', color: '#8d5fb3', text: 'Торговая площадь: ряды деревянных лавок под навесами, бочки, мешки, телеги. Такие места размечают вручную.'},
     v: {key: 'Поселения', chip: 'Поселение', name: 'Поселение', color: '#e8bf55', text: 'На плане — жёлтые участки с точками: застроенные кварталы, жилые дворы слобожан. Отдельных домов в них план не рисует.'},
     o: {key: 'Огороды', chip: 'Огород', name: 'Огород', color: '#8eae37', text: 'Грядки при дворе или за слободой. Такие места размечают вручную.'},
@@ -3836,6 +3837,7 @@ if (!window.L) {
       hump: {w: 2.4, top: 0.16, rise: [0.5, 0.17, 3.2], deck: '#a3835f', side: '#7d5f43'},
       planks: {w: 1.7, top: 0.1, rise: [0.3, 0, 0.3], deck: '#a3835f', side: '#7d5f43'}};
     const spans = [];
+    const decks = [];                                                /* настилы причалов: {a, Y, box} */
     const wet = (x, z) => {
       if (!M) return false;
       const k = M.idx(x, z);
@@ -3863,6 +3865,16 @@ if (!window.L) {
       }));
     const along = (a, b, out, t, o) => [a[0] + (b[0] - a[0]) * t + out[0] * o, a[1] + (b[1] - a[1]) * t + out[1] * o];
     const T3 = [0.1, 0.5, 0.9], O3 = [0.4, 1.4, 2.6];
+    const nearRing = (ring, x, z, m) => ring.some((p, i) => {          /* край ближе m */
+      const q = ring[(i + 1) % ring.length], dx = q[0] - p[0], dz = q[1] - p[1], l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / l2));
+      return Math.hypot(x - p[0] - dx * t, z - p[1] - dz * t) < m;
+    });
+    /* на настиле причала: pad ≥ 0 — на нём или ближе pad к его краю; pad < 0 — на нём и дальше −pad от края */
+    const onDeck = (x, z, pad) => decks.some(({a, box}) => {
+      const e = Math.max(0, pad);
+      if (x < box[0] - e || x > box[2] + e || z < box[1] - e || z > box[3] + e) return false;
+      return pad >= 0 ? insideArea(a, x, z) || (pad > 0 && nearRing(a.rings[0], x, z, pad)) : insideArea(a, x, z) && !nearRing(a.rings[0], x, z, -pad);
+    });
     if (merged.bridges) merged.bridges.forEach(b => {
       const P = ringXZ(b.p), A = P[0], Z = P[1], L = Math.hypot(Z[0] - A[0], Z[1] - A[1]);
       if (L < 1 || boxDist(P) > NEAR) return;
@@ -4019,6 +4031,7 @@ if (!window.L) {
         const dx = x - sp.A[0], dz = z - sp.A[1], l = dx * sp.u[0] + dz * sp.u[1], sd = dx * sp.n[0] + dz * sp.n[1];
         if (l >= 0 && l <= sp.L && Math.abs(sd) <= sp.W / 2) y = Math.max(y, sp.hAt(l));
       }
+      for (const d of decks) if (x >= d.box[0] && x <= d.box[2] && z >= d.box[1] && z <= d.box[3] && insideArea(d.a, x, z)) y = Math.max(y, d.Y);
       return y;
     };
 
@@ -4395,6 +4408,152 @@ if (!window.L) {
       });
     }
 
+    /* Причал (участок «Причал»): тесовый настил на 0,35 м над землёй, по краю — обвязка и сваи (над водой и берегом — до воды).
+       Край, за которым вода, — для чалки: кнехты, вдоль него на воде — лодки, у длинного края бывает и большая лодка с мачтой.
+       На настиле — бочки, мешки, ящики, но не у самой воды. Доски — поперёк длинной стороны. Трава, деревья, камыш и заборы
+       на настил не лезут; по нему ходят (deckAt). */
+    {
+      const pk = part => 'house|' + part, Y = 0.35;
+      const isWater = (x, z) => inAreaWater(x, z, null) || inStream(x, z, null, -0.2);
+      const low = (x, z) => inAreaWater(x, z, null) || inStream(x, z, null, 2.5);      /* вода или берег — свая уходит к воде */
+      const P3 = (p, y) => [p[0], y, p[1]];
+      const side = (part, a, b, y0, y1) => {
+        const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        B.quad(pk(part), P3(a, y0), P3(b, y0), P3(b, y1), P3(a, y1), [0, y0], [l, y0], [l, y1], [0, y1]);
+      };
+      const post = (p, rad, y0, y1, part) => {                         /* восьмигранный столб или бочка */
+        const pts = Array.from({length: 8}, (_, i) => [p[0] + Math.cos((i + 0.5) * Math.PI / 4) * rad, p[1] + Math.sin((i + 0.5) * Math.PI / 4) * rad]);
+        pts.forEach((a, i) => side(part, a, pts[(i + 1) % 8], y0, y1));
+        for (let i = 1; i < 7; i++) B.tri(pk(part), P3(pts[0], y1), P3(pts[i], y1), P3(pts[i + 1], y1), [0, 0], [rad, 0], [rad, rad]);
+      };
+      const box = (part, c, t, hs, hd, y0, y1) => {                    /* брусок: середина c, вдоль t полуразмер hs, поперёк — hd */
+        const n = [-t[1], t[0]], q = [[-hs, -hd], [hs, -hd], [hs, hd], [-hs, hd]].map(([s, d]) => [c[0] + t[0] * s + n[0] * d, c[1] + t[1] * s + n[1] * d]);
+        q.forEach((a, i) => side(part, a, q[(i + 1) % 4], y0, y1));
+        B.quad(pk(part), P3(q[0], y1), P3(q[1], y1), P3(q[2], y1), P3(q[3], y1), [0, 0], [hs * 2, 0], [hs * 2, hd * 2], [0, hd * 2]);
+      };
+      const sack = (c, t, y) => {                                      /* мешок: книзу шире, кверху уже */
+        const n = [-t[1], t[0]], at = (s, d) => [c[0] + t[0] * s + n[0] * d, c[1] + t[1] * s + n[1] * d];
+        const lo = [[-0.27, -0.2], [0.27, -0.2], [0.27, 0.2], [-0.27, 0.2]].map(([s, d]) => at(s, d)), hi = [[-0.19, -0.12], [0.19, -0.12], [0.19, 0.12], [-0.19, 0.12]].map(([s, d]) => at(s, d));
+        lo.forEach((a, i) => { const j = (i + 1) % 4; B.quad(pk('cloth'), P3(a, y), P3(lo[j], y), P3(hi[j], y + 0.36), P3(hi[i], y + 0.36), [0, 0], [0.5, 0], [0.4, 0.4], [0.1, 0.4]); });
+        B.quad(pk('cloth'), P3(hi[0], y + 0.36), P3(hi[1], y + 0.36), P3(hi[2], y + 0.36), P3(hi[3], y + 0.36), [0, 0], [0.4, 0], [0.4, 0.25], [0, 0.25]);
+      };
+      /* лодка: корпус из досок с острыми носом и кормой, днище, банки, весло; большая — с мачтой и подвязанным парусом */
+      const boat = (c, t, L, W, r, mast) => {
+        const n = [-t[1], t[0]], w0 = -0.32, N = 10;
+        const at = (s, d) => [c[0] + t[0] * s + n[0] * d, c[1] + t[1] * s + n[1] * d], P = (s, d, y) => P3(at(s, d), y);
+        const hw = s => W / 2 * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(s) / (L / 2), 2)), 0.55);
+        const yg = s => w0 + 0.42 + 0.22 * Math.pow(s / (L / 2), 2), yk = w0 - 0.3, yf = w0 + 0.1;
+        B.setTint(lin(pickOf(r, ['#5e4632', '#6b4f36', '#4f3a29', '#735a3f'])));
+        for (let i = 0; i < N; i++) {
+          const s0 = -L / 2 + L * i / N, s1 = -L / 2 + L * (i + 1) / N;
+          [-1, 1].forEach(sg => B.quad(pk('wall:planks'), P(s0, sg * hw(s0), yg(s0)), P(s1, sg * hw(s1), yg(s1)), P(s1, 0, yk), P(s0, 0, yk),
+            [s0, yg(s0)], [s1, yg(s1)], [s1, yk], [s0, yk]));
+        }
+        B.setTint(lin('#4a3828'));
+        for (let i = 0; i < N; i++) {
+          const s0 = -L / 2 + L * i / N, s1 = -L / 2 + L * (i + 1) / N, k = 0.62;
+          B.quad(pk('deck:planks'), P(s0, -hw(s0) * k, yf), P(s1, -hw(s1) * k, yf), P(s1, hw(s1) * k, yf), P(s0, hw(s0) * k, yf),
+            [-hw(s0) * k, s0], [-hw(s1) * k, s1], [hw(s1) * k, s1], [hw(s0) * k, s0]);
+        }
+        B.setTint(lin('#7d6248'));
+        (L > 6 ? [-0.26, 0.04, 0.3] : [-0.2, 0.16]).forEach(k => { const s = k * L; box('wall:planks', at(s, 0), n, hw(s) * 0.93, 0.12, yg(s) - 0.17, yg(s) - 0.12); });
+        if (r() < 0.7) box('wood', at(0, hw(0) * 0.35), t, L * 0.36, 0.04, yf + 0.3, yf + 0.35);          /* весло */
+        if (mast) {
+          B.setTint(lin('#6a5540'));
+          post(at(L * 0.12, 0), 0.07, yf, yf + 5.4, 'wood');
+          box('wood', at(L * 0.12, 0), n, W * 0.75, 0.05, yf + 4.6, yf + 4.7);                                /* рей */
+          B.setTint(lin(pickOf(r, ['#d6cdb4', '#cbb994', '#bfb08e'])));
+          box('cloth', at(L * 0.12, 0), n, W * 0.7, 0.11, yf + 4.32, yf + 4.6);                             /* подвязанный парус */
+        }
+      };
+      areas.filter(a => a.f.k === 'd' && boxDist(a.rings[0]) < NEAR).forEach(a => {
+        const ring = a.rings[0], holes = a.rings.slice(1), r = rng('pier' + a.f.id);
+        let ax = [1, 0], best = 0, cx = 0, cz = 0, sq = 0;
+        ring.forEach((p, i) => {
+          const q = ring[(i + 1) % ring.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+          if (l > best) { best = l; ax = [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; }
+          cx += p[0] / ring.length; cz += p[1] / ring.length; sq += (p[0] * q[1] - q[0] * p[1]) / 2;
+        });
+        const nv = [-ax[1], ax[0]], bx = bboxOf(ring);
+        decks.push({a, Y, box: bx});
+        feats.push({t: 'pier', x: cx, z: cz});
+        /* настил: доски поперёк длинной стороны */
+        B.setTint(lin(pickOf(r, ['#9a7a58', '#8f7052', '#a3835f'])));
+        const all = ring.concat(...holes), uvOf = p => [p[0] * nv[0] + p[1] * nv[1], p[0] * ax[0] + p[1] * ax[1]];
+        T.ShapeUtils.triangulateShape(ring.map(p => new T.Vector2(p[0], p[1])), holes.map(h => h.map(p => new T.Vector2(p[0], p[1])))).forEach(([i, j, k]) => {
+          let A = all[i], Bp = all[j], C = all[k];
+          if ((Bp[1] - A[1]) * (C[0] - A[0]) - (Bp[0] - A[0]) * (C[1] - A[1]) < 0) [Bp, C] = [C, Bp];      /* лицом вверх */
+          B.tri(pk('deck:planks'), P3(A, Y), P3(Bp, Y), P3(C, Y), uvOf(A), uvOf(Bp), uvOf(C));
+        });
+        /* обвязка, сваи; какие края — у воды */
+        const shoreEdges = [];
+        [ring, ...holes].forEach(rg => rg.forEach((p, i) => {
+          const q = rg[(i + 1) % rg.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+          if (l < 0.2) return;
+          const u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+          let out = [u[1], -u[0]];
+          if (insideArea(a, m[0] + out[0] * 0.3, m[1] + out[1] * 0.3)) out = [-out[0], -out[1]];
+          B.setTint(lin('#7d5f43'));
+          side('wall:planks', p, q, Y - 0.28, Y + 0.03);
+          B.setTint(lin('#5b4632'));
+          for (let j = 0, k = Math.max(1, Math.round(l / 2.4)); j < k; j++) {
+            const x = p[0] + (q[0] - p[0]) * j / k - out[0] * 0.14, z = p[1] + (q[1] - p[1]) * j / k - out[1] * 0.14;
+            post([x, z], 0.12, low(x + out[0] * 0.3, z + out[1] * 0.3) ? -0.3 : 0, Y - 0.02, 'wood');
+          }
+          if ([0.25, 0.5, 0.75].filter(t => isWater(p[0] + (q[0] - p[0]) * t + out[0] * 1.2, p[1] + (q[1] - p[1]) * t + out[1] * 1.2)).length >= 2) {
+            shoreEdges.push({p, u, out, l});
+          }
+        }));
+        /* у воды: кнехты и лодки; большая лодка с мачтой — одна на причал и только там, где воды впереди хотя бы 8 м */
+        const boats = [];
+        let bigs = 0;
+        shoreEdges.forEach(({p, u, out, l}) => {
+          B.setTint(lin('#4e3b2a'));
+          for (let s = Math.min(3, l / 2); s < l - 1; s += 7) post([p[0] + u[0] * s - out[0] * 0.4, p[1] + u[1] * s - out[1] * 0.4], 0.15, Y, Y + 0.5, 'wood');
+          for (let s = 1; s < l - 2; ) {
+            const wide = (s0, k) => [0.2, 0.5, 0.8].every(t => isWater(p[0] + u[0] * (s0 + k * t) + out[0] * 9, p[1] + u[1] * (s0 + k * t) + out[1] * 9));
+            const big = !bigs && l > 13 && r() < 0.35 && wide(s, 7.6), Lb = big ? 7.6 : 4.3 + r() * 0.9, Wb = big ? 2.1 : 1.35;
+            if (s + Lb > l - 0.5) break;
+            if (r() < 0.3) { s += 2.5; continue; }
+            const d = Wb / 2 + 0.45, c = [p[0] + u[0] * (s + Lb / 2) + out[0] * d, p[1] + u[1] * (s + Lb / 2) + out[1] * d];
+            const fp = [[-Lb / 2, 0], [Lb / 2, 0], [-Lb / 3, -Wb / 2], [Lb / 3, -Wb / 2], [-Lb / 3, Wb / 2], [Lb / 3, Wb / 2], [0, 0]]
+              .map(([ds, dd]) => [c[0] + u[0] * ds + out[0] * dd, c[1] + u[1] * ds + out[1] * dd]);
+            if (Math.hypot(c[0], c[1]) < NEAR - 10 && fp.every(([x, z]) => isWater(x, z) && !insideArea(a, x, z)) &&
+                !boats.some(b => Math.hypot(b[0] - c[0], b[1] - c[1]) < (b[2] + Lb) / 2 + 0.5)) {
+              boat(c, r() < 0.5 ? u : [-u[0], -u[1]], Lb, Wb, r, big);
+              boats.push([c[0], c[1], Lb]);
+              if (big) bigs++;
+              s += Lb + 1 + r() * 2.5;
+            } else s += 1.5;
+          }
+        });
+        /* груз: бочки, мешки, ящики — не у самой воды и не на краю */
+        const want = Math.min(36, Math.max(2, Math.round(Math.abs(sq) / 28))), placed = [];
+        for (let i = 0, tries = 0; i < want && tries < want * 14; tries++) {
+          const x = bx[0] + r() * (bx[2] - bx[0]), z = bx[1] + r() * (bx[3] - bx[1]);
+          if (!insideArea(a, x, z) || nearRing(ring, x, z, 1) || placed.some(q => Math.hypot(q[0] - x, q[1] - z) < 1.1)) continue;
+          if (shoreEdges.some(({p, u, l}) => { const s = Math.max(0, Math.min(l, (x - p[0]) * u[0] + (z - p[1]) * u[1])); return Math.hypot(x - p[0] - u[0] * s, z - p[1] - u[1] * s) < 2; })) continue;
+          const what = r(), t = r() < 0.5 ? ax : nv;
+          if (what < 0.4) {
+            B.setTint(lin(pickOf(r, ['#7a5636', '#6a4a30', '#8a6442'])));
+            post([x, z], 0.3, Y, Y + 0.85, 'wall:board');
+            if (r() < 0.4) post([x + t[0] * 0.66, z + t[1] * 0.66], 0.3, Y, Y + 0.85, 'wall:board');
+          } else if (what < 0.72) {
+            B.setTint(lin(pickOf(r, ['#8c7550', '#806a48', '#94805a'])));
+            for (let k = 0, m = 1 + Math.floor(r() * 3); k < m; k++) sack([x + t[0] * k * 0.58, z + t[1] * k * 0.58], t, Y);
+          } else {
+            B.setTint(lin(pickOf(r, ['#8a6b4a', '#7d5f43', '#94775a'])));
+            box('wall:planks', [x, z], t, 0.3, 0.26, Y, Y + 0.5);
+            if (r() < 0.5) box('wall:planks', [x, z], t, 0.26, 0.22, Y + 0.5, Y + 0.94);
+          }
+          placed.push([x, z]);
+          i++;
+        }
+        /* деревья, ивы и дома сюда не встанут */
+        for (let x = bx[0] + 1.5; x < bx[2]; x += 3) for (let z = bx[1] + 1.5; z < bx[3]; z += 3) if (insideArea(a, x, z)) houses.push([x, z, 1.8]);
+      });
+    }
+
     /* Деревья: сады — рядами, регулярные сады — гуще, на лугах, болотах и во дворах — редко. */
     const sow = (a, step, chance, size, jitter, species) => {
       const r = rng('t' + a.f.id), ring = a.rings[0];
@@ -4423,7 +4582,7 @@ if (!window.L) {
          чтобы забор по общей с прудом границе остался) */
       if (!AR) for (let d = 0.25; d < len; d += 0.5) {
         const x = p[0] + (q[0] - p[0]) * d / len, z = p[1] + (q[1] - p[1]) * d / len;
-        if (inStream(x, z, null, -0.3) || deepWater(x, z, 0.6)) gaps.push([(d - 0.9) / len, (d + 0.9) / len]);
+        if (inStream(x, z, null, -0.3) || deepWater(x, z, 0.6) || (decks.length && onDeck(x, z, -0.6))) gaps.push([(d - 0.9) / len, (d + 0.9) / len]);
       }
       cuts.forEach(([a, b, hw]) => {
         const rx = q[0] - p[0], rz = q[1] - p[1], sx = b[0] - a[0], sz = b[1] - a[1], den = rx * sz - rz * sx;
@@ -4518,7 +4677,7 @@ if (!window.L) {
       for (let d = r() * 1.1; d < len; d += 1.1) {                 /* берег идёт кусками по 2,5 м: начало вразброс, чтобы камыш не густел */
         if (r() < 0.45 || reeds.length > 5000) continue;
         const x = p[0] + (q[0] - p[0]) * d / len + n[0] * (off + (r() - 0.5) * 0.5), z = p[1] + (q[1] - p[1]) * d / len + n[1] * (off + (r() - 0.5) * 0.5);
-        if (Math.hypot(x, z) < 260) reeds.push([x, z, 0.9 + r() * 0.9, r()]);
+        if (Math.hypot(x, z) < 260 && !(decks.length && onDeck(x, z, 0.4))) reeds.push([x, z, 0.9 + r() * 0.9, r()]);
       }
     };
     /* Берег с камышом — кусками по 2,5 м и только там, где за кромкой суша. Если за кромкой другая вода (участок «Вода»,
@@ -4826,7 +4985,7 @@ if (!window.L) {
         for (let t = 0; t < 60000 && n < MAXT; t++) {
           const a = r() * Math.PI * 2, d = 0.6 + Math.pow(r(), 0.65) * 45, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, k = M.idx(x, z);
           if (k < 0) continue;
-          if (spans.length && deckAt(x, z) > 0) continue;            /* под мостом трава не торчит сквозь настил */
+          if ((spans.length || decks.length) && deckAt(x, z) > 0) continue;   /* под мостом и причалом трава не торчит сквозь настил */
           const kind = M.K[k], sr = M.S[k], road = !kind && !sr && M.Rg[k] <= 1.9 && M.D[k] >= 1.5, mid = road && M.Rg[k] < 0.6;
           const p = sr ? (sr === 1 ? 0.04 : 0) : kind ? DENS[kind] : road ? (mid ? 0.6 : 0.01) : M.D[k] < 2.5 ? 0.95 : 0.6;
           if (r() > p) continue;
@@ -5785,7 +5944,7 @@ if (!window.L) {
   const STREAM_EN = {chechera: 'the Chechora stream', kukuy: 'the Kukuy brook', chernogryazka: 'the Chernogryazka stream'};
   const WATER_EN = {yauza: 'the Yauza river', channel: 'a river channel', pond: 'a pond'};
   const GROUND_EN = {'': 'an unpaved dirt street', v: 'the edge of a homestead yard', g: 'an orchard', p: 'a formal garden', l: 'a meadow',
-    o: 'a vegetable garden', m: 'marshy ground', b: 'a courtyard', h: 'a courtyard', c: 'a churchyard', t: 'a trampled market square', w: 'the water\'s edge'};
+    o: 'a vegetable garden', m: 'marshy ground', b: 'a courtyard', h: 'a courtyard', c: 'a churchyard', t: 'a trampled market square', d: 'the planks of a wooden landing stage', w: 'the water\'s edge'};
   const COMPASS_EN = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 
   /* Тип дома по-английски: «a log izba with a plank roof and carved window frames» */
@@ -5849,6 +6008,9 @@ if (!window.L) {
       if (seen('building', 0.004) && n.church !== undefined) add(n.church, (names[side].church || FAITH_EN['']) + far(n.church));
       if (seen('house', 0.002) && n.market !== undefined) {
         add(n.market, 'a busy market: rows of small wooden stalls with plank roofs and canvas awnings, goods on the counters, barrels, sacks, crates and carts' + far(n.market));
+      }
+      if ((seen('house', 0.002) || seen('water', 0.002)) && n.pier !== undefined) {
+        add(n.pier, 'a timber landing stage on wooden piles at the water\'s edge, with mooring posts, wooden rowing boats tied up alongside and barrels, sacks and crates on its planks' + far(n.pier));
       }
       if (seen('water', 0.002)) {
         if (n.stream !== undefined) add(n.stream, names[side].stream + far(n.stream));
