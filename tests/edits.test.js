@@ -127,7 +127,7 @@ test('«Запомнить вид»: a viewpoint may look up or down; the tilt s
 
 test('house types: built-ins are complete; bad values fall back; your types and changes survive copying, merging and baking', () => {
   const ids = Object.keys(L.BUILTIN_TYPES);
-  assert.deepStrictEqual(ids, ['izba', 'euro', 'artel', 'brick', 'stone', 'barn']);
+  assert.deepStrictEqual(ids, ['izba', 'euro', 'artel', 'brick', 'stone', 'barn', 'kazarma']);
   for (const id of ids) {
     const t = L.BUILTIN_TYPES[id];
     assert.deepStrictEqual(L.cleanType(t, t), t, id + ' is already clean');
@@ -289,7 +289,7 @@ test('masters\' houses and quarters: a garden and a sign in a type; a quarter\'s
   assert.strictEqual(artel.garden, 'flowers');
   assert.strictEqual(artel.sign, 'any');
   assert.deepStrictEqual(artel.use, ['sloboda']);
-  assert(['izba', 'euro', 'brick', 'stone', 'barn'].every(id => L.BUILTIN_TYPES[id].garden === 'none' && L.BUILTIN_TYPES[id].sign === 'none'));
+  assert(['izba', 'euro', 'brick', 'stone', 'barn', 'kazarma'].every(id => L.BUILTIN_TYPES[id].garden === 'none' && L.BUILTIN_TYPES[id].sign === 'none'));
   // an old type without the new fields keeps working: they come from the base
   const old = L.cleanType({n: 'Старый', walls: 'board'}, L.BUILTIN_TYPES.izba);
   assert.strictEqual(old.garden, 'none');
@@ -340,6 +340,23 @@ test('a pier: a landing stage is a kind of area too and survives cleaning, mergi
   const baked = applyEdits(JSON.parse(JSON.stringify(raw)), e), file2 = L.parseLayerFile(baked);
   assert.strictEqual(file2.areas.find(a => a.id === 'ud1').k, 'd');
   assert.strictEqual(L.editsCount(L.cleanEdits(e, file2)), 0);
+});
+
+test('barracks: a kind of area that survives cleaning, merging and baking; the barracks type has rooms in a row, others one entrance', () => {
+  const e = L.cleanEdits({layer1739edits: 1, add: [{id: 'uk1', k: 'k', rs: [square(1480, 470, 20)]}]}, file);
+  assert.deepStrictEqual(e.add.map(a => [a.id, a.k]), [['uk1', 'k']]);
+  assert.strictEqual(L.mergeLayer(file, e).areas.find(a => a.id === 'uk1').k, 'k');
+  const baked = applyEdits(JSON.parse(JSON.stringify(raw)), e), file2 = L.parseLayerFile(baked);
+  assert.strictEqual(file2.areas.find(a => a.id === 'uk1').k, 'k');
+  assert.strictEqual(L.editsCount(L.cleanEdits(e, file2)), 0);
+  const kz = L.BUILTIN_TYPES.kazarma;
+  assert.strictEqual(kz.entry, 'rooms');
+  assert(kz.w >= 25 && kz.w <= L.KIT_NUM.w[1] && kz.d === 8.5 && kz.fl === '1' && kz.walls === 'logs');      // 12 сажен × 4 сажени, один этаж
+  assert(Object.keys(L.BUILTIN_TYPES).filter(id => id !== 'kazarma').every(id => L.BUILTIN_TYPES[id].entry === 'one'));
+  assert.strictEqual(L.cleanType({n: 'Старый', walls: 'board'}, L.BUILTIN_TYPES.izba).entry, 'one');   // an old type without the field
+  assert.strictEqual(L.cleanType({entry: 'tunnel'}, kz).entry, 'rooms');                                 // unknown value → base
+  const h = L.cleanEdits({layer1739edits: 1, add: [{id: 'uh9', k: 'h', rs: [square(1490, 480, 6)], h: {t: 'kazarma', fl: 1, rf: 'type', src: 'doc'}}]}, file);
+  assert.strictEqual(L.mergeLayer(file, h).areas.find(a => a.id === 'uh9').h.t, 'kazarma');             // a house of this type
 });
 
 test('churches of four faiths: the faith of a church area survives cleaning, merging and baking; only churches have one', () => {

@@ -4,7 +4,7 @@ const fs = require('fs');
 const assert = require('assert');
 
 const d = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
-const KINDS = new Set(['b', 'c', 'v', 'o', 'g', 'p', 'l', 'h', 'w', 'm', 't', 'd']);  // v поселение, g сад, p регулярный сад, l луг; o огород, m болото, t рынок и d причал — только ручная разметка
+const KINDS = new Set(['b', 'c', 'v', 'o', 'g', 'p', 'l', 'h', 'w', 'm', 't', 'd', 'k']);  // v поселение, g сад, p регулярный сад, l луг; o огород, m болото, t рынок и d причал — только ручная разметка
 let failures = 0;
 const test = (name, fn) => {
   try { fn(); console.log('ok   ', name); }
