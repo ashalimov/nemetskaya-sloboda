@@ -905,7 +905,9 @@ function parseLayerFile(d) {
   if (d.types && typeof d.types === 'object' && !Array.isArray(d.types)) {
     for (const [id, t] of Object.entries(d.types)) if (typeIdOk(id) && t && typeof t === 'object') types[id] = cleanType(t, BUILTIN_TYPES[id]);
   }
-  return {box: d.box, areas, streets, views, types, bridges, streams};
+  /* gone — номера, что при внесении правок слились с другими или убраны: их копии из браузера больше не в счёт */
+  const gone = Array.isArray(d.gone) ? d.gone.map(String) : [];
+  return {box: d.box, areas, streets, views, types, bridges, streams, gone};
 }
 
 const noEdits = () => ({hideAuto: false, del: [], add: [], st: [], vp: [], types: {}, mix: {}, crop: {}, trade: {}, faith: {}, br: [], rv: []});
@@ -919,7 +921,8 @@ function cleanEdits(e, file) {
   if (!e || typeof e !== 'object') return out;
   const inFile = new Set(file.areas.map(a => a.id).concat(file.streets.map(s => s.id), (file.views || []).map(v => v.id), (file.bridges || []).map(b => b.id),
     (file.streams || []).map(r => r.id)));
-  const fresh = x => x && typeof x.id === 'string' && !inFile.has(x.id);
+  const known = new Set([...inFile, ...(file.gone || [])]);           /* внесённое в файл и то, что при внесении слилось или убрано */
+  const fresh = x => x && typeof x.id === 'string' && !known.has(x.id);
   out.hideAuto = e.hideAuto === true;
   out.add = (Array.isArray(e.add) ? e.add : [])
     .filter(a => fresh(a) && KIND_CODES.includes(a.k) && Array.isArray(a.rs) && a.rs.length > 0 && a.rs.every(r => okRing(r, 3)))
@@ -4526,11 +4529,17 @@ if (!window.L) {
        Верх — на 0,3 м над землёй или водой; ямку короче 12 м (русло между берегами) настил перекрывает прямо, от края до края,
        а длинный идёт низко над водой и к высокому берегу поднимается не круче хорды в 12 м. У концов доски ложатся на землю;
        на изгибах — площадка-многоугольник. Отрезки — в spans (по ним ходят), площадки — в joints. */
-    const joints = [], brFeats = [];
+    const joints = [], brFeats = [], brXZ = new Map((merged.bridges || []).map(o => [o, ringXZ(o.p)]));
+    /* конец настила на другом мосту или настиле (так сходятся настилы над заводью): не опускается к воде, а заходит на тот мост */
+    const onOtherBridge = (b, p) => (merged.bridges || []).some(o => o !== b && brXZ.get(o).some((q, i, A) => i > 0 && segD(p[0], p[1], A[i - 1], q) < (BR3[o.t] || BR3.log).w / 2 + 0.3));
     const walkway = b => {
       const o = BR3.planks, W = o.w, Q = [];
-      ringXZ(b.p).forEach(p => { const q = Q[Q.length - 1]; if (!q || Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.3) Q.push(p); });
+      brXZ.get(b).forEach(p => { const q = Q[Q.length - 1]; if (!q || Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.3) Q.push(p); });
       if (Q.length < 2 || boxDist(Q) > NEAR) return;
+      const j0 = onOtherBridge(b, Q[0]), j1 = onOtherBridge(b, Q[Q.length - 1]);
+      const stretch = (p, q) => { const l = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1; return [p[0] + (p[0] - q[0]) / l * W / 2, p[1] + (p[1] - q[1]) / l * W / 2]; };
+      if (j0) Q[0] = stretch(Q[0], Q[1]);
+      if (j1) Q[Q.length - 1] = stretch(Q[Q.length - 1], Q[Q.length - 2]);
       const S = [0];
       for (let i = 1; i < Q.length; i++) S.push(S[i - 1] + Math.hypot(Q[i][0] - Q[i - 1][0], Q[i][1] - Q[i - 1][1]));
       const Lt = S[S.length - 1], last = Q.length - 2;
@@ -4544,14 +4553,16 @@ if (!window.L) {
         if (TER) { const g = G(x, z), lv = levelAt(x, z); bot[k] = g; surf[k] = isNaN(lv) ? g : Math.max(g, lv + 0.1); }
         else { bot[k] = wet(x, z) ? -0.3 : 0; surf[k] = 0; }
       }
-      const m = Math.max(2, Math.round(12 / ds)), D = surf.map(v => v + 0.3), tg = D.slice();
+      /* у каждого настила — свой сдвиг до 3 см: где два настила сходятся, доски не мерцают одна сквозь другую */
+      const off = [...b.id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % 4 * 0.01;
+      const m = Math.max(2, Math.round(12 / ds)), D = surf.map(v => v + 0.3 + off), tg = D.slice();
       for (let a = 0; a < ns; a++) for (let c = a + 2; c <= Math.min(ns - 1, a + m); c++) {   /* хорды до 12 м */
         const k1 = (tg[c] - tg[a]) / (c - a);
         for (let k = a + 1; k < c; k++) { const y = tg[a] + k1 * (k - a); if (y > D[k]) D[k] = y; }
       }
       const lerpA = (A, s) => { const u = Math.max(0, Math.min(ns - 1, s / ds)), k = Math.min(ns - 2, Math.floor(u)), f = u - k; return A[k] + (A[k + 1] - A[k]) * f; };
       const e0 = surf[0] + 0.06, e1 = surf[ns - 1] + 0.06;         /* у концов доски — на земле (в воде — над водой) */
-      const deck = s => { const y = lerpA(D, s), t = Math.max(0, Math.min(1, s / 0.6, (Lt - s) / 0.6)), e = e0 + (e1 - e0) * s / Lt; return e + (y - e) * t; };
+      const deck = s => { const y = lerpA(D, s), t = Math.max(0, Math.min(1, j0 ? 1 : s / 0.6, j1 ? 1 : (Lt - s) / 0.6)), e = e0 + (e1 - e0) * s / Lt; return e + (y - e) * t; };
       const deckBot = s => Math.max(lerpA(bot, s), deck(s) - o.top);
       const key = part => 'bridge|' + part, dir = i => [(Q[i + 1][0] - Q[i][0]) / (S[i + 1] - S[i]), (Q[i + 1][1] - Q[i][1]) / (S[i + 1] - S[i])];
       B.setLift(0);

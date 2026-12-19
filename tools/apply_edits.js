@@ -5,6 +5,9 @@ const fs = require('fs');
 function applyEdits(d, e) {
   const q = d.q || 2;
   const del = new Set(e.del || []);
+  // gone — номера, что при внесении слились с другими или убраны: присланные снова, они не возвращаются
+  const gone = new Set(d.gone || []), keep = list => (list || []).filter(x => !gone.has(x.id));
+  e = Object.assign({}, e, {add: keep(e.add), st: keep(e.st), vp: keep(e.vp), br: keep(e.br), rv: keep(e.rv)});
   d.f = d.f.filter(f => !del.has(f[0]) && !(e.hideAuto && String(f[0])[0] === 'a'));
   d.rv = (d.rv || []).filter(r => !del.has(r[0]));                 // речки и ручьи: [id, река ('' — ручей), точки, ширина в 3D, 1 — примерный]
   for (const r of e.rv || []) {

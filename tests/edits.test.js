@@ -308,6 +308,22 @@ test('a plank walkway may bend: several points survive cleaning, merging and bak
   assert(file.bridges.some(b => b.t === 'planks' && b.p.length > 4), 'the layer has a bent walkway');
 });
 
+test('gone: what merged or went away while baking does not come back from a browser\'s old edits', () => {
+  const f = L.parseLayerFile({q: 2, f: [], br: [['bkeep', 'planks', [1800, 1200, 1840, 1200, 1860, 1220]]], gone: ['bgone']});
+  assert.deepStrictEqual(f.gone, ['bgone']);
+  const e = L.cleanEdits({layer1739edits: 1, del: ['bgone', 'bkeep'], br: [{id: 'bgone', t: 'planks', p: [919.5, 600, 930, 600]}, {id: 'bnew', t: 'log', p: [900, 600, 910, 600]}]}, f);
+  assert.deepStrictEqual(e.br.map(b => b.id), ['bnew']);
+  assert.deepStrictEqual(e.del, ['bkeep']);                                       // a gone id is no edit to delete
+  const baked = applyEdits({q: 2, f: [], br: [['bkeep', 'planks', [1800, 1200, 1840, 1200]]], gone: ['bgone']},
+    {br: [{id: 'bgone', t: 'planks', p: [919.5, 600, 930, 600]}, {id: 'bnew', t: 'log', p: [900, 600, 910, 600]}]});
+  assert.deepStrictEqual(baked.br.map(b => b[0]), ['bkeep', 'bnew']);
+  /* the layer: the two pieces of the walkway by the backwater are one now, and the old pieces from a browser are dropped */
+  const old = L.cleanEdits({layer1739edits: 1, br: [{id: 'bmxuxmhysrsbv', t: 'planks', p: [829.9, 802.1, 839.2, 817.4]},
+    {id: 'bmxuxmmfocd0d', t: 'planks', p: [839.2, 817.4, 864.4, 816.8]}]}, file);
+  assert.deepStrictEqual(old.br, []);
+  assert.strictEqual(file.bridges.find(b => b.id === 'bmxuxmhysrsbv').p.length, 6);
+});
+
 test('masters\' houses and quarters: a garden and a sign in a type; a quarter\'s trade and apothecary herbs survive cleaning, merging and baking', () => {
   const artel = L.BUILTIN_TYPES.artel;
   assert.strictEqual(artel.garden, 'flowers');
