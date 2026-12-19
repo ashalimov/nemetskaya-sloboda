@@ -23,12 +23,13 @@ test('file parses: ids, kinds, rings in plan pixels', () => {
 const square = (x, y, s) => [x, y, x + s, y, x + s, y + s, x, y + s];
 // areas drawn by hand and already baked into layer1739.json (not automatic, so hiding auto keeps them)
 const baked0 = raw.f.map(f => String(f[0])).filter(id => id[0] !== 'a');
-const sample = {layer1739edits: 1, hideAuto: false, del: ['a3', 'zzz'], add: [{id: 'u1', k: 'w', rs: [square(900, 600, 20)]}, {id: 'u2', k: 'x', rs: [square(1, 1, 5)]}, {id: 'u3', k: 'o', rs: [[1, 2, 3]]}],
+const AUTO = raw.f.map(f => String(f[0])).find(id => id[0] === 'a');          // some automatic area still in the file
+const sample = {layer1739edits: 1, hideAuto: false, del: [AUTO, 'zzz'], add: [{id: 'u1', k: 'w', rs: [square(900, 600, 20)]}, {id: 'u2', k: 'x', rs: [square(1, 1, 5)]}, {id: 'u3', k: 'o', rs: [[1, 2, 3]]}],
   st: [{id: 's1', n: 'Немецкая', p: [1000, 400, 1010, 450, 1020, 500]}, {id: 's2', n: '', p: [5, 5]}]};
 
 test('clean: drops unknown ids, bad kinds and broken shapes', () => {
   const e = L.cleanEdits(sample, file);
-  assert.deepStrictEqual(e.del, ['a3']);
+  assert.deepStrictEqual(e.del, [AUTO]);
   assert.deepStrictEqual(e.add.map(a => a.id), ['u1']);
   assert.deepStrictEqual(e.st.map(s => s.id), ['s1']);
   assert.strictEqual(L.editsCount(e), 3);
@@ -38,12 +39,12 @@ test('clean: drops unknown ids, bad kinds and broken shapes', () => {
 test('merge: deleted area gone, new area on top, hiding auto keeps only yours', () => {
   const e = L.cleanEdits(sample, file);
   const m = L.mergeLayer(file, e);
-  assert(!m.areas.some(a => a.id === 'a3'));
+  assert(!m.areas.some(a => a.id === AUTO));
   assert.strictEqual(topLast(m), 'u1');                           // the new area is on top of the others
   assert.strictEqual(m.areas.length, file.areas.length);          // −1 deleted, +1 new
   const hidden = L.mergeLayer(file, {...e, hideAuto: true});
   sameSet(hidden.areas.map(a => a.id), [...baked0, 'u1']);        // areas already baked into the file stay
-  assert.strictEqual(hidden.streets[0].n, 'Немецкая');
+  assert.strictEqual(hidden.streets.find(s => s.id === 's1').n, 'Немецкая');
 });
 
 test('nesting: an area inside another goes on top and cuts a hole in it, whatever the drawing order', () => {
@@ -72,7 +73,7 @@ test('baking into the file, then the same edits in a browser are recognised as d
   const e = L.cleanEdits({...sample, hideAuto: true}, file);
   const baked = applyEdits(JSON.parse(JSON.stringify(raw)), e);
   assert.deepStrictEqual(baked.f.map(f => f[0]), [...baked0, 'u1']);
-  assert.deepStrictEqual(baked.s.map(s => s[0]), ['s1']);
+  assert.deepStrictEqual(baked.s.map(s => s[0]), (raw.s || []).map(s => s[0]).concat('s1'));
   const file2 = L.parseLayerFile(baked);
   assert.strictEqual(L.editsCount(L.cleanEdits(e, file2)), 1);   // only the hideAuto flag remains, which no longer hides anything
   const m = L.mergeLayer(file2, L.cleanEdits(e, file2));
@@ -282,6 +283,29 @@ test('bridges: a humped wooden one, a plank walkway and the arches of a stone on
   assert.deepStrictEqual(file2.bridges.filter(mine).map(b => [b.id, b.t, b.n]), want);
   assert.strictEqual(L.editsCount(L.cleanEdits(e, file2)), 0);
   assert.deepStrictEqual(L.parseEditsText(L.editsText(e)).br.find(b => b.id === 'bs5').n, 5);
+});
+
+test('a plank walkway may bend: several points survive cleaning, merging and baking; other bridges keep two ends; at most 60 points', () => {
+  const bend = [830, 802, 839, 817.5, 864.5, 817, 880, 840];
+  const e = L.cleanEdits({layer1739edits: 1, br: [
+    {id: 'bw', t: 'planks', p: bend},
+    {id: 'bw2', t: 'planks', p: [900, 600, 910, 600]},
+    {id: 'blog3', t: 'log', p: [900, 610, 905, 615, 910, 610]},                     // a straight bridge with a bend — dropped
+    {id: 'bodd', t: 'planks', p: [900, 620, 905, 625, 910]},                         // half a point — dropped
+    {id: 'bmany', t: 'planks', p: Array.from({length: 122}, (_, i) => i % 2 ? 700 : 800 + i)},   // 61 points — dropped
+    {id: 'b60', t: 'planks', p: Array.from({length: 120}, (_, i) => i % 2 ? 700 : 800 + i)}]}, file);
+  assert.deepStrictEqual(e.br.map(b => [b.id, b.p.length / 2]), [['bw', 4], ['bw2', 2], ['b60', 60]]);
+  const ids = new Set(e.br.map(b => b.id)), mine = b => ids.has(b.id || b[0]);
+  assert.deepStrictEqual(L.mergeLayer(file, e).bridges.find(b => b.id === 'bw').p, bend);
+  const baked = applyEdits(JSON.parse(JSON.stringify(raw)), e), file2 = L.parseLayerFile(baked);
+  assert.deepStrictEqual(baked.br.find(b => b[0] === 'bw')[2], bend.map(x => Math.round(x * 2)));
+  assert.deepStrictEqual(file2.bridges.filter(mine).map(b => [b.id, b.t, b.p]), [['bw', 'planks', bend], ['bw2', 'planks', [900, 600, 910, 600]],
+    ['b60', 'planks', e.br[2].p]]);
+  assert.strictEqual(L.editsCount(L.cleanEdits(e, file2)), 0);
+  /* in the file: a bent stone bridge is not read, a bent walkway is */
+  const f3 = L.parseLayerFile({q: 2, f: [], br: [['bx', 'stone', [1800, 1200, 1820, 1210, 1840, 1200]], ['by', 'planks', [1800, 1200, 1820, 1210, 1840, 1200]]]});
+  assert.deepStrictEqual(f3.bridges.map(b => [b.id, b.p.length / 2]), [['by', 3]]);
+  assert(file.bridges.some(b => b.t === 'planks' && b.p.length > 4), 'the layer has a bent walkway');
 });
 
 test('masters\' houses and quarters: a garden and a sign in a type; a quarter\'s trade and apothecary herbs survive cleaning, merging and baking', () => {

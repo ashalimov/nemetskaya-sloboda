@@ -32,7 +32,7 @@ function applyEdits(d, e) {
   for (const s of e.st || []) {
     if (!d.s.some(x => x[0] === s.id)) d.s.push([s.id, s.n || '', s.p.map(x => Math.round(x * q)), ...(s.r && s.r !== 'earth' ? [s.r] : [])]);
   }
-  d.br = (d.br || []).filter(b => !del.has(b[0]));                 // мосты: [id, вид, [x1, y1, x2, y2], арок — у каменного, если задано]
+  d.br = (d.br || []).filter(b => !del.has(b[0]));                 // мосты: [id, вид, [x1, y1, x2, y2, …], арок — у каменного, если задано]; у настила точек бывает больше двух
   for (const b of e.br || []) {
     if (!d.br.some(x => x[0] === b.id)) d.br.push([b.id, b.t, b.p.map(x => Math.round(x * q)), ...(b.t === 'stone' && b.n ? [b.n] : [])]);
   }
