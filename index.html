@@ -1084,10 +1084,12 @@ function parseEditsText(text) {
 /* LAYER-END */
 
 /* TERRAIN-BEGIN — Рельеф. Чистые функции без three.js (их проверяет tests/terrain.test.js).
+   Есть связь — земля настоящая: высоты SRTM (плитки Terrarium, см. demLoad), очищенные от домов и рощ (terrDemClean), и в них
+   врезаны речки и пруды разметки. Нет связи — земля условная, как ниже.
    Карты высот того времени нет, поэтому рельеф строится по воде: Яуза течёт по дну широкой долины (её ось — YAUZA_AXIS, по реке
    на плане 1739 года), от неё земля поднимается к плато — на ~18 м за 1–2 км. Речки, ручьи и пруды лежат в своих долинах, и вода
    течёт вниз: уровень речки падает от истока к устью, приток впадает на уровне реки, пруд стоит на уровне своего стока.
-   Высоты — в метрах от уровня Яузы у нижнего по течению конца оси. */
+   Высоты — в метрах от уровня Яузы у нижнего по течению конца оси (у настоящей земли — над 120 м, DEM_H0). */
 const YAUZA_AXIS = [
   1399, 1, 1428, 15, 1431, 40, 1429, 88, 1413, 97, 1396, 101, 1386, 110, 1382, 119, 1380, 156, 1386, 168, 1375, 184, 1370, 236, 1347, 287, 1342, 333,
   1326, 349, 1319, 381, 1304, 420, 1290, 434, 1280, 437, 1263, 452, 1248, 475, 1242, 492, 1233, 503, 1233, 527, 1225, 548, 1221, 579, 1207, 608,
@@ -1135,16 +1137,107 @@ const tNoise = (x, z) => {
   return f(x / 260, z / 260) * 0.7 + f((x + 977) / 110, (z - 431) / 110) * 0.3 - 0.5;
 };
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k / 4; };
-/* ось Яузы в метрах: точки сверху вниз по течению, длина вдоль до каждой */
-function terrAxis(pts) {
+/* Ближайшая невозрастающая последовательность (наименьшие квадраты, «слияние соседей»): вниз по течению вода не поднимается. */
+function terrDown(a) {
+  const B = [];                                                    /* блоки: [сумма, сколько] */
+  for (const v of a) {
+    B.push([v, 1]);
+    while (B.length > 1 && B[B.length - 1][0] / B[B.length - 1][1] > B[B.length - 2][0] / B[B.length - 2][1]) { const b = B.pop(); B[B.length - 1][0] += b[0]; B[B.length - 1][1] += b[1]; }
+  }
+  const out = [];
+  B.forEach(([sum, c]) => { for (let i = 0; i < c; i++) out.push(sum / c); });
+  return out;
+}
+/* Ось Яузы в метрах: точки сверху вниз по течению, длина вдоль до каждой. base(x, z) — настоящая земля, если есть: тогда
+   уровень Яузы у точки оси — самое низкое место земли в 60 м от неё, и вниз по течению он только падает (terrDown). */
+function terrAxis(pts, base) {
   const s = [0];
   for (let i = 1; i < pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-  return {pts, s, len: s[s.length - 1]};
+  let lev = null;
+  if (base) lev = terrDown(pts.map(p => {
+    let m = base(p[0], p[1]);
+    for (const r of [30, 60]) for (let k = 0; k < 8; k++) m = Math.min(m, base(p[0] + r * Math.cos(k * Math.PI / 4), p[1] + r * Math.sin(k * Math.PI / 4)));
+    return m;
+  }));
+  return {pts, s, len: s[s.length - 1], base: base || null, lev};
 }
-/* плато над Яузой без шума: [высота, расстояние до оси] */
+/* уровень Яузы у ближайшей к точке точки оси и расстояние до оси: [расстояние, уровень] */
+function terrAxisAt(ax, x, z) {
+  const n = tLine(ax.pts, x, z);
+  return [n.d, ax.lev ? ax.lev[n.i] + (ax.lev[n.i + 1] - ax.lev[n.i]) * n.t : TERR.slopeY * (ax.len - (ax.s[n.i] + (ax.s[n.i + 1] - ax.s[n.i]) * n.t))];
+}
+/* окрестность без русел: настоящая земля, а без неё — плато над Яузой без шума. → [высота, расстояние до оси] */
 function terrRegional(ax, x, z) {
   const {d, i, t} = tLine(ax.pts, x, z), s = ax.s[i] + (ax.s[i + 1] - ax.s[i]) * t;
+  if (ax.base) return [ax.base(x, z), d];
   return [TERR.slopeY * (ax.len - s) + TERR.aY * (1 - Math.exp(-d / TERR.wY)), d];
+}
+/* Сырые высоты SRTM (растр w × h): в городе радар видит и крыши, и кроны. «Открытие» окном (2r + 1)² — минимум, потом
+   максимум — срезает бугры уже окна (кварталы, рощи), ложбины и речные долины оставляет; потом гауссово сглаживание σ
+   (в пикселях). Пропуски (меньше −1000 м) заполняются от краёв внутрь средним известных соседей. */
+function terrDemClean(src, w, h, r, sigma) {
+  const N = w * h, a = Float32Array.from(src), b = new Float32Array(N);
+  let hole = [];
+  for (let i = 0; i < N; i++) if (!(a[i] > -1000)) hole.push(i);
+  if (hole.length === N) return a.fill(0);
+  while (hole.length) {
+    const fill = [], rest = [];
+    for (const i of hole) {
+      const x = i % w, y = (i - x) / w;
+      let s = 0, c = 0;
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        const xx = x + dx, yy = y + dy;
+        if (xx >= 0 && yy >= 0 && xx < w && yy < h && a[yy * w + xx] > -1000) { s += a[yy * w + xx]; c++; }
+      }
+      if (c) fill.push([i, s / c]); else rest.push(i);
+    }
+    fill.forEach(([i, v]) => { a[i] = v; });
+    hole = rest;
+  }
+  const pass = (from, to, horiz, op) => {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let m = from[y * w + x];
+      for (let k = -r; k <= r; k++) {
+        const xx = horiz ? x + k : x, yy = horiz ? y : y + k;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        const v = from[yy * w + xx];
+        m = op(m, v);
+      }
+      to[y * w + x] = m;
+    }
+  };
+  if (r > 0) {
+    pass(a, b, true, Math.min); pass(b, a, false, Math.min);          /* минимум */
+    pass(a, b, true, Math.max); pass(b, a, false, Math.max);          /* максимум */
+  }
+  if (sigma > 0) {
+    const R = Math.ceil(sigma * 3), K = [];
+    let ks = 0;
+    for (let k = -R; k <= R; k++) { const v = Math.exp(-k * k / (2 * sigma * sigma)); K.push(v); ks += v; }
+    const blur = (from, to, horiz) => {
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        let acc = 0, ws = 0;
+        for (let k = -R; k <= R; k++) {
+          const xx = horiz ? x + k : x, yy = horiz ? y : y + k;
+          if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+          acc += from[yy * w + xx] * K[k + R]; ws += K[k + R];
+        }
+        to[y * w + x] = acc / ws;
+      }
+    };
+    blur(a, b, true); blur(b, a, false);
+  }
+  return a;
+}
+/* высота по широте и долготе из мозаики плиток веб-Меркатора (зум z, левая верхняя плитка — x0, y0, мозаика w × h пикселей) */
+function terrDemSampler(m, w, h, z, x0, y0) {
+  const S = 256 * 2 ** z;
+  return (lat, lon) => {
+    const r = lat * Math.PI / 180, px = (lon + 180) / 360 * S - x0 * 256, py = (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * S - y0 * 256;
+    const u = Math.max(0, Math.min(w - 1, px - 0.5)), v = Math.max(0, Math.min(h - 1, py - 0.5));
+    const i = Math.min(w - 2, Math.floor(u)), j = Math.min(h - 2, Math.floor(v)), fu = u - i, fv = v - j, c = j * w + i;
+    return (m[c] * (1 - fu) + m[c + 1] * fu) * (1 - fv) + (m[c + w] * (1 - fu) + m[c + w + 1] * fu) * fv;
+  };
 }
 /* Уровни воды. streams: [{id, w, pts}], waters: [{id, ring, holes}] — в метрах; reg(x, z) — высота окрестности.
    Яуза — участки «Вода» у её оси: уровень по оси. Речка, что кончается у Яузы, — её устьем; от устья вверх уровень растёт
@@ -1154,7 +1247,7 @@ function terrRegional(ax, x, z) {
    → {st: {id: [уровень у каждой точки]}, wa: {id: уровень}, mouth: {id: индекс точки-устья}, yauza: {id: true}} */
 function terrHydrology(ax, streams, waters, reg) {
   const st = {}, wa = {}, mouth = {}, yauza = {};
-  const axisAt = (x, z) => { const n = tLine(ax.pts, x, z); return [n.d, TERR.slopeY * (ax.len - (ax.s[n.i] + (ax.s[n.i + 1] - ax.s[n.i]) * n.t))]; };
+  const axisAt = (x, z) => terrAxisAt(ax, x, z);
   const ringDist = (a, x, z) => {
     let d = Infinity;
     [a.ring, ...(a.holes || [])].forEach(r => r.forEach((p, i) => { d = Math.min(d, tSeg(p, r[(i + 1) % r.length], x, z)[0]); }));
@@ -1232,7 +1325,11 @@ function terrHydrology(ax, streams, waters, reg) {
     queue.push({kind: 's', s, e: r0 <= r1 ? 0 : n, L: Math.min(r0, r1) - TERR.inc(s.w)});
     run();
   }
-  waters.forEach(a => { if (!(a.id in wa)) { const c = tCentroid(a.ring); wa[a.id] = reg(c[0], c[1]) - 1; } });
+  waters.forEach(a => {                                            /* пруд сам по себе — на метр ниже самой низкой земли у него */
+    if (a.id in wa) return;
+    const c = tCentroid(a.ring);
+    wa[a.id] = a.ring.reduce((m, p) => Math.min(m, reg(p[0], p[1])), reg(c[0], c[1])) - 1;
+  });
   /* речка в пруду — на уровне пруда (ниже по течению пруда она уже не выше его) */
   streams.forEach(s => waters.forEach(a => {
     if (yauza[a.id]) return;
@@ -1256,7 +1353,7 @@ function terrRaster(ax, streams, waters, hyd, half, cell, nz) {
   const h = new Float32Array(N), lev = new Float32Array(N).fill(NaN), e = new Float32Array(N).fill(1e9), bed = new Float32Array(N).fill(NaN);
   for (let j = 0, c = 0; j < n; j++) for (let i = 0; i < n; i++, c++) {
     const x = x0 + i * cell, z = x0 + j * cell;
-    h[c] = bil(R0, x, z) + TERR.noise * tNoise(x + nz[0], z + nz[1]) * Math.min(1, bil(D0, x, z) / 150);
+    h[c] = bil(R0, x, z) + (ax.base ? 0 : TERR.noise * tNoise(x + nz[0], z + nz[1]) * Math.min(1, bil(D0, x, z) / 150));   /* у настоящей земли свои холмы */
   }
   /* точки воды: вдоль речек и по краям участков «Вода», через 1 м */
   const SX = [], SZ = [], SL = [], SW = [], SC = [], SA = [];
@@ -1352,7 +1449,8 @@ function terrRaster(ax, streams, waters, hyd, half, cell, nz) {
     let y = h[c] + (hb[c] - h[c]) * t;
     if (SRC[c] >= 0) {
       const L = lev[c];
-      if (ee >= 0 && ee < 2.5) y = Math.max(y, L + 0.08 + 0.12 * ee);   /* берег не ниже воды */
+      /* берег не ниже воды; где земля ниже воды (у настоящей земли — выемки нашего времени), к ней — откос 1 : 2,5, как у плотины */
+      if (ee >= 0) y = Math.max(y, L + 0.08 + 0.12 * Math.min(ee, 2.5) - 0.4 * Math.max(0, ee - 2.5));
       if (ee < 0) y = Math.min(y, L - 0.2);                             /* в воде — дно ниже уровня */
       if (ee < 0 && fa[SRC[c]] < 0) bed[c] = L - TERR.bed;
     }
@@ -1474,7 +1572,7 @@ const ABOUT_TAIL = '<h3>Что было</h3>' +
   '<span><i class="pin later">6</i>после Петра</span><span><i class="pin name">4</i>осталось название</span>' +
   '<span><i class="pin kept approx">·</i>пунктир — точка примерная</span></div>' +
   '<div class="src">Источники: ' + ['plan', 'commons', 'wiki', 'm24'].map(link).join(' · ') +
-  '.<br>Подложка: © OpenStreetMap. План 1739 года — общественное достояние (копия с Викисклада).</div>';
+  '.<br>Подложка: © OpenStreetMap. Высоты в 3D: SRTM (NASA), плитки Terrain Tiles (Mapzen) на AWS. План 1739 года — общественное достояние (копия с Викисклада).</div>';
 
 const $ = s => document.querySelector(s);
 const sheet = $('#sheet'), body = $('#sheetBody'), toastEl = $('#toast');
@@ -2175,6 +2273,45 @@ if (!window.L) {
   const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
   const v3 = {el: $('#v3d'), view: null, ctx: null};
   let threeLoad = null;
+  /* Настоящие высоты: плитки Terrarium из открытых данных AWS (Mapzen/Tilezen; здесь это SRTM, NASA) — 6 плиток зума 12
+     (пиксель ~21 м) на весь план с запасом 1,2 км, один раз. В городе радар SRTM видит крыши и кроны: их срезает
+     terrDemClean (окно ~150 м, сглаживание ~30 м). Высоты — в метрах над DEM_H0. Нет связи за 9 с — null, и в 3D земля
+     условная; в следующий раз — новая попытка. */
+  const DEM_Z = 12, DEM_H0 = 120, DEM_URL = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
+  let demPromise = null, demData = null;
+  function demLoad() {
+    if (demData) return Promise.resolve(demData);
+    if (demPromise) return demPromise;
+    const tileHeights = async url => {
+      const r = await fetch(url, {mode: 'cors', cache: 'force-cache'});
+      if (!r.ok) throw new Error('dem ' + r.status);
+      const blob = await r.blob(), c = document.createElement('canvas');
+      c.width = c.height = 256;
+      const g = c.getContext('2d', {willReadFrequently: true});
+      if (window.createImageBitmap) g.drawImage(await createImageBitmap(blob, {colorSpaceConversion: 'none', premultiplyAlpha: 'none'}), 0, 0);
+      else await new Promise((ok, bad) => { const im = new Image(); im.onload = () => { g.drawImage(im, 0, 0); URL.revokeObjectURL(im.src); ok(); }; im.onerror = bad; im.src = URL.createObjectURL(blob); });
+      const d = g.getImageData(0, 0, 256, 256).data, out = new Float32Array(65536);
+      for (let i = 0; i < 65536; i++) out[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
+      return out;
+    };
+    const job = (async () => {
+      const C = [[0, 0], [PLAN.w, 0], [0, PLAN.h], [PLAN.w, PLAN.h]].map(p => warp.toMap(p[0], p[1]));
+      const m = 1200, la0 = Math.min(...C.map(c => c[0])) - m / 110574, la1 = Math.max(...C.map(c => c[0])) + m / 110574;
+      const kx = 111320 * Math.cos((la0 + la1) / 2 * Math.PI / 180), lo0 = Math.min(...C.map(c => c[1])) - m / kx, lo1 = Math.max(...C.map(c => c[1])) + m / kx;
+      const n = 2 ** DEM_Z, tx = lo => Math.floor((lo + 180) / 360 * n), ty = la => { const r = la * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n); };
+      const x0 = tx(lo0), x1 = tx(lo1), y0 = ty(la1), y1 = ty(la0), nx = x1 - x0 + 1, ny = y1 - y0 + 1;
+      if (nx * ny > 16) throw new Error('dem: too many tiles');
+      const jobs = [];
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) jobs.push(tileHeights(DEM_URL(DEM_Z, x, y)).then(t => [x - x0, y - y0, t]));
+      const tiles = await Promise.race([Promise.all(jobs), new Promise((_, bad) => setTimeout(() => bad(new Error('dem: timeout')), 9000))]);
+      const w = nx * 256, h = ny * 256, raw = new Float32Array(w * h);
+      tiles.forEach(([i, j, t]) => { for (let r = 0; r < 256; r++) raw.set(t.subarray(r * 256, r * 256 + 256), (j * 256 + r) * w + i * 256); });
+      const at = terrDemSampler(terrDemClean(raw, w, h, 3, 1.4), w, h, DEM_Z, x0, y0);
+      return {at, h0: DEM_H0};
+    })();
+    demPromise = job.then(d => (demData = d), () => { demPromise = null; return null; });
+    return demPromise;
+  }
   /* Немецкая слобода на плане (пиксели, примерно): условные дома внутри неё — в европейском духе, снаружи — избы. */
   const SLOBODA = [930, 415, 1020, 365, 1170, 370, 1210, 490, 1215, 720, 1080, 725, 945, 700, 925, 530];
   const GROUND3 = {v: '#949c68', o: '#6e5a3e', g: '#6c8a4a', p: '#5e8046', l: '#90aa60', h: '#8b7d62', b: '#9a8e70', c: '#b5ae9c', m: '#6a7450'};
@@ -4178,7 +4315,9 @@ if (!window.L) {
     /* Рельеф (кроме AR и адреса с ?flat): долина Яузы, речки и пруды — в своих долинах, вода течёт вниз (TERRAIN-BEGIN). Уровни
        воды считаются по всем речкам и прудам разметки, а не только по видимым, — у каждой пересобранной сцены они те же. */
     const TER = AR || new URLSearchParams(location.search).has('flat') ? null : (() => {
-      const half = GW * M.cell / 2, ax = terrAxis(ringXZ(YAUZA_AXIS));
+      /* настоящая земля (если высоты загрузились): в метрах над DEM_H0, по широте и долготе точки сцены */
+      const base = demData ? (x, z) => demData.at(lat0 - z / kz, lon0 + x / kx) - demData.h0 : null;
+      const half = GW * M.cell / 2, ax = terrAxis(ringXZ(YAUZA_AXIS), base);
       const all = merged.streams.map(r => ({id: r.id, w: r.w, pts: ringXZ(r.pts)}));
       const pools = merged.areas.filter(f => f.k === 'w').map(f => ({id: f.id, ring: ringXZ(f.rings[0]), holes: f.rings.slice(1).concat(f.cut || []).map(ringXZ)}));
       const hyd = terrHydrology(ax, all, pools, (x, z) => terrRegional(ax, x, z)[0]);
@@ -4190,7 +4329,7 @@ if (!window.L) {
       const st = all.filter(x => hit(x.pts)), wa = pools.filter(a => hit(a.ring));
       const ras = terrRaster(ax, st, wa, hyd, half, BIRD ? 4 : 2, [(lon0 - 37.68) * kx, -(lat0 - 55.765) * kz]);
       const X = terrGrid(half, BIRD ? 3 : 1.5, BIRD ? 200 : 130);
-      return {half, hyd, ras, X, H: terrHeights(ras, X, st, wa, hyd)};
+      return {half, hyd, ras, X, H: terrHeights(ras, X, st, wa, hyd), real: !!base};
     })();
     /* G — высота земли в точке (без рельефа — 0); levelAt — уровень ближайшей воды, если до неё меньше 3 м (иначе NaN):
        в воде то, что ниже этого уровня */
@@ -6009,10 +6148,12 @@ if (!window.L) {
     miniBig(!mini.el.classList.contains('big'));
   });
 
+  let demWarned = false;
   function open3D(view, opts) {
     const isAR = !!(opts && opts.ar), isGPS = !!(opts && opts.gps), isBird = !!(opts && opts.bird);
     if (v3.ctx) close3D();
     v3.view = view;
+    v3.reliefNote = '';
     v3.el.hidden = false;
     document.body.classList.add('v3dopen');
     $('#v3dLoad').hidden = false;
@@ -6020,8 +6161,11 @@ if (!window.L) {
     if (!isAR) $('#v3dDir').textContent = isGPS ? 'Ищу вас по GPS…' : isBird ? 'Строю слободу целиком…' : 'Смотрит на ' + compass(view.az);
     v3.el.classList.toggle('bird', isBird);
     threeLoad = threeLoad || import(THREE_URL);
-    Promise.all([threeLoad, loadLayer()]).then(([T]) => {
+    const relief = !isAR && !new URLSearchParams(location.search).has('flat') ? demLoad() : null;
+    Promise.all([threeLoad, loadLayer(), relief]).then(([T, , dem]) => {
       if (v3.view !== view) return;
+      /* предупредить один раз — вместе с подсказкой, которую покажет start3D (иначе она его сразу перекроет) */
+      if (relief && !dem && !demWarned) { demWarned = true; v3.reliefNote = 'Настоящие высоты не загрузились — земля пока условная. Откройте 3D ещё раз, когда будет интернет.'; }
       setTimeout(() => { if (v3.view === view && !v3.ctx) start3D(T, view, opts); }, 30);    /* сначала показать «Строю макет…» */
     }).catch(() => {
       threeLoad = null;
@@ -6601,25 +6745,28 @@ if (!window.L) {
     size();
     $('#v3dLoad').hidden = true;
     frame();
+    let tip = '', ms = 0;
     if (GPS) {
       if (!store('gpsTip')) {
         store('gpsTip', '1');
-        toast('Поднимите телефон и смотрите вокруг. Идите — картинка пойдёт с вами, плавно, по GPS. Палец влево-вправо — подправить север, ▲ ▼ — сдвинуть себя на 2 м, если GPS ошибается.', 10000);
+        tip = 'Поднимите телефон и смотрите вокруг. Идите — картинка пойдёт с вами, плавно, по GPS. Палец влево-вправо — подправить север, ▲ ▼ — сдвинуть себя на 2 м, если GPS ошибается.'; ms = 10000;
       }
     } else if (AR) {
       if (!store('arTip')) {
         store('arTip', '1');
-        toast('Пальцем влево-вправо — повернуть старую слободу, стрелки — сдвинуть на 2 м, «−» и «+» — масштаб. Совместите старую улицу с настоящей.', 9000);
+        tip = 'Пальцем влево-вправо — повернуть старую слободу, стрелки — сдвинуть на 2 м, «−» и «+» — масштаб. Совместите старую улицу с настоящей.'; ms = 9000;
       }
     } else if (BIRD) {
       if (!store('birdTip')) {
         store('birdTip', '1');
-        toast('Ведите пальцем — летите над слободой; два пальца — щипок ближе или дальше, поворот вертит, вверх-вниз — наклон. «Пройтись здесь» — спуститься на землю.', 9000);
+        tip = 'Ведите пальцем — летите над слободой; два пальца — щипок ближе или дальше, поворот вертит, вверх-вниз — наклон. «Пройтись здесь» — спуститься на землю.'; ms = 9000;
       }
     } else if (!store('v3dTip')) {
       store('v3dTip', '1');
-      toast('Ведите пальцем или мышью, чтобы осмотреться. Стрелки справа: нажмите — шаг, держите — идёте (дольше держите — быстрее).', 6000);
+      tip = 'Ведите пальцем или мышью, чтобы осмотреться. Стрелки справа: нажмите — шаг, держите — идёте (дольше держите — быстрее).'; ms = 6000;
     }
+    if (v3.reliefNote) { tip = tip ? tip + '<br><br>' + v3.reliefNote : v3.reliefNote; ms += 4500; v3.reliefNote = ''; }
+    if (tip) toast(tip, ms);
   }
 
   /* Подсказка для модели — по-английски, его модели понимают лучше. Видно ли что-то, решает карта «что где»

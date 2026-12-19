@@ -1,5 +1,6 @@
 // Tests the TERRAIN block of index.html (relief for 3D): the grid, water levels that only fall downstream, the height raster
-// and the mesh heights (the riverbed always under the water, banks above it), on synthetic water and on the real layer.
+// and the mesh heights (the riverbed always under the water, banks above it), on synthetic water and on the real layer;
+// and the real heights: cleaning SRTM of roofs, reading the tiles, streams laid into a real ground.
 // Usage: node tests/terrain.test.js index.html layer1739.json
 const fs = require('fs');
 const assert = require('assert');
@@ -7,7 +8,8 @@ const html = fs.readFileSync(process.argv[2], 'utf8');
 const cut = (a, b) => html.slice(html.indexOf(a), html.indexOf(b));
 const code = cut('/* MATH-BEGIN', '/* MATH-END */') + cut('/* LAYER-BEGIN', '/* LAYER-END */') + cut('/* TERRAIN-BEGIN', '/* TERRAIN-END */');
 const K = new Function('"use strict";\n' + code + '\nreturn {buildWarp, BASE_PAIRS, parseLayerFile, mergeLayer, noEdits, YAUZA_AXIS, TERR, ' +
-  'terrAxis, terrRegional, terrHydrology, terrRaster, terrGrid, terrHeights, terrSurface, terrFlatten, tInArea, tLine};')();
+  'terrAxis, terrRegional, terrHydrology, terrRaster, terrGrid, terrHeights, terrSurface, terrFlatten, tInArea, tLine, ' +
+  'terrDown, terrDemClean, terrDemSampler, terrAxisAt};')();
 let failures = 0;
 const test = (name, fn) => {
   try { fn(); console.log('ok   ', name); } catch (e) { failures++; console.log('FAIL ', name, '\n     ', e.message); }
@@ -141,6 +143,113 @@ for (const O of [[943, 600], [1380, 180]]) {
     assert(seen > 50, 'streams in the scene');
   });
 }
+
+/* ---- real heights (SRTM tiles) */
+test('terrDown: never rises, keeps the sum, leaves a falling row alone, pools a rise with its neighbours', () => {
+  const a = [5, 3, 4, 2, 6, 1], b = K.terrDown(a);
+  assert.deepStrictEqual(b, [5, 3.75, 3.75, 3.75, 3.75, 1]);
+  const f = [9, 7, 7, 2, -1];
+  assert.deepStrictEqual(K.terrDown(f), f);
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let t = 0; t < 50; t++) {
+    const r = Array.from({length: 40}, (_, i) => 30 - 0.4 * i + 3 * rnd()), d = K.terrDown(r);
+    for (let i = 1; i < d.length; i++) assert(d[i] <= d[i - 1] + 1e-9, 'falls');
+    assert(Math.abs(d.reduce((s, v) => s + v, 0) - r.reduce((s, v) => s + v, 0)) < 1e-6, 'keeps the sum');
+    /* the least squares: no better falling row nearby (a nudge of one pooled block keeps it falling only if it is not optimal) */
+    const err = q => q.reduce((s, v, i) => s + (v - r[i]) ** 2, 0), cm = r.map((v, i) => Math.min(...r.slice(0, i + 1)));
+    assert(err(d) <= err(cm) + 1e-9, 'no worse than the running minimum');
+  }
+});
+
+test('terrDemClean: roofs (a 3-pixel block) go, a wide hill and a narrow valley stay, holes are filled from neighbours', () => {
+  const w = 60, h = 50, plane = (x, y) => 140 + 0.2 * x - 0.1 * y, src = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let v = plane(x, y);
+    if (x >= 10 && x < 13 && y >= 10 && y < 13) v += 12;                                   /* a block of houses */
+    v += 6 * Math.exp(-((x - 40) ** 2 + (y - 15) ** 2) / (2 * 7 * 7));                   /* a hill ~300 m across */
+    if (Math.abs(x - 30) <= 1 && y >= 28) v -= 4;                                          /* a valley 3 pixels wide */
+    src[y * w + x] = v;
+  }
+  src[45 * w + 8] = -32768; src[45 * w + 9] = -32768;                                     /* holes */
+  const m = K.terrDemClean(src, w, h, 2, 1.4), at = (x, y) => m[y * w + x];
+  assert(Math.abs(at(11, 11) - plane(11, 11)) < 0.6, 'the block is gone: ' + (at(11, 11) - plane(11, 11)).toFixed(2));
+  assert(at(40, 15) - plane(40, 15) > 4.5, 'the hill stays: ' + (at(40, 15) - plane(40, 15)).toFixed(2));
+  assert(plane(30, 40) - at(30, 40) > 2, 'the valley stays: ' + (plane(30, 40) - at(30, 40)).toFixed(2));
+  assert(Math.abs(at(8, 45) - plane(8, 45)) < 0.6 && Math.abs(at(9, 45) - plane(9, 45)) < 0.6, 'the holes are filled');
+  assert(Math.abs(at(52, 30) - plane(52, 30)) < 0.3, 'a plain slope is kept as it is');
+  assert.strictEqual(src[45 * w + 8], -32768, 'the source is not changed');
+});
+
+test('terrDemSampler: the middle of a mosaic pixel gives that pixel, between pixels — the mean', () => {
+  const z = 12, x0 = 2475, y0 = 1279, w = 512, h = 256, m = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) m[y * w + x] = x + 1000 * y;
+  const at = K.terrDemSampler(m, w, h, z, x0, y0), S = 256 * 2 ** z;
+  const ll = (px, py) => {                                       /* mosaic pixel coordinates → [lat, lon] */
+    const X = x0 * 256 + px, Y = y0 * 256 + py;
+    return [Math.atan(Math.sinh(Math.PI * (1 - 2 * Y / S))) * 180 / Math.PI, X / S * 360 - 180];
+  };
+  for (const [px, py] of [[10, 20], [300, 100], [511, 255], [0, 0]]) {
+    const v = at(...ll(px + 0.5, py + 0.5));
+    assert(Math.abs(v - (px + 1000 * py)) < 0.01, px + ',' + py + ': ' + v);
+  }
+  const v = at(...ll(301, 101));                                  /* the corner of four pixels */
+  assert(Math.abs(v - (300.5 + 1000 * 100.5)) < 0.05, 'bilinear: ' + v);
+  const [la, lo] = ll(300.5, 100.5);
+  assert(la > 55.7 && la < 55.85 && lo > 37.55 && lo < 37.8, 'these tiles are over Moscow by the sloboda: ' + la + ', ' + lo);
+});
+
+{
+  /* a real-like ground: the land falls to the south (2 m per km) and rises from the Yauza (3 cm per metre);
+     a ridge 4 m high crosses the river at x = 300, a hump lies on the Yauza at z = 300 */
+  const base = (x, z) => 4 - 0.002 * z + 0.03 * Math.abs(x) + 4 * Math.exp(-(((x - 300) / 40) ** 2)) + 2 * Math.exp(-(((z - 300) / 50) ** 2) - (x / 50) ** 2);
+  const axB = K.terrAxis([[0, -900], [0, -600], [0, -300], [0, 0], [0, 300], [0, 600], [0, 900]], base);
+  const regB = (x, z) => K.terrRegional(axB, x, z)[0];
+  const hydB = K.terrHydrology(axB, streams, waters, regB);
+  test('real ground: the Yauza falls downstream through a hump, its level is the low ground beside it', () => {
+    for (let i = 1; i < axB.lev.length; i++) assert(axB.lev[i] <= axB.lev[i - 1] + 1e-9, 'the Yauza never rises downstream');
+    axB.pts.forEach((p, i) => assert(axB.lev[i] <= base(p[0], p[1]) + 1e-9, 'the water is not above the ground by the axis'));
+    assert(Math.abs(K.terrAxisAt(axB, 0, -900)[1] - axB.lev[0]) < 1e-9 && K.terrAxisAt(axB, 100, 0)[0] === 100, 'level and distance by the axis');
+    assert.strictEqual(regB(250, -400), base(250, -400), 'the land is the real ground');
+  });
+  test('real ground: streams are laid into it — they climb upstream, stay under the ground, cut through the ridge', () => {
+    for (const s of streams) {
+      assert(climbs(hydB.st[s.id], hydB.mouth[s.id]), s.id + ': the level never falls upstream');
+      const L = hydB.st[s.id], inc = K.TERR.inc(s.w);
+      s.pts.forEach((p, i) => { if (!K.tInArea(pond, p[0], p[1])) assert(L[i] <= base(p[0], p[1]) - inc + 1e-6 || i === hydB.mouth[s.id], s.id + ': under its land'); });
+    }
+    assert.strictEqual(hydB.mouth.R, river.pts.length - 1, 'the river still falls into the Yauza');
+    const rasB = K.terrRaster(axB, streams, waters, hydB, half, cell, [0, 0]);
+    const X = K.terrGrid(half, 1.5, 130), G = K.terrSurface(X, K.terrHeights(rasB, X, streams, waters, hydB));
+    for (const s of streams) {
+      const r = underWater(G, s, hydB.st[s.id], half);
+      assert(r.n > 20 && r.dry === 0, s.id + ': dry ' + r.dry + ' of ' + r.n);
+    }
+    assert(G(300, 2) < base(300, 2) - 3, 'the river cuts through the ridge: ' + (base(300, 2) - G(300, 2)).toFixed(2));
+    /* far from water the ground is the real one, with no made-up hills */
+    for (const [x, z] of [[-400, 450], [-300, -350], [450, -400], [-450, 0]]) {
+      const c = Math.round((z - rasB.x0) / cell) * rasB.n + Math.round((x - rasB.x0) / cell);
+      assert(Math.abs(rasB.h[c] - base(x, z)) < 0.05, x + ',' + z + ': ' + rasB.h[c].toFixed(2) + ' vs ' + base(x, z).toFixed(2));
+    }
+  });
+}
+
+test('real ground lower than the water (a cut of our time): the stream runs on a bank with sloping sides, not on a wall', () => {
+  const base = (x, z) => 3 + 0.03 * Math.abs(x) - 12 * Math.exp(-((x - 300) ** 2 + z * z) / (80 * 80));
+  const axC = K.terrAxis([[0, -900], [0, 0], [0, 900]], base), regC = (x, z) => K.terrRegional(axC, x, z)[0];
+  const hydC = K.terrHydrology(axC, [river], [yauza], regC), L = hydC.st.R;
+  const rasC = K.terrRaster(axC, [river], [yauza], hydC, half, cell, [0, 0]);
+  const X = K.terrGrid(half, 1.5, 130), G = K.terrSurface(X, K.terrHeights(rasC, X, [river], [yauza], hydC));
+  const lev = x => { const n = K.tLine(river.pts, x, 0); return L[n.i] + (L[n.i + 1] - L[n.i]) * n.t; };
+  assert(lev(300) > base(300, 0) + 2, 'here the water is above the ground: ' + lev(300).toFixed(2) + ' vs ' + base(300, 0).toFixed(2));
+  assert(underWater(G, river, L, half).dry === 0, 'the riverbed is under the water');
+  for (const side of [1, -1]) {
+    const z = side * (river.w / 2 + 1);
+    assert(G(300, z) >= lev(300) + 0.05, 'the bank by the water is above it: ' + (G(300, z) - lev(300)).toFixed(2));
+    const z8 = side * (river.w / 2 + 8);
+    assert(G(300, z8) <= lev(300) - 1.5 && G(300, z8) >= base(300, z8) - 0.3, 'the side slopes down to the ground: ' + (G(300, z8) - lev(300)).toFixed(2));
+  }
+});
 
 console.log(failures ? '\n' + failures + ' failed' : '\nall passed');
 process.exit(failures ? 1 : 0);
