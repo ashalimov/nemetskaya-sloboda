@@ -9,7 +9,7 @@ const cut = (a, b) => html.slice(html.indexOf(a), html.indexOf(b));
 const code = cut('/* MATH-BEGIN', '/* MATH-END */') + cut('/* LAYER-BEGIN', '/* LAYER-END */') + cut('/* TERRAIN-BEGIN', '/* TERRAIN-END */');
 const K = new Function('"use strict";\n' + code + '\nreturn {buildWarp, BASE_PAIRS, parseLayerFile, mergeLayer, noEdits, YAUZA_AXIS, TERR, ' +
   'terrAxis, terrRegional, terrHydrology, terrRaster, terrGrid, terrHeights, terrSurface, terrFlatten, tInArea, tLine, ' +
-  'terrDown, terrDemClean, terrDemSampler, terrAxisAt};')();
+  'terrDown, terrDemClean, terrDemSampler, terrAxisAt, terrPad};')();
 let failures = 0;
 const test = (name, fn) => {
   try { fn(); console.log('ok   ', name); } catch (e) { failures++; console.log('FAIL ', name, '\n     ', e.message); }
@@ -113,6 +113,31 @@ test('mesh: along every stream the ground is under the water; in the pond too; a
     K.terrFlatten(X, H, ring, Y);
     assert(G(410, -50) <= Y - 0.12 + 1e-6, 'under the deck the ground is cut down');
   }
+});
+
+test('a pad under a model building: level inside (with the plinth falling to the river), a smooth seam, untouched beyond', () => {
+  const X = K.terrGrid(512, 1.5, 130), n = X.length, H = new Float32Array(n * n);
+  const ground = (x, z) => 5 + 0.08 * x + 0.02 * z;                         /* a slope down to the west */
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) H[j * n + i] = ground(X[i], X[j]);
+  const c = [30, -20], a = 100 * Math.PI / 180, u = [Math.cos(a), Math.sin(a)], box = [-41, 41, -12, 14.5], B = 10;
+  const Y0 = 7, s = z => Y0 - 1.5 * Math.min(1, Math.max(0, (10.5 - z) / 21));
+  K.terrPad(X, H, c, u, box, B, s);
+  const G = K.terrSurface(X, H), W = (lx, lz) => [c[0] + u[0] * lx - u[1] * lz, c[1] + u[1] * lx + u[0] * lz];
+  for (const lx of [-38, -5, 0, 5, 38]) for (const lz of [-11.5, -10.5, -3, 0, 6, 10.5, 13.5]) {
+    const p = W(lx, lz);
+    const tol = Math.abs(Math.abs(lz) - 10.5) < 1.6 ? 0.045 : 0.003;            /* at the plinth's kinks the grid rounds off a few cm */
+    assert(Math.abs(G(p[0], p[1]) - s(lz)) < tol, 'inside: ' + lx + ',' + lz + ' ' + G(p[0], p[1]).toFixed(3) + ' vs ' + s(lz).toFixed(3));
+  }
+  for (const [lx, lz] of [[0, 14.5 + B + 2], [0, -12 - B - 2], [41 + B + 2, 0], [-41 - B - 3, 5]]) {
+    const p = W(lx, lz);
+    assert(Math.abs(G(p[0], p[1]) - ground(p[0], p[1])) < 1e-4, 'beyond the seam the ground is its own');
+  }
+  let worst = 0;                                                             /* the seam has no step: the slope stays gentle */
+  for (let d = 0; d < B + 2; d += 0.25) {
+    const p = W(10, 14.5 + d), q = W(10, 14.5 + d + 0.25);
+    worst = Math.max(worst, Math.abs(G(q[0], q[1]) - G(p[0], p[1])) / 0.25);
+  }
+  assert(worst < 0.6, 'steepest on the seam: ' + worst.toFixed(2));
 });
 
 /* ---- the real layer, around the Chechera and around the upper Yauza */

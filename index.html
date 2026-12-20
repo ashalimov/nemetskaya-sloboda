@@ -444,7 +444,7 @@ const STATUS = {kept: 'сохранилось', lost: 'утрачено', later:
 
 const PLACES = [
   {id: 'lefort', n: 1, name: 'Лефортовский дворец', ll: [55.76788, 37.68562], status: 'kept',
-   years: '1698–1699', addr: '2-я Бауманская ул., 3',
+   years: '1698–1699', addr: '2-я Бауманская ул., 3', v3: {model: 'lefort', at: [0, 48], pt: 8},   /* 3D: со двора, в 48 м от середины, лицом к дворцу */
    peter: 'Дворец начали строить в 1698 году по приказу Петра для его друга и сподвижника Франца Лефорта. Новоселье отпраздновали в феврале 1699-го, а через три недели Лефорт умер. Позже Пётр отдал дворец Меншикову.',
    after: 'В 1737 году дворец пострадал от пожара и в 1742-м был перестроен, но часть петровской кладки уцелела. Сейчас здесь военно-исторический архив и архив фонодокументов.',
    src: ['m24', 'vm']},
@@ -1545,6 +1545,22 @@ function terrFlatten(X, H, ring, Y) {
     }
   }
 }
+/* Площадка под зданием-моделью: в прямоугольнике box = [X0, X1, Z0, Z1] (в осях модели: c — её середина, u — ось +X, единичная)
+   земля — на высоте s(Z) (цоколь может спускаться к реке); дальше на B м — плавный переход к своей земле (и срез, и подсыпка). */
+function terrPad(X, H, c, u, box, B, s) {
+  const n = X.length, r = Math.hypot(Math.max(-box[0], box[1]), Math.max(-box[2], box[3])) + B;
+  for (let j = 0; j < n; j++) {
+    if (Math.abs(X[j] - c[1]) > r) continue;
+    for (let i = 0; i < n; i++) {
+      if (Math.abs(X[i] - c[0]) > r) continue;
+      const dx = X[i] - c[0], dz = X[j] - c[1], lx = dx * u[0] + dz * u[1], lz = -dx * u[1] + dz * u[0];
+      const d = Math.hypot(Math.max(box[0] - lx, 0, lx - box[1]), Math.max(box[2] - lz, 0, lz - box[3]));
+      if (d >= B) continue;
+      const t = d / B, y = s(Math.max(box[2], Math.min(box[3], lz)));
+      H[j * n + i] = y + (H[j * n + i] - y) * t * t * (3 - 2 * t);
+    }
+  }
+}
 /* TERRAIN-END */
 
 
@@ -1578,7 +1594,7 @@ const ABOUT_TAIL = '<h3>Что было</h3>' +
   '<span><i class="pin later">6</i>после Петра</span><span><i class="pin name">4</i>осталось название</span>' +
   '<span><i class="pin kept approx">·</i>пунктир — точка примерная</span></div>' +
   '<div class="src">Источники: ' + ['plan', 'commons', 'wiki', 'm24'].map(link).join(' · ') +
-  '.<br>Подложка: © OpenStreetMap. Высоты в 3D: SRTM (NASA), плитки Terrain Tiles (Mapzen) на AWS. План 1739 года — общественное достояние (копия с Викисклада).</div>';
+  '.<br>Подложка: © OpenStreetMap. Высоты в 3D: SRTM (NASA), плитки Terrain Tiles (Mapzen) на AWS. Лефортовский дворец в 3D — главный корпус Д.\u00a0В.\u00a0Аксамитова, 1697–1699: гипотетическая реконструкция для этого проекта, 2026. План 1739 года — общественное достояние (копия с Викисклада).</div>';
 
 const $ = s => document.querySelector(s);
 const sheet = $('#sheet'), body = $('#sheetBody'), toastEl = $('#toast');
@@ -1857,6 +1873,7 @@ if (!window.L) {
       '<div class="meta"><span class="tag ' + p.status + '">' + STATUS[p.status] + '</span><span>' + p.years + '</span></div>' +
       '<h2>' + p.n + '. ' + p.name + '</h2>' +
       '<div class="meta"><span>' + p.addr + '</span></div>' +
+      (p.v3 ? '<div class="row"><button class="btn primary" type="button" data-act="place3d" data-place="' + p.id + '">Посмотреть в 3D</button></div>' : '') +
       (p.pic ? '<figure class="pic"><a href="' + p.pic.src + '" target="_blank" rel="noopener"><img src="' + p.pic.src + '" width="' + p.pic.w + '" height="' + p.pic.h +
         '" alt="' + p.pic.alt + '" loading="lazy"></a><figcaption>' + p.pic.cap + '</figcaption></figure>' : '') +
       '<h3>При Петре</h3><p>' + p.peter + '</p>' +
@@ -2325,6 +2342,225 @@ if (!window.L) {
     })();
     demPromise = job.then(d => (demData = d), () => { demPromise = null; return null; });
     return demPromise;
+  }
+
+  /* Здания-модели: файлы glTF 2.0 (.glb, можно сжатый gzip — .glb.gz). В 3D модель встаёт на своё место плана вместо условных домов.
+     at — середина стен на плане 1739 года, to — точка плана на оси +X модели (вдоль длинной стороны); размер — как в модели, в метрах.
+     Двор — со стороны +Z: у фасада (Z = +d/2) его земля на уровне 0 модели, к −Z цоколь опускается на drop м. Под зданием земля
+     становится ровной площадкой, вокруг на 10 м — плавный переход к своей. feats — где по X модели упомянуть её в подсказке для ИИ. */
+  const MODELS = [
+    {id: 'lefort', n: 'Лефортовский дворец', url: 'models/lefort-main.glb.gz', at: [1187.8, 519.8], to: [1187.8, 532], d: 21, drop: 1.5,
+     feats: [-29, 0, 29],
+     ai: 'the Lefort Palace: a long red-brick palace with white-stone window surrounds and cornices, three tall pyramidal red-tile roofs ' +
+       'with wrought-iron crests (the middle block higher), a grand double flight of stone steps to the main door above three arched ' +
+       'passages, and open arcaded galleries with small bronze cannons between the blocks'}
+  ];
+  /* Вид на здание-модель: точка плана в осях модели (X, Z — метры от её середины) и азимут — на её середину. */
+  function modelView(M, X, Z) {
+    const c = warp.toMap(M.at[0], M.at[1]), q = warp.toMap(M.to[0], M.to[1]), kx = 111320 * Math.cos(c[0] * Math.PI / 180), kz = 110574;
+    const l = Math.hypot((q[1] - c[1]) * kx, (q[0] - c[0]) * kz), ux = (q[1] - c[1]) * kx / l, uz = -(q[0] - c[0]) * kz / l;
+    const x = ux * X - uz * Z, z = uz * X + ux * Z, pl = warp.toPlan(c[0] - z / kz, c[1] + x / kx);
+    return {p: [r10(pl[0]), r10(pl[1])], az: normAz(Math.atan2(-x, z) * 180 / Math.PI)};
+  }
+  /* Модели, которые нужны сцене вокруг точки плана p: ближе 1,2 км (план — около 3 м в пикселе); сверху — все. */
+  const modelsNear = (p, bird) => MODELS.filter(M => bird || Math.hypot(M.at[0] - p[0], M.at[1] - p[1]) * 3 < 1200);
+  const modelCache = new Map();                                  /* url → {g: разобранный файл, p: промис загрузки} */
+  const modelReady = M => (modelCache.get(M.url) || {}).g || null;
+  function modelLoad(M) {
+    let c = modelCache.get(M.url);
+    if (c && c.g) return Promise.resolve(c.g);
+    if (c && c.p) return c.p;
+    c = {g: null, p: null};
+    modelCache.set(M.url, c);
+    c.p = (async () => {
+      const r = await fetch(M.url);
+      if (!r.ok) throw new Error(M.url + ': ' + r.status);
+      let buf = await r.arrayBuffer();
+      const head = new Uint8Array(buf, 0, 2);
+      if (head[0] === 0x1f && head[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+      return glbRead(buf, new URL(M.url, location.href).href);
+    })().then(g => (c.g = g), e => { c.p = null; console.warn('Модель ' + M.n + ' не загрузилась:', e && e.message); return null; });
+    return c.p;
+  }
+  /* Разобрать .glb: JSON, двоичный кусок и картинки (JPEG, PNG, WebP — раскодирует браузер). Сжатие геометрии (Draco, meshopt)
+     и KTX2 не поддержаны — такой файл не грузится. */
+  const GLB_EXT = ['KHR_texture_transform', 'KHR_materials_emissive_strength', 'KHR_mesh_quantization', 'EXT_texture_webp'];
+  async function glbRead(buf, base) {
+    const dv = new DataView(buf);
+    if (buf.byteLength < 20 || dv.getUint32(0, true) !== 0x46546C67 || dv.getUint32(4, true) !== 2) throw new Error('не glTF 2.0 (.glb)');
+    let J = null, bin = new Uint8Array(0);
+    for (let o = 12; o + 8 <= buf.byteLength;) {
+      const n = dv.getUint32(o, true), t = dv.getUint32(o + 4, true);
+      if (t === 0x4E4F534A) J = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, o + 8, n)));
+      else if (t === 0x004E4942) bin = new Uint8Array(buf, o + 8, n);
+      o += 8 + n;
+    }
+    if (!J) throw new Error('в .glb нет JSON');
+    const bad = (J.extensionsRequired || []).filter(e => !GLB_EXT.includes(e));
+    if (bad.length) throw new Error('не поддержано: ' + bad.join(', '));
+    if ((J.bufferViews || []).some(v => v.buffer)) throw new Error('внешние буферы не поддержаны');
+    const view = i => { const v = J.bufferViews[i]; return new Uint8Array(bin.buffer, bin.byteOffset + (v.byteOffset || 0), v.byteLength); };
+    const imgs = await Promise.all((J.images || []).map(async im => {
+      const data = im.bufferView !== undefined ? view(im.bufferView) : await (await fetch(new URL(im.uri, base))).arrayBuffer();
+      const blob = new Blob([data], {type: im.mimeType || ''});
+      if (window.createImageBitmap) {
+        try { return await createImageBitmap(blob, {colorSpaceConversion: 'none', premultiplyAlpha: 'none'}); } catch (e) { /* старый Safari: без настроек */ }
+        try { return await createImageBitmap(blob); } catch (e) { /* дальше — через <img> */ }
+      }
+      const el = new Image();
+      el.src = URL.createObjectURL(blob);
+      await el.decode();
+      return el;
+    }));
+    return {J, bin, view, imgs};
+  }
+  /* Где у здания-модели стены на высоте человека: треугольники, что заходят в слой 0,3–2 м над площадкой base(Z), метят клетки 0,5 м
+     своей проекцией; клетки сливаются в прямоугольники (не длиннее 20 м) в осях модели — [x0, x1, z0, z1]. Проезды под арками
+     остаются свободными. obj — группа модели, пока без поворота и сдвига. */
+  function modelWalls(obj, bb, base) {
+    const C = 0.5, nx = Math.ceil((bb[1] - bb[0]) / C), nz = Math.ceil((bb[3] - bb[2]) / C), occ = new Uint8Array(nx * nz);
+    const ix = x => Math.max(0, Math.min(nx - 1, Math.floor((x - bb[0]) / C))), iz = z => Math.max(0, Math.min(nz - 1, Math.floor((z - bb[2]) / C)));
+    obj.updateMatrixWorld(true);
+    obj.traverse(m => {
+      if (!m.isMesh) return;
+      const pa = m.geometry.attributes.position, idx = m.geometry.index, e = m.matrixWorld.elements, n = idx ? idx.count : pa.count;
+      const v = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+      for (let t = 0; t < n; t += 3) {
+        for (let k = 0; k < 3; k++) {
+          const i = idx ? idx.getX(t + k) : t + k, x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i);
+          v[k][0] = e[0] * x + e[4] * y + e[8] * z + e[12]; v[k][1] = e[1] * x + e[5] * y + e[9] * z + e[13]; v[k][2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+        }
+        const y0 = Math.min(v[0][1], v[1][1], v[2][1]), y1 = Math.max(v[0][1], v[1][1], v[2][1]), g = base((v[0][2] + v[1][2] + v[2][2]) / 3);
+        if (y1 < g + 0.3 || y0 > g + 2) continue;
+        const a0 = ix(Math.min(v[0][0], v[1][0], v[2][0])), a1 = ix(Math.max(v[0][0], v[1][0], v[2][0]));
+        const b0 = iz(Math.min(v[0][2], v[1][2], v[2][2])), b1 = iz(Math.max(v[0][2], v[1][2], v[2][2]));
+        for (let j = b0; j <= b1; j++) for (let i = a0; i <= a1; i++) occ[j * nx + i] = 1;
+      }
+    });
+    const out = [], open = new Map();                          /* open: «i0,i1» → прямоугольник, который ещё растёт вниз по Z */
+    for (let j = 0; j <= nz; j++) {
+      const runs = new Set();
+      if (j < nz) for (let i = 0; i < nx;) {
+        if (!occ[j * nx + i]) { i++; continue; }
+        let k = i;
+        while (k < nx && occ[j * nx + k] && k - i < 40) k++;
+        runs.add(i + ',' + k);
+        i = k;
+      }
+      open.forEach((r, key) => { if (!runs.has(key) || r[3] - r[2] >= 20) { out.push(r); open.delete(key); } else r[3] += C; });
+      runs.forEach(key => {
+        if (open.has(key)) return;
+        const [i, k] = key.split(',').map(Number);
+        open.set(key, [bb[0] + i * C, bb[0] + k * C, bb[2] + j * C, bb[2] + (j + 1) * C]);
+      });
+    }
+    return out;
+  }
+  /* Из разобранного .glb — группа three.js: узлы, по мешу на примитив, материалы PBR (как в glTF: цвет — sRGB, нормали — линейно,
+     текстуры без переворота). keep — куда сложить то, что освободить при закрытии сцены. */
+  function glbObject(T, G, keep) {
+    const {J, bin} = G, TA = {5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array};
+    const SIZE = {SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16};
+    const WRAP = {33071: T.ClampToEdgeWrapping, 33648: T.MirroredRepeatWrapping, 10497: T.RepeatWrapping};
+    const MIN = {9728: T.NearestFilter, 9729: T.LinearFilter, 9984: T.NearestMipmapNearestFilter, 9985: T.LinearMipmapNearestFilter,
+      9986: T.NearestMipmapLinearFilter, 9987: T.LinearMipmapLinearFilter};
+    const accs = new Map(), texs = new Map(), mats = new Map();
+    const acc = i => {
+      if (accs.has(i)) return accs.get(i);
+      const a = J.accessors[i], A = TA[a.componentType], k = SIZE[a.type], el = A.BYTES_PER_ELEMENT;
+      if (a.sparse || a.bufferView === undefined) throw new Error('разреженные данные не поддержаны');
+      const v = J.bufferViews[a.bufferView], off = bin.byteOffset + (v.byteOffset || 0), st = v.byteStride || 0;
+      let arr;
+      if (st && st !== k * el) {                                 /* вершины вперемешку: разложить по своим массивам */
+        const o0 = a.byteOffset || 0, src = new A(bin.buffer, off + o0, Math.floor((v.byteLength - o0) / el)), s = st / el;
+        arr = new A(a.count * k);
+        for (let q = 0; q < a.count; q++) for (let c = 0; c < k; c++) arr[q * k + c] = src[q * s + c];
+      } else arr = new A(bin.buffer, off + (a.byteOffset || 0), a.count * k);
+      const out = new T.BufferAttribute(arr, k, !!a.normalized);
+      accs.set(i, out);
+      return out;
+    };
+    const texture = (info, srgb) => {
+      const key = info.index + (srgb ? 's' : 'l') + (info.texCoord || 0) + JSON.stringify(info.extensions || '');
+      if (texs.has(key)) return texs.get(key);
+      const td = J.textures[info.index], webp = td.extensions && td.extensions.EXT_texture_webp, s = (J.samplers || [])[td.sampler] || {};
+      const t = new T.Texture(G.imgs[webp ? webp.source : td.source]);
+      t.flipY = false;
+      t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace;
+      t.wrapS = WRAP[s.wrapS] ?? T.RepeatWrapping;
+      t.wrapT = WRAP[s.wrapT] ?? T.RepeatWrapping;
+      t.magFilter = s.magFilter === 9728 ? T.NearestFilter : T.LinearFilter;
+      t.minFilter = MIN[s.minFilter] ?? T.LinearMipmapLinearFilter;
+      t.anisotropy = 4;                                          /* скаты крыш видны вскользь — без этого черепица мылится */
+      t.channel = info.texCoord || 0;
+      const tt = info.extensions && info.extensions.KHR_texture_transform;
+      if (tt) {
+        if (tt.offset) t.offset.fromArray(tt.offset);
+        if (tt.scale) t.repeat.fromArray(tt.scale);
+        if (tt.rotation) t.rotation = tt.rotation;
+        if (tt.texCoord !== undefined) t.channel = tt.texCoord;
+      }
+      t.needsUpdate = true;
+      keep.push(t);
+      texs.set(key, t);
+      return t;
+    };
+    const material = (i, vcol, noTangents) => {
+      const key = i + ':' + vcol + noTangents;
+      if (mats.has(key)) return mats.get(key);
+      const md = i === undefined ? {} : J.materials[i], pb = md.pbrMetallicRoughness || {}, f = pb.baseColorFactor || [1, 1, 1, 1];
+      const o = {color: new T.Color().setRGB(f[0], f[1], f[2], T.LinearSRGBColorSpace), metalness: pb.metallicFactor ?? 1,
+        roughness: pb.roughnessFactor ?? 1, side: md.doubleSided ? T.DoubleSide : T.FrontSide, vertexColors: vcol};
+      if (pb.baseColorTexture) o.map = texture(pb.baseColorTexture, true);
+      if (pb.metallicRoughnessTexture) o.metalnessMap = o.roughnessMap = texture(pb.metallicRoughnessTexture, false);
+      if (md.normalTexture) {
+        const s = md.normalTexture.scale ?? 1;
+        o.normalMap = texture(md.normalTexture, false);
+        o.normalScale = new T.Vector2(s, noTangents ? -s : s);    /* без касательных three берёт их из производных: ось V — наоборот */
+      }
+      if (md.occlusionTexture) { o.aoMap = texture(md.occlusionTexture, false); o.aoMapIntensity = md.occlusionTexture.strength ?? 1; }
+      if (md.emissiveTexture) o.emissiveMap = texture(md.emissiveTexture, true);
+      if (md.emissiveFactor) {
+        o.emissive = new T.Color().setRGB(md.emissiveFactor[0], md.emissiveFactor[1], md.emissiveFactor[2], T.LinearSRGBColorSpace);
+        const es = md.extensions && md.extensions.KHR_materials_emissive_strength;
+        if (es) o.emissiveIntensity = es.emissiveStrength;
+      }
+      if (md.alphaMode === 'BLEND') Object.assign(o, {transparent: true, opacity: f[3], depthWrite: false});
+      else if (md.alphaMode === 'MASK') Object.assign(o, {alphaTest: md.alphaCutoff ?? 0.5, opacity: f[3]});
+      const m = new T.MeshStandardMaterial(o);
+      m.name = md.name || '';
+      keep.push(m);
+      mats.set(key, m);
+      return m;
+    };
+    const ATTR = {POSITION: 'position', NORMAL: 'normal', TEXCOORD_0: 'uv', TEXCOORD_1: 'uv1', TANGENT: 'tangent', COLOR_0: 'color'};
+    const node = i => {
+      const nd = J.nodes[i], o = new T.Group();
+      o.name = nd.name || '';
+      if (nd.matrix) new T.Matrix4().fromArray(nd.matrix).decompose(o.position, o.quaternion, o.scale);
+      else {
+        if (nd.translation) o.position.fromArray(nd.translation);
+        if (nd.rotation) o.quaternion.fromArray(nd.rotation);
+        if (nd.scale) o.scale.fromArray(nd.scale);
+      }
+      if (nd.mesh !== undefined) J.meshes[nd.mesh].primitives.forEach(p => {
+        if ((p.mode ?? 4) !== 4 || p.attributes.POSITION === undefined) return;   /* точки и линии зданию не нужны */
+        const g = new T.BufferGeometry();
+        Object.entries(ATTR).forEach(([k, n]) => { if (p.attributes[k] !== undefined) g.setAttribute(n, acc(p.attributes[k])); });
+        if (p.indices !== undefined) g.setIndex(acc(p.indices));
+        if (!g.attributes.normal) g.computeVertexNormals();
+        keep.push(g);
+        const mesh = new T.Mesh(g, material(p.material, p.attributes.COLOR_0 !== undefined, p.attributes.TANGENT === undefined));
+        mesh.castShadow = mesh.receiveShadow = true;
+        o.add(mesh);
+      });
+      (nd.children || []).forEach(k => o.add(node(k)));
+      return o;
+    };
+    const kids = new Set((J.nodes || []).flatMap(n => n.children || []));
+    const sc = (J.scenes || [])[J.scene || 0], root = new T.Group();
+    (sc ? sc.nodes : (J.nodes || []).map((n, i) => i).filter(i => !kids.has(i))).forEach(i => root.add(node(i)));
+    return root;
   }
   /* Немецкая слобода на плане (пиксели, примерно): условные дома внутри неё — в европейском духе, снаружи — избы. */
   const SLOBODA = [930, 415, 1020, 365, 1170, 370, 1210, 490, 1215, 720, 1080, 725, 945, 700, 925, 530];
@@ -4382,6 +4618,39 @@ if (!window.L) {
       pierY.set(a.f.id, Y);
       terrFlatten(TER.X, TER.H, ring, Y);
     });
+    /* здания-модели (MODELS): середина и ось — по плану, размер — свой, в метрах; уровень двора — по своей земле вдоль главного
+       фасада (медиана); под зданием — ровная площадка с уклоном цоколя, вокруг на 10 м — плавный переход к своей земле */
+    const placed = [];
+    MODELS.forEach(M => {
+      const data = modelReady(M);
+      if (!data) return;
+      const c = P(M.at[0], M.at[1]), q = P(M.to[0], M.to[1]), l = Math.hypot(q[0] - c[0], q[1] - c[1]) || 1, u = [(q[0] - c[0]) / l, (q[1] - c[1]) / l];
+      const toW = (X, Z) => [c[0] + u[0] * X - u[1] * Z, c[1] + u[1] * X + u[0] * Z];
+      let obj;
+      try { obj = glbObject(T, data, disposables); } catch (e) { console.warn('Модель ' + M.n + ':', e.message); return; }
+      const bb = new T.Box3().setFromObject(obj), box = [bb.min.x - 1.2, bb.max.x + 1.2, bb.min.z - 1.2, bb.max.z + 1.2];
+      if (boxDist([toW(box[0], box[2]), toW(box[1], box[2]), toW(box[1], box[3]), toW(box[0], box[3])]) > (BIRD ? R : 700)) return;
+      const hd = M.d / 2, s = Z => -(M.drop || 0) * Math.min(1, Math.max(0, (hd - Z) / (2 * hd)));
+      let Y0 = 0;
+      if (TER) {
+        const g0 = terrSurface(TER.X, TER.H), hs = [];
+        for (let k = 0; k <= 12; k++) { const p = toW(bb.min.x + (bb.max.x - bb.min.x) * k / 12, hd + 2); hs.push(g0(p[0], p[1])); }
+        Y0 = hs.sort((a, b) => a - b)[6];
+        terrPad(TER.X, TER.H, c, u, box, 10, Z => Y0 + s(Z) + 0.05);   /* на 5 см выше низа цоколя: стены уходят в землю, щели нет */
+      }
+      const walls = modelWalls(obj, [bb.min.x, bb.max.x, bb.min.z, bb.max.z], s);
+      obj.position.set(c[0], Y0, c[1]);
+      obj.rotation.y = Math.atan2(-u[1], u[0]);
+      obj.userData.layer = 'model';
+      obj.traverse(x => { if (x.isMesh) Object.assign(x.userData, {cls: 'building', layer: 'model', model: M.id}); });
+      scene.add(obj);
+      placed.push({M, c, u, toW, Y0, bb: [bb.min.x, bb.max.x, bb.min.z, bb.max.z], obj, walls});
+    });
+    /* точка внутри здания-модели (с запасом pad, м)? */
+    const onModel = (x, z, pad) => placed.some(m => {
+      const dx = x - m.c[0], dz = z - m.c[1], lx = dx * m.u[0] + dz * m.u[1], lz = -dx * m.u[1] + dz * m.u[0];
+      return lx > m.bb[0] - pad && lx < m.bb[1] + pad && lz > m.bb[2] - pad && lz < m.bb[3] + pad;
+    });
     const G = TER ? terrSurface(TER.X, TER.H) : () => 0;
     const upN = (x, z) => {                                        /* нормаль земли в точке */
       if (!TER) return [0, 1, 0];
@@ -4473,6 +4742,11 @@ if (!window.L) {
     }
     const houses = [], mine = [];                                  /* занятые места: [x, z, радиус]; mine — ваши дома */
     const free = (x, z, r) => !houses.some(h => Math.hypot(h[0] - x, h[1] - z) < (h[2] + r) * 0.85);
+    /* здание-модель занимает своё место: цепочка кругов вдоль длинной оси — ни домов, ни деревьев (free проверяет с запасом 0,85) */
+    placed.forEach(m => {
+      const [x0, x1, z0, z1] = m.bb, k = Math.max(1, Math.ceil((x1 - x0) / 8)), r = ((z1 - z0) / 2 + 1) / 0.85 + 2;
+      for (let i = 0; i <= k; i++) { const p = m.toW(x0 + (x1 - x0) * i / k, (z0 + z1) / 2); houses.push([p[0], p[1], r]); }
+    });
     /* на улице (с запасом pad) домов и деревьев не ставим */
     const segD = (x, z, a, b) => {
       const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
@@ -4481,6 +4755,7 @@ if (!window.L) {
     const onRoad = (x, z, pad) => roads.some(r => r.pts.some((p, i) => i > 0 && segD(x, z, r.pts[i - 1], p) < r.w / 2 + pad));
     const insideArea = (a, x, z) => inPoly(a.rings[0], x, z) && !a.rings.slice(1).concat(a.cut).some(h => inPoly(h, x, z));
     const B = batcher(), trees = [], fences = [];
+    placed.forEach(m => m.walls.forEach(([x0, x1, z0, z1]) => B.blocks.push([m.toW(x0, z0), m.toW(x1, z0), m.toW(x1, z1), m.toW(x0, z1)])));   /* в здание не войти */
     let plantCrops = () => {};
     /* Огород с культурой: гряды вдоль запада—востока с шагом рядов культуры; растения — ниже, у вас под ногами (plantCrops). */
     const CROP3 = {peas: {row: 0.9, step: 0.45}, potato: {row: 0.7, step: 0.35}, cabbage: {row: 0.6, step: 0.5}, tomato: {row: 0.8, step: 0.5}, cucumber: {row: 1, step: 0.45},
@@ -4986,6 +5261,7 @@ if (!window.L) {
     }
     /* Что где стоит — для подсказки модели: дома с видом, точки по краям садов, лугов, огородов и воды, речки по руслу. */
     const feats = spans.filter(sp => sp.feat).map(sp => sp.feat).concat(brFeats), sample = (ring, n) => ring.filter((p, i) => i % Math.max(1, Math.ceil(ring.length / n)) === 0);
+    placed.forEach(m => (m.M.feats || [0]).forEach(X => { const p = m.toW(X, 0); feats.push({t: 'm:' + m.M.id, x: p[0], z: p[1]}); }));
     areas.forEach(a => {
       const k = a.f.k;
       if (!'gplomw'.includes(k) || boxDist(a.rings[0]) > 700) return;
@@ -5104,9 +5380,11 @@ if (!window.L) {
         }
       }
     };
-    areas.filter(a => a.f.k === 'b' && boxDist(a.rings[0]) < NEAR)
+    /* участок, середина которого внутри здания-модели, — это само здание на плане: условных домов в нём нет */
+    const underModel = a => placed.length > 0 && onModel(...a.rings[0].reduce((s, p, i, r) => [s[0] + p[0] / r.length, s[1] + p[1] / r.length], [0, 0]), 0);
+    areas.filter(a => a.f.k === 'b' && boxDist(a.rings[0]) < NEAR && !underModel(a))
       .forEach(a => placeAlong(a, {w: [8, 12], d: [5, 10], gap: [0.5, 2], set: 0.3, fl: [1, 1, 2], clear: 0}));
-    areas.filter(a => a.f.k === 'v' && boxDist(a.rings[0]) < NEAR)
+    areas.filter(a => a.f.k === 'v' && boxDist(a.rings[0]) < NEAR && !underModel(a))
       .forEach(a => placeAlong(a, {w: [7, 11], d: [6, 8], gap: [14, 28], set: 3, fl: [1, 1, 2], barns: true, clear: 12, vary: true}));
 
     /* Церкви — по вере (выбор у участка «Церковь» в разметке), алтарём на восток (+x). Маленький контур — это само здание: строим его,
@@ -5572,9 +5850,11 @@ if (!window.L) {
       const gaps = (extra || []).map(([a0, a1]) => [a0 / len, a1 / len]);
       /* в воде забора нет — проём до кромки: в русле речки и в глубине участка «Вода» (дальше 0,6 м от его края,
          чтобы забор по общей с прудом границе остался) */
-      if (!AR) for (let d = 0.25; d < len; d += 0.5) {
+      if (!AR || placed.length) for (let d = 0.25; d < len; d += 0.5) {
         const x = p[0] + (q[0] - p[0]) * d / len, z = p[1] + (q[1] - p[1]) * d / len;
-        if (inStream(x, z, null, -0.3) || deepWater(x, z, 0.6) || (decks.length && onDeck(x, z, -0.6))) gaps.push([(d - 0.9) / len, (d + 0.9) / len]);
+        if ((!AR && (inStream(x, z, null, -0.3) || deepWater(x, z, 0.6) || (decks.length && onDeck(x, z, -0.6)))) || (placed.length && onModel(x, z, 0.5))) {
+          gaps.push([(d - 0.9) / len, (d + 0.9) / len]);                    /* и сквозь здание-модель забор не идёт */
+        }
       }
       cuts.forEach(([a, b, hw]) => {
         const rx = q[0] - p[0], rz = q[1] - p[1], sx = b[0] - a[0], sz = b[1] - a[1], den = rx * sz - rz * sx;
@@ -6029,6 +6309,7 @@ if (!window.L) {
           const a = r() * Math.PI * 2, d = 0.6 + Math.pow(r(), 0.65) * 45, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, k = M.idx(x, z);
           if (k < 0) continue;
           if ((spans.length || decks.length) && deckY(x, z, true) > -Infinity) continue;   /* под мостом и причалом трава не торчит сквозь настил */
+          if (placed.length && onModel(x, z, 0.3)) continue;                              /* и в проездах дворца */
           if (dams.length && damY(x, z) > G(x, z) - 0.1) continue;                        /* и сквозь плотину */
           const gy = G(x, z);
           if (TER) { const lv = levelAt(x, z); if (!isNaN(lv) && gy < lv + 0.02) continue; }   /* и не растёт из воды */
@@ -6221,7 +6502,7 @@ if (!window.L) {
       return d - G(x, z) > 0.2 && !(d < lv) ? 'dam' : false;      /* откос под водой — ещё не на плотине */
     };
     return {scene, disposables, follow, sunSpan, feats, groundAt, areaAt, toLL, fromLL: local, plant, blocks: B.blocks, deckAt, roadAt, groundY: G, onBridge,
-      stats: {houses: houses.length, mine: mine.length, trees: trees.length, fences: fences.length, areas: areas.length}};
+      models: placed, stats: {houses: houses.length, mine: mine.length, trees: trees.length, fences: fences.length, areas: areas.length, models: placed.length}};
   }
 
   /* Куда смотреть, попав в 3D с карты: в сторону, где рядом больше всего домов (ближние и церкви весят больше); никого — на север. */
@@ -6367,7 +6648,7 @@ if (!window.L) {
     miniBig(!mini.el.classList.contains('big'));
   });
 
-  let demWarned = false;
+  let demWarned = false, modelWarned = false;
   function open3D(view, opts) {
     const isAR = !!(opts && opts.ar), isGPS = !!(opts && opts.gps), isBird = !!(opts && opts.bird);
     if (v3.ctx) close3D();
@@ -6381,10 +6662,20 @@ if (!window.L) {
     v3.el.classList.toggle('bird', isBird);
     threeLoad = threeLoad || import(THREE_URL);
     const relief = !isAR && !new URLSearchParams(location.search).has('flat') ? demLoad() : null;
-    Promise.all([threeLoad, loadLayer(), relief]).then(([T, , dem]) => {
+    /* здания-модели рядом — ждём их до 15 с; не успели — сцена строится без них, а файл догружается (в следующий раз будет) */
+    const want = modelsNear(view.p, isBird).filter(M => !modelReady(M));
+    if (want.length) $('#v3dLoad').textContent = want.length === 1 ? 'Загружаю ' + want[0].n + '…' : 'Загружаю модели зданий…';
+    const models = want.length ? Promise.race([Promise.all(want.map(modelLoad)), new Promise(ok => setTimeout(ok, 15000))]) : null;
+    Promise.all([threeLoad, loadLayer(), relief, models]).then(([T, , dem]) => {
       if (v3.view !== view) return;
+      $('#v3dLoad').textContent = 'Строю макет…';
       /* предупредить один раз — вместе с подсказкой, которую покажет start3D (иначе она его сразу перекроет) */
       if (relief && !dem && !demWarned) { demWarned = true; v3.reliefNote = 'Настоящие высоты не загрузились — земля пока условная. Откройте 3D ещё раз, когда будет интернет.'; }
+      const late = want.filter(M => !modelReady(M));
+      if (late.length && !modelWarned) {
+        modelWarned = true;
+        v3.reliefNote = (v3.reliefNote ? v3.reliefNote + '<br><br>' : '') + late.map(M => M.n).join(', ') + ' в 3D пока не загрузился — откройте 3D ещё раз чуть позже.';
+      }
       setTimeout(() => { if (v3.view === view && !v3.ctx) start3D(T, view, opts); }, 30);    /* сначала показать «Строю макет…» */
     }).catch(() => {
       threeLoad = null;
@@ -7059,6 +7350,11 @@ if (!window.L) {
       if (f.vary) (names[side].vary = names[side].vary || new Set()).add(t);
       count[side][t] = (count[side][t] || 0) + 1;
     });
+    const modelSide = {};                                          /* здание-модель — в одной строке: впереди, если оно впереди, иначе где ближе */
+    MODELS.forEach(M => {
+      const t = 'm:' + M.id, at = ['ahead', 'left', 'right'].filter(k => near[k][t] !== undefined);
+      if (at.length) modelSide[M.id] = at[0] === 'ahead' ? 'ahead' : at.sort((a, b) => near[a][t] - near[b][t])[0];
+    });
     const far = d => d < 30 ? ' close by' : d > 160 ? ' in the distance' : '';
     const list = xs => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
     const line = side => {
@@ -7071,6 +7367,7 @@ if (!window.L) {
         if (seen(WOODEN[types[t].walls] ? 'house' : 'building', 0.004)) add(n[t], typeEn(types[t], k[t] > 1, loose) + far(n[t]));
       });
       if (seen('building', 0.004) && n.church !== undefined) add(n.church, (names[side].church || FAITH_EN['']) + far(n.church));
+      MODELS.forEach(M => { if (M.ai && modelSide[M.id] === side && seen('building', 0.004)) add(n['m:' + M.id], M.ai + far(n['m:' + M.id])); });
       if (seen('house', 0.002) && n.market !== undefined) {
         add(n.market, 'a busy market: rows of small wooden stalls with plank roofs and canvas awnings, goods on the counters, barrels, sacks, crates and carts' + far(n.market));
       }
@@ -7416,6 +7713,7 @@ if (!window.L) {
     if (!c || !T || !view || !c.bird) return;
     const b = c.bird.state(), ll = c.toLL(b.tx, b.tz), pl = warp.toPlan(ll[0], ll[1]);
     if (!pl) return;
+    modelsNear(pl, true).forEach(modelLoad);
     $('#v3dLoad').textContent = 'Достраиваю слободу…';
     $('#v3dLoad').hidden = false;
     setTimeout(() => {
@@ -7450,6 +7748,7 @@ if (!window.L) {
     const c = v3.ctx, T = v3.T, view = v3.view;
     if (!c || !T || !view || arState.on) return;
     const w = c.where(), pl = warp.toPlan(w.ll[0], w.ll[1]);
+    if (pl) modelsNear(pl, false).forEach(modelLoad);             /* подошли к зданию-модели — начать грузить: будет в следующей сцене */
     $('#v3dLoad').textContent = 'Достраиваю слободу…';
     $('#v3dLoad').hidden = false;
     setTimeout(() => {
@@ -7465,6 +7764,7 @@ if (!window.L) {
     a.rebuilding = false;
     if (!a.on || !v3.ctx || !v3.T || !a.fix) return;
     const pl = warp.toPlan(a.fix.lat, a.fix.lon), view = {id: 'ar', n: '', p: [pl[0], pl[1]], az: 0};
+    modelsNear(view.p, false).forEach(modelLoad);
     v3.ctx.stop();
     v3.ctx = null;
     v3.view = view;
@@ -9749,6 +10049,10 @@ if (!window.L) {
     else if (act === 'esave') saveEditsFile();
     else if (act === 'eshare') navigator.share({title: 'Разметка плана 1739 года', text: editsText(edits)}).catch(() => {});
     else if (act === 'ereset') resetEdits(b);
+    else if (act === 'place3d') {                                     /* место со своим видом в 3D (дворец — со двора) */
+      const p = PLACES.find(x => x.id === b.dataset.place), M = p && p.v3 && MODELS.find(m => m.id === p.v3.model);
+      if (M) { const v = modelView(M, p.v3.at[0], p.v3.at[1]); closeSheet(); open3D({id: 'tap', n: p.name, p: v.p, az: v.az, pt: p.v3.pt || 0}); }
+    }
   });
   $('#sheetClose').addEventListener('click', closeSheet);
   $('#btnList').addEventListener('click', openList);
