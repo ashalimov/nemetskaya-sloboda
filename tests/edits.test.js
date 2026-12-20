@@ -308,6 +308,18 @@ test('a plank walkway may bend: several points survive cleaning, merging and bak
   assert(file.bridges.some(b => b.t === 'planks' && b.p.length > 4), 'the layer has a bent walkway');
 });
 
+test('a dam: a line of several points like a walkway; it survives cleaning, merging and baking, and has no arches', () => {
+  const line = [833, 939, 870, 896, 920, 850, 950, 821.5];
+  const e = L.cleanEdits({layer1739edits: 1, br: [{id: 'bd1', t: 'dam', n: 3, p: line}, {id: 'bd2', t: 'dam', p: [900, 600, 910, 600]}]}, file);
+  assert.deepStrictEqual(e.br.map(b => [b.id, b.t, b.p.length / 2, b.n]), [['bd1', 'dam', 4, undefined], ['bd2', 'dam', 2, undefined]]);
+  const baked = applyEdits(JSON.parse(JSON.stringify(raw)), e), file2 = L.parseLayerFile(baked);
+  assert.deepStrictEqual(baked.br.find(b => b[0] === 'bd1'), ['bd1', 'dam', line.map(x => Math.round(x * 2))]);
+  assert.deepStrictEqual(file2.bridges.find(b => b.id === 'bd1').p, line);
+  assert.strictEqual(file2.bridges.find(b => b.id === 'bd1').n, 0);
+  assert.strictEqual(L.editsCount(L.cleanEdits(e, file2)), 0);
+  assert.strictEqual(file.bridges.find(b => b.id === 'bzavod1').t, 'dam', 'the long line over the backwater is a dam');
+});
+
 test('gone: what merged or went away while baking does not come back from a browser\'s old edits', () => {
   const f = L.parseLayerFile({q: 2, f: [], br: [['bkeep', 'planks', [1800, 1200, 1840, 1200, 1860, 1220]]], gone: ['bgone']});
   assert.deepStrictEqual(f.gone, ['bgone']);

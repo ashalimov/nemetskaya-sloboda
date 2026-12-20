@@ -770,11 +770,11 @@ const cleanMix = m => Array.isArray(m) ? [...new Set(m.filter(typeIdOk))].slice(
 /* Дорога (улица): земля — проселок, брусчатка, доски поперёк. Что растёт на огороде (пусто — как обычно, просто грядки).
    Мост — два конца в пикселях плана: каменный (арок столько, сколько сказано; 0 — по длине моста), бревенчатый на срубах,
    деревянный перекидной — горбом над водой, настил — ровные доски низко над ручьём. */
-const ROADS = ['earth', 'stone', 'planks'], CROPS = ['peas', 'potato', 'cabbage', 'tomato', 'cucumber', 'herbs'], BRIDGES = ['stone', 'log', 'hump', 'planks'];
+const ROADS = ['earth', 'stone', 'planks'], CROPS = ['peas', 'potato', 'cabbage', 'tomato', 'cucumber', 'herbs'], BRIDGES = ['stone', 'log', 'hump', 'planks', 'dam'];
 const ARCHES_MAX = 7;
-/* у настила точек — от двух до BRIDGE_PTS (настил над заводью идёт с изгибами), у остальных мостов — два конца */
-const BRIDGE_PTS = 60;
-const bridgePtsOk = (t, p) => okRing(p, 2) && (t === 'planks' ? p.length <= 2 * BRIDGE_PTS : p.length === 4);
+/* у настила и плотины точек — от двух до BRIDGE_PTS (идут с изгибами), у остальных мостов — два конца */
+const BRIDGE_PTS = 60, BRIDGE_BENDY = ['planks', 'dam'];
+const bridgePtsOk = (t, p) => okRing(p, 2) && (BRIDGE_BENDY.includes(t) ? p.length <= 2 * BRIDGE_PTS : p.length === 4);
 const cleanArches = (t, n) => { const k = Math.round(Number(n)); return t === 'stone' && k >= 1 && k <= ARCHES_MAX ? k : 0; };
 const cleanRoad = r => ROADS.includes(r) ? r : 'earth';
 const cleanCrop = c => CROPS.includes(c) ? c : '';
@@ -1927,11 +1927,12 @@ if (!window.L) {
   const FAITH_RU = {'': 'Православный храм', lutheran: 'Лютеранская кирха', catholic: 'Католический костёл', reformed: 'Реформатская церковь'};
   const TRADE_GEN = {barber: 'цирюльников', tanner: 'кожевников', jeweler: 'ювелиров', vintner: 'виноделов', weaver: 'ткачей', baker: 'пекарей', smith: 'кузнецов',
     shoemaker: 'сапожников', tailor: 'портных', apothecary: 'аптекарей', cooper: 'бондарей'};
-  const BRIDGE_CHIP = {stone: 'Каменный', log: 'Бревенчатый', hump: 'Перекидной', planks: 'Настил'};
-  const BRIDGE_RU = {stone: 'Каменный мост', log: 'Бревенчатый мост', hump: 'Деревянный перекидной мост', planks: 'Настил из досок'};
+  const BRIDGE_CHIP = {stone: 'Каменный', log: 'Бревенчатый', hump: 'Перекидной', planks: 'Настил', dam: 'Плотина'};
+  const BRIDGE_RU = {stone: 'Каменный мост', log: 'Бревенчатый мост', hump: 'Деревянный перекидной мост', planks: 'Настил из досок', dam: 'Земляная плотина'};
   const archesRu = n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'арка' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'арки' : 'арок');
   const bridgeName = b => BRIDGE_RU[b.t] + (b.t === 'stone' && b.n ? ', ' + archesRu(b.n) : '');
-  const BRIDGE_2D = {stone: '#8c877d', log: '#7a5534', hump: '#9a6a3a', planks: '#b98a57'};
+  const BRIDGE_2D = {stone: '#8c877d', log: '#7a5534', hump: '#9a6a3a', planks: '#b98a57', dam: '#7f8c4f'};
+  const placedRu = b => b.t === 'dam' ? 'поставлена' : 'поставлен';
   /* линия моста на карте: два конца, у настила — и изгибы */
   const bridgeLine = b => { const out = []; for (let i = 0; i < b.p.length; i += 2) out.push(warp.toMap(b.p[i], b.p[i + 1])); return out; };
   const bridgeLen = b => { const ll = bridgeLine(b); let d = 0; for (let i = 1; i < ll.length; i++) d += L.latLng(ll[i - 1]).distanceTo(ll[i]); return d; };
@@ -2052,6 +2053,12 @@ if (!window.L) {
     });
     merged.bridges.forEach(b => {
       const ll = bridgeLine(b), n = ll.length, o = {renderer: layerRenderer, interactive: false, lineCap: 'butt', lineJoin: 'round'};
+      if (b.t === 'dam') {                                         /* плотина — широкая насыпь, по гребню — дорога */
+        items.push(L.polyline(ll, Object.assign({}, o, {color: '#3a3a28', weight: 13, opacity: 0.8, lineCap: 'round'})),
+          L.polyline(ll, Object.assign({}, o, {color: BRIDGE_2D.dam, weight: 9, opacity: 1, lineCap: 'round'})),
+          L.polyline(ll, Object.assign({}, o, {color: '#e2d3a8', weight: 2, opacity: 0.9, dashArray: '5 5'})));
+        return;
+      }
       items.push(L.polyline(ll, Object.assign({color: '#2b2622', weight: 10, opacity: 0.85}, o)),
         L.polyline(ll, Object.assign({color: BRIDGE_2D[b.t], weight: 6, opacity: 1}, o)));
       [[ll[0], bearing(ll[1], ll[0])], [ll[n - 1], bearing(ll[n - 2], ll[n - 1])]].forEach(([p, out]) => [-1, 1].forEach(sg => {   /* крыло: от края моста наружу, под 45° от оси */
@@ -2238,7 +2245,7 @@ if (!window.L) {
       const f = vw || br || c || s ? null : areaAt(x, y);
       let html;
       if (br) {
-        html = '<b>' + bridgeName(br) + '</b> <span class="m">· ' + Math.round(bridgeLen(br)) + ' м</span><small>Поставлен вручную</small>';
+        html = '<b>' + bridgeName(br) + '</b> <span class="m">· ' + Math.round(bridgeLen(br)) + ' м</span><small>' + (br.t === 'dam' ? 'Поставлена' : 'Поставлен') + ' вручную</small>';
       } else if (vw) {
         html = '<b>Точка обзора' + (vw.n ? ' «' + esc(vw.n) + '»' : '') + '</b> <span class="m">· смотрит на ' + compass(vw.az) + '</span>' +
           '<br><button type="button" class="lnk" data-view="' + esc(vw.id) + '">Посмотреть в 3D</button>' +
@@ -3170,6 +3177,15 @@ if (!window.L) {
       }
       out.gravel = {map: tex(p.c, 1, 1), normal: tex(relief(p, 10), 1, 1, false), ns: 0.6};
     }
+    /* дёрн на откосах плотины: трава пятнами и кочками, плитка 2 × 2 м; светлый — цвет даёт оттенок */
+    {
+      const p = pix(128, 128, (x, y) => {
+        const n1 = tn(x, y, 16, 16, 91, 128, 128), n2 = tn(x, y, 5, 5, 92, 128, 128), n3 = tn(x, y, 2, 2, 93, 128, 128);
+        const v = 0.7 + 0.14 * n1 + 0.1 * n2 + 0.06 * n3;
+        return [v * (0.94 + 0.06 * n2), v, v * (0.9 - 0.08 * n1), 1, 0.35 * n2 + 0.25 * n3];
+      });
+      out.turf = {map: tex(p.c, 2, 2), normal: tex(relief(p, 9), 2, 2, false), ns: 0.7};
+    }
     /* вывески мастеров: железные доски 4 × 3 в одной картинке, на каждой — знак ремесла (порядок — как в TRADES) */
     {
       const S = 128, c = cv(S * 4, S * 3), g = c.getContext('2d');
@@ -3311,7 +3327,7 @@ if (!window.L) {
       'door:double': ['door2', 0.75], 'door:gate': ['gate', 0.85], barge: ['barge', 0.75, 'cut'],
       'deck:cobbles': ['cobbles', 0.88], 'deck:planks': ['planks', 0.85], 'deck:logs': ['logs', 0.9], masonry: ['stone', 0.95], logs: ['logs', 0.9],
       picket: ['picket', 0.85, 'cut'], flowerbed: ['flowerbed', 0.95], gravel: ['gravel', 0.95], sign: ['signs', 0.5, 'cut'], iron: ['wood', 0.55],
-      cloth: ['plaster', 0.97]
+      cloth: ['plaster', 0.97], 'dam:turf': ['turf', 0.97], 'dam:track': ['ruts', 0.95]
     };
     return (part, ghost) => {
       const key = (ghost ? 'g:' : '') + part;
@@ -4532,6 +4548,100 @@ if (!window.L) {
     const joints = [], brFeats = [], brXZ = new Map((merged.bridges || []).map(o => [o, ringXZ(o.p)]));
     /* конец настила на другом мосту или настиле (так сходятся настилы над заводью): не опускается к воде, а заходит на тот мост */
     const onOtherBridge = (b, p) => (merged.bridges || []).some(o => o !== b && brXZ.get(o).some((q, i, A) => i > 0 && segD(p[0], p[1], A[i - 1], q) < (BR3[o.t] || BR3.log).w / 2 + 0.3));
+    /* Плотина: земляная насыпь по линии (точек — две и больше). Гребень шириной DAM.cw — дорога с колеёй — на DAM.fb м над водой
+       рядом (на суше — на 0,3 м над землёй), ровный: ямки до 40 м засыпаны прямо. Откосы 1 : DAM.k в дёрне — до земли или дна.
+       Конец на суше сходит к земле спуском 1 : 3; конец на другом мосту уходит под мост откосом, а мост ложится на гребень.
+       По плотине ходят (damY — в deckAt), на неё ложатся концы мостов и настилов. */
+    const DAM = {cw: 4.4, fb: 1.2, k: 2}, dams = [], damCuts = [];
+    const damY = (x, z) => { let y = -Infinity; for (const d of dams) { const v = d.at(x, z); if (v > y) y = v; } return y; };
+    const damBuild = b => {
+      const Q = [];
+      brXZ.get(b).forEach(p => { const q = Q[Q.length - 1]; if (!q || Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.3) Q.push(p); });
+      if (Q.length < 2 || boxDist(Q) > NEAR) return;
+      const j0 = onOtherBridge(b, Q[0]), j1 = onOtherBridge(b, Q[Q.length - 1]), ext = (DAM.fb + 1.2) * DAM.k;
+      const stretch = (p, q) => { const l = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1; return [p[0] + (p[0] - q[0]) / l * ext, p[1] + (p[1] - q[1]) / l * ext]; };
+      if (j0) Q[0] = stretch(Q[0], Q[1]);
+      if (j1) Q[Q.length - 1] = stretch(Q[Q.length - 1], Q[Q.length - 2]);
+      const S = [0];
+      for (let i = 1; i < Q.length; i++) S.push(S[i - 1] + Math.hypot(Q[i][0] - Q[i - 1][0], Q[i][1] - Q[i - 1][1]));
+      const Lt = S[S.length - 1], last = Q.length - 2;
+      if (Lt < 2) return;
+      const seg = s => { let i = 0; while (i < last && S[i + 1] < s) i++; return i; };
+      const at = s => { const i = seg(s), t = (s - S[i]) / (S[i + 1] - S[i]); return [Q[i][0] + (Q[i + 1][0] - Q[i][0]) * t, Q[i][1] + (Q[i + 1][1] - Q[i][1]) * t]; };
+      /* через 1 м: земля или дно под гребнем и где должен быть гребень */
+      const ns = Math.max(3, Math.ceil(Lt) + 1), ds = Lt / (ns - 1), gr = new Float64Array(ns), D = new Float64Array(ns);
+      for (let k = 0; k < ns; k++) {
+        const [x, z] = at(k * ds), w = wet(x, z), lv = TER ? levelAt(x, z) : w ? 0 : NaN;
+        gr[k] = TER ? G(x, z) : w ? -0.3 : 0;
+        D[k] = Math.max(gr[k] + 0.3, isNaN(lv) ? -Infinity : lv + DAM.fb);
+      }
+      const m = Math.max(2, Math.round(40 / ds)), tg = D.slice();
+      for (let a = 0; a < ns; a++) for (let c = a + 2; c <= Math.min(ns - 1, a + m); c++) {   /* ровный гребень: хорды до 40 м */
+        const k1 = (tg[c] - tg[a]) / (c - a);
+        for (let k = a + 1; k < c; k++) { const y = tg[a] + k1 * (k - a); if (y > D[k]) D[k] = y; }
+      }
+      for (let k = 0; k < ns; k++) {                                /* концы: на суше — спуск 1 : 3, под мостом — откос 1 : k */
+        const s0 = k * ds;
+        D[k] = Math.min(D[k], gr[0] + 0.05 + s0 / (j0 ? DAM.k : 3), gr[ns - 1] + 0.05 + (Lt - s0) / (j1 ? DAM.k : 3));
+      }
+      const crest = s0 => { const u = Math.max(0, Math.min(ns - 1, s0 / ds)), k = Math.min(ns - 2, Math.floor(u)), f = u - k; return D[k] + (D[k + 1] - D[k]) * f; };
+      let dTop = -Infinity, gLow = Infinity, bx0 = Infinity, bz0 = Infinity, bx1 = -Infinity, bz1 = -Infinity;
+      for (let k = 0; k < ns; k++) { dTop = Math.max(dTop, D[k]); gLow = Math.min(gLow, gr[k]); }
+      Q.forEach(p => { bx0 = Math.min(bx0, p[0]); bx1 = Math.max(bx1, p[0]); bz0 = Math.min(bz0, p[1]); bz1 = Math.max(bz1, p[1]); });
+      const reach = DAM.cw / 2 + (dTop - gLow + 0.5) * DAM.k;
+      dams.push({at: (x, z) => {                                      /* верх насыпи над точкой (−∞ — не над ней) */
+        if (x < bx0 - reach || x > bx1 + reach || z < bz0 - reach || z > bz1 + reach) return -Infinity;
+        let best = Infinity, bs = 0;
+        for (let i = 0; i <= last; i++) {
+          const a = Q[i], c = Q[i + 1], dx = c[0] - a[0], dz = c[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)));
+          const d = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
+          if (d < best) { best = d; bs = S[i] + t * (S[i + 1] - S[i]); }
+        }
+        return best > reach ? -Infinity : crest(bs) - Math.max(0, best - DAM.cw / 2) / DAM.k;
+      }});
+      /* насыпь: поперечники через ~1,5 м и на изгибах (там — по биссектрисе, шире на изгиб), гребень — дорога, откосы — дёрн */
+      const dir = i => [(Q[i + 1][0] - Q[i][0]) / (S[i + 1] - S[i]), (Q[i + 1][1] - Q[i][1]) / (S[i + 1] - S[i])];
+      const secs = [];
+      for (let i = 0; i <= last; i++) {
+        const n = Math.max(1, Math.ceil((S[i + 1] - S[i]) / 1.5));
+        for (let j = i ? 1 : 0; j <= n; j++) {
+          const s0 = S[i] + (S[i + 1] - S[i]) * j / n, p = at(s0), vtx = j === n && i < last;
+          let u = dir(i), mf = 1;
+          if (vtx) {
+            const v = dir(i + 1), bl = Math.hypot(u[0] + v[0], u[1] + v[1]);
+            if (bl > 1e-3) { const c = (u[0] * v[0] + u[1] * v[1] + 1) / 2; mf = 1 / Math.max(0.5, Math.sqrt(Math.max(0, c))); u = [(u[0] + v[0]) / bl, (u[1] + v[1]) / bl]; }
+          }
+          secs.push({s: s0, p, n: [-u[1] * mf, u[0] * mf], c: crest(s0)});
+        }
+      }
+      const foot = (sec, sg) => {                                     /* подошва откоса: где он встречает землю или дно */
+        let b = TER ? gr[Math.round(sec.s / ds)] : wet(sec.p[0], sec.p[1]) ? -0.3 : 0;
+        for (let it = 0; it < 2 && TER; it++) {
+          const w = DAM.cw / 2 + Math.max(0, sec.c - b) * DAM.k;
+          b = Math.min(b, G(sec.p[0] + sec.n[0] * sg * w, sec.p[1] + sec.n[1] * sg * w));
+        }
+        b -= TER ? 0.25 : 0;
+        return [DAM.cw / 2 + Math.max(0, sec.c - b) * DAM.k, b];
+      };
+      const P3 = (sec, l, y) => [sec.p[0] + sec.n[0] * l, y, sec.p[1] + sec.n[1] * l];
+      const key = part => (part === 'dam:track' ? 'road|' : 'grass|') + part, hc = DAM.cw / 2;
+      B.setLift(0);
+      for (let i = 0; i + 1 < secs.length; i++) {
+        const a = secs[i], c = secs[i + 1];
+        if (a.c - gr[Math.round(a.s / ds)] < 0.02 && c.c - gr[Math.round(c.s / ds)] < 0.02) continue;
+        B.setTint(lin('#6a5440'));
+        B.quad(key('dam:track'), P3(a, hc, a.c), P3(c, hc, c.c), P3(c, -hc, c.c), P3(a, -hc, a.c), [a.s, 3.5 + hc], [c.s, 3.5 + hc], [c.s, 3.5 - hc], [a.s, 3.5 - hc]);
+        B.setTint(lin('#87a650'));
+        for (const sg of [1, -1]) {
+          const [wa, ba] = foot(a, sg), [wc, bc] = foot(c, sg), la = Math.hypot(wa - hc, a.c - ba), lc = Math.hypot(wc - hc, c.c - bc);
+          B.quad(key('dam:turf'), P3(a, sg * hc, a.c), P3(c, sg * hc, c.c), P3(c, sg * wc, bc), P3(a, sg * wa, ba), [a.s, 0], [c.s, 0], [c.s, lc], [a.s, la]);
+        }
+      }
+      for (let s0 = 0; s0 <= Lt; s0 += 3) { const p = at(s0); houses.push([p[0], p[1], hc + 2]); }
+      for (let i = 0; i <= last; i++) damCuts.push([Q[i], Q[i + 1], hc + 1]);
+      for (let s0 = Math.min(Lt / 2, 10); s0 <= Lt; s0 += 20) { const p = at(s0); brFeats.push({t: 'dam', x: p[0], z: p[1]}); }
+    };
+    const groundOrDam = (x, z) => Math.max(G(x, z), damY(x, z));
     const walkway = b => {
       const o = BR3.planks, W = o.w, Q = [];
       brXZ.get(b).forEach(p => { const q = Q[Q.length - 1]; if (!q || Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.3) Q.push(p); });
@@ -4547,15 +4657,17 @@ if (!window.L) {
       const seg = s => { let i = 0; while (i < last && S[i + 1] < s) i++; return i; };
       const at = s => { const i = seg(s), t = (s - S[i]) / (S[i + 1] - S[i]); return [Q[i][0] + (Q[i + 1][0] - Q[i][0]) * t, Q[i][1] + (Q[i + 1][1] - Q[i][1]) * t]; };
       /* через 0,5 м: поверхность (земля, над водой — вода) и основание свай (земля или дно) */
-      const ns = Math.max(3, Math.ceil(Lt / 0.5) + 1), ds = Lt / (ns - 1), surf = new Float64Array(ns), bot = new Float64Array(ns);
+      const ns = Math.max(3, Math.ceil(Lt / 0.5) + 1), ds = Lt / (ns - 1), surf = new Float64Array(ns), bot = new Float64Array(ns), cl = new Float64Array(ns).fill(0.3);
       for (let k = 0; k < ns; k++) {
         const [x, z] = at(k * ds);
-        if (TER) { const g = G(x, z), lv = levelAt(x, z); bot[k] = g; surf[k] = isNaN(lv) ? g : Math.max(g, lv + 0.1); }
-        else { bot[k] = wet(x, z) ? -0.3 : 0; surf[k] = 0; }
+        const gd = damY(x, z), g0 = TER ? G(x, z) : 0;               /* на плотине доски лежат прямо на её гребне */
+        if (gd > g0 + 0.05) cl[k] = 0.06;
+        if (TER) { const g = Math.max(g0, gd), lv = levelAt(x, z); bot[k] = g; surf[k] = isNaN(lv) || gd > lv ? g : Math.max(g, lv + 0.1); }
+        else { bot[k] = gd > -Infinity ? Math.max(0, gd) : wet(x, z) ? -0.3 : 0; surf[k] = Math.max(0, gd); }
       }
       /* у каждого настила — свой сдвиг до 3 см: где два настила сходятся, доски не мерцают одна сквозь другую */
       const off = [...b.id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % 4 * 0.01;
-      const m = Math.max(2, Math.round(12 / ds)), D = surf.map(v => v + 0.3 + off), tg = D.slice();
+      const m = Math.max(2, Math.round(12 / ds)), D = surf.map((v, k) => v + cl[k] + off), tg = D.slice();
       for (let a = 0; a < ns; a++) for (let c = a + 2; c <= Math.min(ns - 1, a + m); c++) {   /* хорды до 12 м */
         const k1 = (tg[c] - tg[a]) / (c - a);
         for (let k = a + 1; k < c; k++) { const y = tg[a] + k1 * (k - a); if (y > D[k]) D[k] = y; }
@@ -4620,7 +4732,9 @@ if (!window.L) {
       const long = Lt > 25 || Q.length > 2;
       for (let s = Math.min(Lt / 2, 10); s <= Lt; s += 20) { const p = at(s); brFeats.push({t: 'bridge', b: 'planks', n: 0, long, x: p[0], z: p[1]}); }
     };
+    (merged.bridges || []).filter(b => b.t === 'dam').forEach(damBuild);   /* плотины — первыми: на них ложатся мосты */
     if (merged.bridges) merged.bridges.forEach(b => {
+      if (b.t === 'dam') return;
       if (b.t === 'planks') { walkway(b); return; }
       const P = ringXZ(b.p), A = P[0], Z = P[1], L = Math.hypot(Z[0] - A[0], Z[1] - A[1]);
       if (L < 1 || boxDist(P) > NEAR) return;
@@ -4628,10 +4742,10 @@ if (!window.L) {
       const u = [(Z[0] - A[0]) / L, (Z[1] - A[1]) / L], n = [-u[1], u[0]];
       /* с рельефом мост лежит на «пандусе» от земли у одного конца до земли у другого (конец в воде — над водой); все высоты
          ниже — от пандуса, опоры — до земли (под водой — до дна) */
-      const endY = p => { const lv = levelAt(p[0], p[1]); return Math.max(G(p[0], p[1]), isNaN(lv) ? -Infinity : lv + 0.15); };
-      const gA = TER ? endY(A) : 0, gZ = TER ? endY(Z) : 0, ramp = l => gA + (gZ - gA) * Math.max(0, Math.min(1, l / L));
+      const endY = p => { const lv = levelAt(p[0], p[1]); return Math.max(G(p[0], p[1]), damY(p[0], p[1]), isNaN(lv) ? -Infinity : lv + 0.15); };   /* конец на плотине — на её гребне */
+      const gA = TER ? endY(A) : Math.max(0, damY(A[0], A[1])), gZ = TER ? endY(Z) : Math.max(0, damY(Z[0], Z[1])), ramp = l => gA + (gZ - gA) * Math.max(0, Math.min(1, l / L));
       const wetL = l => wet(A[0] + u[0] * l, A[1] + u[1] * l);
-      const base = TER ? l => G(A[0] + u[0] * l, A[1] + u[1] * l) - ramp(l) : l => wetL(l) ? -0.3 : 0;
+      const base = TER ? l => groundOrDam(A[0] + u[0] * l, A[1] + u[1] * l) - ramp(l) : l => wetL(l) ? -0.3 : 0;
       B.setLift(TER ? (x, z) => ramp((x - A[0]) * u[0] + (z - A[1]) * u[1]) : 0);
       /* Каменный: настил ровный посередине и спускается к концам (чем длиннее мост, тем ровнее); арки — между местами, где настил
          поднялся на три четверти. Арок сколько задано (b.n), иначе по длине — по 8 м над водой (воды нет — над серединой).
@@ -4772,8 +4886,8 @@ if (!window.L) {
       B.setLift(0);
     });
     /* высота настила моста или причала под точкой (−∞ — не на настиле) */
-    const deckY = (x, z) => {
-      let y = -Infinity;
+    const deckY = (x, z, noDam) => {
+      let y = noDam ? -Infinity : damY(x, z);
       for (const sp of spans) {
         const dx = x - sp.A[0], dz = z - sp.A[1], l = dx * sp.u[0] + dz * sp.u[1], sd = dx * sp.n[0] + dz * sp.n[1];
         if (l >= -1e-6 && l <= sp.L + 1e-6 && Math.abs(sd) <= sp.W / 2) y = Math.max(y, sp.hAt(Math.max(0, Math.min(sp.L, l))) + sp.ramp(Math.max(0, Math.min(sp.L, l))));
@@ -5453,7 +5567,7 @@ if (!window.L) {
     /* заборы по границам дворов и огородов; где забор пересекает улица или подход к мосту (9 м от его концов) — проём */
     const cuts = roads.flatMap(r => r.pts.slice(1).map((q, i) => [r.pts[i], q, r.w / 2 + 0.3]))
       .concat(spans.map(sp => { const e0 = sp.e0 ?? 9, e1 = sp.e1 ?? 9;          /* у изгибов настила запас — полширины */
-        return [[sp.A[0] - sp.u[0] * e0, sp.A[1] - sp.u[1] * e0], [sp.A[0] + sp.u[0] * (sp.L + e1), sp.A[1] + sp.u[1] * (sp.L + e1)], sp.W / 2 + 0.4]; }), gardenCuts);
+        return [[sp.A[0] - sp.u[0] * e0, sp.A[1] - sp.u[1] * e0], [sp.A[0] + sp.u[0] * (sp.L + e1), sp.A[1] + sp.u[1] * (sp.L + e1)], sp.W / 2 + 0.4]; }), damCuts, gardenCuts);
     const fence = (p, q, len, hgt, extra) => {
       const gaps = (extra || []).map(([a0, a1]) => [a0 / len, a1 / len]);
       /* в воде забора нет — проём до кромки: в русле речки и в глубине участка «Вода» (дальше 0,6 м от его края,
@@ -5914,7 +6028,8 @@ if (!window.L) {
         for (let t = 0; t < 60000 && n < MAXT; t++) {
           const a = r() * Math.PI * 2, d = 0.6 + Math.pow(r(), 0.65) * 45, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, k = M.idx(x, z);
           if (k < 0) continue;
-          if ((spans.length || decks.length) && deckY(x, z) > -Infinity) continue;   /* под мостом и причалом трава не торчит сквозь настил */
+          if ((spans.length || decks.length) && deckY(x, z, true) > -Infinity) continue;   /* под мостом и причалом трава не торчит сквозь настил */
+          if (dams.length && damY(x, z) > G(x, z) - 0.1) continue;                        /* и сквозь плотину */
           const gy = G(x, z);
           if (TER) { const lv = levelAt(x, z); if (!isNaN(lv) && gy < lv + 0.02) continue; }   /* и не растёт из воды */
           const kind = M.K[k], sr = M.S[k], road = !kind && !sr && M.Rg[k] <= 1.9 && M.D[k] >= 1.5, mid = road && M.Rg[k] < 0.6;
@@ -6099,7 +6214,12 @@ if (!window.L) {
       return best;
     };
     const toLL = (x, z) => [lat0 - z / kz, lon0 + x / kx];
-    const onBridge = (x, z) => deckY(x, z) - G(x, z) > 0.2;
+    /* на мосту или настиле — true, на плотине — 'dam' */
+    const onBridge = (x, z) => {
+      if (deckY(x, z, true) - G(x, z) > 0.2) return true;
+      const d = damY(x, z), lv = levelAt(x, z);
+      return d - G(x, z) > 0.2 && !(d < lv) ? 'dam' : false;      /* откос под водой — ещё не на плотине */
+    };
     return {scene, disposables, follow, sunSpan, feats, groundAt, areaAt, toLL, fromLL: local, plant, blocks: B.blocks, deckAt, roadAt, groundY: G, onBridge,
       stats: {houses: houses.length, mine: mine.length, trees: trees.length, fences: fences.length, areas: areas.length}};
   }
@@ -6969,22 +7089,25 @@ if (!window.L) {
       }
       if (seen('field', 0.01)) add(n.o, 'vegetable gardens with beds' + (names[side].crops ? ': ' + list([...names[side].crops].map(c => CROP_EN[c])) : ''));
       if (seen('bridge', 0.003) && n.bridge !== undefined) add(n.bridge, names[side].bridge + far(n.bridge));
+      if ((seen('grass', 0.01) || seen('road', 0.005)) && n.dam !== undefined) add(n.dam, 'a long earthen dam across the water, with grassy slopes and a dirt track along its top' + far(n.dam));
       if (seen('grass', 0.03) && n.l !== undefined) add(n.l, 'an open meadow' + far(n.l));
       if (seen('grass', 0.03) && n.m !== undefined) add(n.m, 'marshy ground with sedge' + far(n.m));
       if (seen('fence', 0.003)) add(40, 'wooden picket fences');
-      if (side === 'ahead' && seen('road', 0.08)) add(0, o.road ? ROAD_ON[o.road] : 'the unpaved street goes on');
+      if (side === 'ahead' && seen('road', 0.08)) add(0, o.onBridge === 'dam' ? 'the dirt track goes on along the dam' : o.road ? ROAD_ON[o.road] : 'the unpaved street goes on');
       return list(out.sort((a, b) => a[0] - b[0]).map(x => x[1]));
     };
     const sides = [['Left', 'left'], ['Ahead', 'ahead'], ['Right', 'right']].map(([t, k]) => [t, line(k)]).filter(x => x[1]);
     const look = o.pitch >= 5 ? ', looking slightly up' : o.pitch <= -5 ? ', looking slightly down' : '';
     const any = (cls, min) => ['left', 'ahead', 'right'].some(k => (o.cover[k][cls] || 0) >= min);
+    const damSeen = ['left', 'ahead', 'right'].some(k => near[k].dam !== undefined && ((o.cover[k].grass || 0) >= 0.01 || (o.cover[k].road || 0) >= 0.005));
     const keep = [any('house', 0.004) || any('building', 0.004) ? 'the buildings' : '', any('fence', 0.003) ? 'the fences' : '',
-      any('tree', 0.01) ? 'the trees' : '', any('water', 0.002) ? 'the water' : ''].filter(Boolean);
+      any('tree', 0.01) ? 'the trees' : '', damSeen ? 'the dam' : '', any('water', 0.002) ? 'the water' : ''].filter(Boolean);
+    const one = keep.length === 1 && (keep[0] === 'the water' || keep[0] === 'the dam');      /* одно, и не во множественном числе */
     return ['Turn this 3D sketch into a realistic photograph. Keep the composition exactly: ' +
-      (keep.length ? list(keep) + ' stay where they are.' : 'everything stays where it is.'),
+      (keep.length ? list(keep) + (one ? ' stays where it is.' : ' stay where they are.') : 'everything stays where it is.'),
       'Place and time: Moscow, around 1739, ' + (o.inSloboda ? 'in the German Quarter (Nemetskaya Sloboda)' : 'on the outskirts next to the German Quarter') +
         '; a summer afternoon, warm sun from the south-west.',
-      'Camera: eye level, 1.6 m, standing on ' + (o.onBridge ? 'a bridge' : o.road ? ROAD_EN[o.road] : GROUND_EN[o.ground]) + ', facing ' +
+      'Camera: eye level, 1.6 m, standing on ' + (o.onBridge === 'dam' ? 'the dirt track along the top of an earthen dam' : o.onBridge ? 'a bridge' : o.road ? ROAD_EN[o.road] : GROUND_EN[o.ground]) + ', facing ' +
         COMPASS_EN[Math.round(o.az / 45) % 8] + look + '.']
       .concat(sides.map(([t, x]) => t + ': ' + x + '.'))
       .concat(['left', 'ahead', 'right'].some(k => names[k].vary && names[k].vary.size) && keep.includes('the buildings')
@@ -8493,17 +8616,19 @@ if (!window.L) {
             ? '<b>Участок, точек: ' + n + '.</b> Наводите крестик на углы по порядку и нажимайте «Точка». Чтобы замкнуть, наведите на первую точку.'
             : m === 'bridge' && ed.bridge === 'planks'
               ? '<b>Настил, точек: ' + n + '.</b> Ставьте точки от берега до берега на каждом изгибе настила, потом нажмите «Готово».'
+            : m === 'bridge' && ed.bridge === 'dam'
+              ? '<b>Плотина, точек: ' + n + '.</b> Ставьте точки по гребню от берега до берега, на каждом изгибе, потом нажмите «Готово».'
             : m === 'bridge'
               ? '<b>Мост, точек: ' + n + ' из 2.</b> Поставьте точки на двух берегах — там, где мост начинается и кончается.'
               : m === 'stream'
                 ? '<b>Ручей, точек: ' + n + '.</b> Ставьте точки по середине русла, на каждом изгибе. Начните или кончите на другой воде — на Чечёре, на Яузе: в 3D вода сольётся.'
                 : '<b>Улица, точек: ' + n + '.</b> Ставьте точки по середине улицы, на каждом изгибе.';
       editBtns.innerHTML = btn('point', 'Точка', 'primary') + btn('back', 'Убрать точку', '', !n) +
-        (m === 'area' || m === 'street' || m === 'stream' || (m === 'bridge' && ed.bridge === 'planks') ? btn('finish', 'Готово', '', n < (m === 'area' ? 3 : 2)) : '') +
+        (m === 'area' || m === 'street' || m === 'stream' || (m === 'bridge' && BRIDGE_BENDY.includes(ed.bridge)) ? btn('finish', 'Готово', '', n < (m === 'area' ? 3 : 2)) : '') +
         btn('cancel', n ? 'Отмена' : 'Закрыть');
     } else if (m === 'shape' && ed.shape) {
       const sh = ed.shape, n = sh.pts.length / 2, min = sh.closed ? 3 : 2;
-      editText.innerHTML = '<b>' + (sh.multi ? 'Настил' : {house: 'Дом', bridge: 'Мост', street: 'Улица', area: 'Участок', stream: 'Русло'}[sh.kind]) + ': двигаем точки.</b><small>' +
+      editText.innerHTML = '<b>' + (sh.multi ? (sh.dam ? 'Плотина' : 'Настил') : {house: 'Дом', bridge: 'Мост', street: 'Улица', area: 'Участок', stream: 'Русло'}[sh.kind]) + ': двигаем точки.</b><small>' +
         (sh.kind === 'house' ? 'Тяните угол — дом станет шире, уже, длиннее, но останется прямоугольным. Квадратик в середине двигает весь дом.'
           : sh.kind === 'bridge' && !sh.multi ? 'Тяните концы моста. Квадратик в середине двигает весь мост.'
             : 'Тяните точки пальцем. Кружок на середине стороны — новая точка. Нажмите точку — её можно удалить.' +
@@ -8513,7 +8638,7 @@ if (!window.L) {
     } else if (sb) {
       editText.innerHTML = '<b>' + bridgeName(sb) + '</b> — ' + Math.round(bridgeLen(sb)) + ' м' + (sb.p.length > 4 ? ', точек: ' + sb.p.length / 2 : '') + '.<small>' +
         (sb.t === 'stone' ? 'Вид моста и число арок можно поменять.' : sb.t === 'planks' ? 'Вид моста можно поменять. «Двигать точки» — двигать, добавлять и убирать изгибы настила.'
-          : 'Вид моста можно поменять.') + '</small>';
+          : sb.t === 'dam' ? 'Вид можно поменять. «Двигать точки» — двигать, добавлять и убирать изгибы плотины.' : 'Вид моста можно поменять.') + '</small>';
       editBtns.innerHTML = btn('look3d', 'Посмотреть в 3D', 'primary') + btn('shape', 'Двигать точки') + btn('delete', 'Удалить') + btn('close', 'Закрыть');
     } else if (sr) {
       editText.innerHTML = '<b>' + streamName(sr) + '</b> — ' + (sr.pl ? 'участок русла, ' : '') + fmtLen(streamLen(sr)) + (sr.dash ? ', примерно' : '') +
@@ -8655,7 +8780,7 @@ if (!window.L) {
     ed.pts.push(u, v);
     if (ed.mode === 'house' && ed.pts.length === 6) { finishHouse(); return; }
     if (ed.mode === 'view' && ed.pts.length === 4) { finishView(); return; }
-    if (ed.mode === 'bridge' && (ed.bridge !== 'planks' ? ed.pts.length === 4 : ed.pts.length === 2 * BRIDGE_PTS)) { finishBridge(); return; }
+    if (ed.mode === 'bridge' && (!BRIDGE_BENDY.includes(ed.bridge) ? ed.pts.length === 4 : ed.pts.length === 2 * BRIDGE_PTS)) { finishBridge(); return; }
     drawPreview();
     renderEdit();
   }
@@ -8768,7 +8893,7 @@ if (!window.L) {
   const shapeOf = t => !t ? null : t.area ? {kind: t.area.k === 'h' ? 'house' : 'area', id: t.area.id, pts: Array.from(t.area.rings[0]), closed: true}
     : t.street ? {kind: 'street', id: t.street.id, pts: Array.from(t.street.pts), closed: false}
       : t.stream ? {kind: 'stream', id: t.stream.id, pts: Array.from(t.stream.pts), closed: false}
-      : t.bridge ? {kind: 'bridge', id: t.bridge.id, pts: t.bridge.p.slice(), closed: false, multi: t.bridge.t === 'planks'} : null;
+      : t.bridge ? {kind: 'bridge', id: t.bridge.id, pts: t.bridge.p.slice(), closed: false, multi: BRIDGE_BENDY.includes(t.bridge.t), dam: t.bridge.t === 'dam'} : null;
   function startShape() {
     const sh = shapeOf(ed.sel);
     if (!sh) return;
@@ -9102,8 +9227,8 @@ if (!window.L) {
     if (!b) {
       ed.bridge = BRIDGES.includes(t) ? t : 'log';
       store('editBridge', ed.bridge);
-      /* рисовали настил с изгибами, а выбрали прямой мост: две точки — это он и есть, больше — остаётся первая */
-      if (ed.mode === 'bridge' && ed.bridge !== 'planks' && ed.pts.length >= 4) {
+      /* рисовали настил или плотину с изгибами, а выбрали прямой мост: две точки — это он и есть, больше — остаётся первая */
+      if (ed.mode === 'bridge' && !BRIDGE_BENDY.includes(ed.bridge) && ed.pts.length >= 4) {
         if (ed.pts.length === 4) { finishBridge(); return; }
         ed.pts.length = 2;
         toast('У такого моста два конца: первая точка осталась — поставьте второй конец.', 4000);
@@ -9114,8 +9239,8 @@ if (!window.L) {
     }
     if (b.t === t) return;
     pushUndo();
-    /* прямой мост из настила с изгибами — по его концам */
-    const p = t !== 'planks' && b.p.length > 4 ? b.p.slice(0, 2).concat(b.p.slice(-2)) : b.p;
+    /* прямой мост из настила или плотины с изгибами — по их концам */
+    const p = !BRIDGE_BENDY.includes(t) && b.p.length > 4 ? b.p.slice(0, 2).concat(b.p.slice(-2)) : b.p;
     const mine = edits.br.find(x => x.id === b.id);
     let id = b.id;
     if (mine) {
@@ -9129,7 +9254,7 @@ if (!window.L) {
     }
     editsChanged();
     reselect({bridge: id});
-    if (p !== b.p) toast('Такой мост — прямой: от настила остались только концы. Вернуть изгибы — «Закрыть», потом «Отменить».', 5000);
+    if (p !== b.p) toast('Такой мост — прямой: от ' + (b.t === 'dam' ? 'плотины' : 'настила') + ' остались только концы. Вернуть изгибы — «Закрыть», потом «Отменить».', 5000);
   }
   /* сколько арок у каменного моста: рисуем — для следующего; выбран мост — у него (из файла — копией); 0 — по длине */
   function setBridgeArches(v) {
@@ -9163,13 +9288,14 @@ if (!window.L) {
     const b = Object.assign({t: ed.bridge, p: P}, ed.bridge === 'stone' && ed.arches ? {n: ed.arches} : {}), len = P.length >= 4 ? bridgeLen(b) : 0;
     if (len < 2) {
       ed.pts.length = 2;
-      toast(ed.bridge === 'planks' ? 'Настил короче двух метров: доведите его до другого берега.' : 'Мост короче двух метров: второй конец поставьте на другом берегу.', 4000);
+      toast(ed.bridge === 'planks' ? 'Настил короче двух метров: доведите его до другого берега.' : ed.bridge === 'dam' ? 'Плотина короче двух метров: доведите её до другого берега.'
+        : 'Мост короче двух метров: второй конец поставьте на другом берегу.', 4000);
     } else {
       pushUndo();
       edits.br.push(Object.assign({id: newId('b')}, b));
       ed.pts = [];
       editsChanged();
-      toast(bridgeName(b) + ' — поставлен, ' + Math.round(len) + ' м.', 2500);
+      toast(bridgeName(b) + ' — ' + placedRu(b) + ', ' + Math.round(len) + ' м.', 2500);
     }
     drawPreview();
     renderEdit();
