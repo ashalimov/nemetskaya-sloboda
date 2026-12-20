@@ -4,7 +4,10 @@ Textures larger than MAX px (default 1024) are scaled down and saved again as JP
 chroma subsampling); geometry, materials and the rest stay as they are. The result is gzipped: the site unpacks .glb.gz itself,
 so a phone downloads about half as much (floats of the geometry pack well, JPEG does not).
 
-Usage: python3 tools/glb_web.py source.glb models/name.glb.gz [MAX]
+Usage: python3 tools/glb_web.py source.glb models/name.glb.gz [MAX] [--share models/main.glb.gz]
+--share: pictures that are byte for byte the same as in that (already web) file are left out and marked extras.same = "length:FNV-1a";
+the site takes them from that file, so it must be the model's main building (MODELS: with). For the wings of the Lefort Palace:
+python3 tools/glb_web.py lefort-wings.glb models/lefort-wings.glb.gz --share models/lefort-main.glb.gz
 Needs Pillow."""
 import gzip
 import io
@@ -15,7 +18,30 @@ import sys
 from PIL import Image
 
 
-def web_copy(src, max_px=1024):
+def fnv(data):
+    h = 2166136261
+    for x in data:
+        h = ((h ^ x) * 16777619) & 0xFFFFFFFF
+    return f'{len(data)}:{h}'
+
+
+def images_of(path):
+    """Keys (length:FNV-1a) of the pictures embedded in a .glb or .glb.gz."""
+    b = open(path, 'rb').read()
+    if b[:2] == b'\x1f\x8b':
+        b = gzip.decompress(b)
+    jl = struct.unpack_from('<I', b, 12)[0]
+    J = json.loads(b[20:20 + jl])
+    binc = b[20 + jl + 8:]
+    out = set()
+    for im in J.get('images', []):
+        if 'bufferView' in im:
+            v = J['bufferViews'][im['bufferView']]
+            out.add(fnv(binc[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']]))
+    return out
+
+
+def web_copy(src, max_px=1024, share=frozenset()):
     b = open(src, 'rb').read()
     if b[:4] != b'glTF' or struct.unpack_from('<I', b, 4)[0] != 2:
         raise SystemExit(src + ': not a glTF 2.0 binary (.glb)')
@@ -42,6 +68,15 @@ def web_copy(src, max_px=1024):
                 data = out.getvalue()
                 J['images'][k]['mimeType'] = 'image/jpeg'
                 print(f"  image {k} {J['images'][k].get('name', '')}: {w}×{h} → {im.size[0]}×{im.size[1]}, {len(data):,} B")
+            key = fnv(data)
+            if key in share:                                   # the same picture is in the main building's file: leave it out
+                J['images'][k].pop('bufferView')
+                J['images'][k].setdefault('extras', {})['same'] = key
+                print(f"  image {k} {J['images'][k].get('name', '')}: shared with the main building ({key})")
+                data = b''
+                v['_drop'] = True
+        if v.get('_drop'):
+            continue
         pad = (-off) % 4
         if pad:
             chunks.append(b'\0' * pad)
@@ -50,6 +85,16 @@ def web_copy(src, max_px=1024):
         v['byteLength'] = len(data)
         chunks.append(data)
         off += len(data)
+    # buffer views of left-out pictures go away; the rest are renumbered
+    keep = [i for i, v in enumerate(views) if not v.get('_drop')]
+    remap = {old: new for new, old in enumerate(keep)}
+    J['bufferViews'] = [views[i] for i in keep]
+    for a in J.get('accessors', []):
+        if 'bufferView' in a:
+            a['bufferView'] = remap[a['bufferView']]
+    for im in J.get('images', []):
+        if 'bufferView' in im:
+            im['bufferView'] = remap[im['bufferView']]
     newbin = b''.join(chunks)
     newbin += b'\0' * ((-len(newbin)) % 4)
     J['buffers'] = [{'byteLength': len(newbin)}]
@@ -60,10 +105,16 @@ def web_copy(src, max_px=1024):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) < 3:
+    args = sys.argv[1:]
+    share = frozenset()
+    if '--share' in args:
+        i = args.index('--share')
+        share = frozenset(images_of(args[i + 1]))
+        del args[i:i + 2]
+    if len(args) < 2:
         raise SystemExit(__doc__)
-    glb = web_copy(sys.argv[1], int(sys.argv[3]) if len(sys.argv) > 3 else 1024)
-    dst = sys.argv[2]
+    glb = web_copy(args[0], int(args[2]) if len(args) > 2 else 1024, share)
+    dst = args[1]
     data = gzip.compress(glb, 9, mtime=0) if dst.endswith('.gz') else glb
     open(dst, 'wb').write(data)
     print(f'{dst}: {len(glb):,} B glb, {len(data):,} B written')

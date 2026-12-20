@@ -1594,7 +1594,7 @@ const ABOUT_TAIL = '<h3>Что было</h3>' +
   '<span><i class="pin later">6</i>после Петра</span><span><i class="pin name">4</i>осталось название</span>' +
   '<span><i class="pin kept approx">·</i>пунктир — точка примерная</span></div>' +
   '<div class="src">Источники: ' + ['plan', 'commons', 'wiki', 'm24'].map(link).join(' · ') +
-  '.<br>Подложка: © OpenStreetMap. Высоты в 3D: SRTM (NASA), плитки Terrain Tiles (Mapzen) на AWS. Лефортовский дворец в 3D — главный корпус Д.\u00a0В.\u00a0Аксамитова, 1697–1699: гипотетическая реконструкция для этого проекта, 2026. План 1739 года — общественное достояние (копия с Викисклада).</div>';
+  '.<br>Подложка: © OpenStreetMap. Высоты в 3D: SRTM (NASA), плитки Terrain Tiles (Mapzen) на AWS. Лефортовский дворец в 3D — главный корпус Д.\u00a0В.\u00a0Аксамитова, 1697–1699, и каре Меншикова, 1707–1710 (симметричный вариант): гипотетическая реконструкция для этого проекта, 2026. План 1739 года — общественное достояние (копия с Викисклада).</div>';
 
 const $ = s => document.querySelector(s);
 const sheet = $('#sheet'), body = $('#sheetBody'), toastEl = $('#toast');
@@ -2353,7 +2353,15 @@ if (!window.L) {
      feats: [-29, 0, 29],
      ai: 'the Lefort Palace: a long red-brick palace with white-stone window surrounds and cornices, three tall pyramidal red-tile roofs ' +
        'with wrought-iron crests (the middle block higher), a grand double flight of stone steps to the main door above three arched ' +
-       'passages, and open arcaded galleries with small bronze cannons between the blocks'}
+       'passages, and open arcaded galleries with small bronze cannons between the blocks'},
+    /* каре Меншикова (1707–1710), симметричный вариант: в осях дворца, на его уровне двора (with), ставится только вместе с ним */
+    {id: 'lefort-wings', n: 'Каре Меншикова', url: 'models/lefort-wings.glb.gz', with: 'lefort', at: [1187.8, 519.8], to: [1187.8, 532], d: 21, drop: 1.5,
+     hide: ['a27'],                                              /* южный корпус на плане 1739 года — теперь это южное крыло модели */
+     court: 'the wide open courtyard of the palace, bare trampled earth',   /* камера внутри каре — так и сказать ИИ */
+     feats: [[-79, 15], [-79, 50], [79, 15], [79, 50], [-45, 87], [0, 87], [45, 87], [79, -6], [-56, 5], [56, 5]],
+     ai: 'the long wings around the palace courtyard: two-storey red-brick ranges with an open ground-floor arcade of round arches, giant ' +
+       'white-stone pilasters and steep hipped red-tile roofs with chimneys, a taller gate block with a wide arch and a pediment between ' +
+       'two plain storehouses, and a small house church with an apse and a dark cupola with a cross'}
   ];
   /* Вид на здание-модель: точка плана в осях модели (X, Z — метры от её середины) и азимут — на её середину. */
   function modelView(M, X, Z) {
@@ -2373,6 +2381,8 @@ if (!window.L) {
     c = {g: null, p: null};
     modelCache.set(M.url, c);
     c.p = (async () => {
+      const main = M.with && MODELS.find(m => m.id === M.with);
+      if (main && !(await modelLoad(main))) throw new Error('нет главного здания: ' + main.n);   /* его картинки — общие */
       const r = await fetch(M.url);
       if (!r.ok) throw new Error(M.url + ': ' + r.status);
       let buf = await r.arrayBuffer();
@@ -2401,18 +2411,30 @@ if (!window.L) {
     if ((J.bufferViews || []).some(v => v.buffer)) throw new Error('внешние буферы не поддержаны');
     const view = i => { const v = J.bufferViews[i]; return new Uint8Array(bin.buffer, bin.byteOffset + (v.byteOffset || 0), v.byteLength); };
     const imgs = await Promise.all((J.images || []).map(async im => {
-      const data = im.bufferView !== undefined ? view(im.bufferView) : await (await fetch(new URL(im.uri, base))).arrayBuffer();
-      const blob = new Blob([data], {type: im.mimeType || ''});
-      if (window.createImageBitmap) {
-        try { return await createImageBitmap(blob, {colorSpaceConversion: 'none', premultiplyAlpha: 'none'}); } catch (e) { /* старый Safari: без настроек */ }
-        try { return await createImageBitmap(blob); } catch (e) { /* дальше — через <img> */ }
+      const same = im.extras && im.extras.same;                  /* та же картинка, что в уже загруженном файле (длина:хеш) — не качаем дважды */
+      if (same && im.bufferView === undefined && im.uri === undefined) {
+        if (!glbImages.has(same)) throw new Error('нет общей картинки ' + same);
+        return glbImages.get(same);
       }
-      const el = new Image();
-      el.src = URL.createObjectURL(blob);
-      await el.decode();
-      return el;
+      const data = new Uint8Array(im.bufferView !== undefined ? view(im.bufferView) : await (await fetch(new URL(im.uri, base))).arrayBuffer());
+      let h = 2166136261;                                        /* одинаковые картинки в разных файлах (крылья и дворец) — одна на всех */
+      for (let i = 0; i < data.length; i++) h = Math.imul(h ^ data[i], 16777619);
+      const key = data.length + ':' + (h >>> 0);
+      if (!glbImages.has(key)) glbImages.set(key, imgDecode(new Blob([data], {type: im.mimeType || ''})).catch(e => { glbImages.delete(key); throw e; }));
+      return glbImages.get(key);
     }));
     return {J, bin, view, imgs};
+  }
+  const glbImages = new Map();                                   /* длина:хеш байтов → раскодированная картинка */
+  async function imgDecode(blob) {
+    if (window.createImageBitmap) {
+      try { return await createImageBitmap(blob, {colorSpaceConversion: 'none', premultiplyAlpha: 'none'}); } catch (e) { /* старый Safari: без настроек */ }
+      try { return await createImageBitmap(blob); } catch (e) { /* дальше — через <img> */ }
+    }
+    const el = new Image();
+    el.src = URL.createObjectURL(blob);
+    await el.decode();
+    return el;
   }
   /* Где у здания-модели стены на высоте человека: треугольники, что заходят в слой 0,3–2 м над площадкой base(Z), метят клетки 0,5 м
      своей проекцией; клетки сливаются в прямоугольники (не длиннее 20 м) в осях модели — [x0, x1, z0, z1]. Проезды под арками
@@ -2458,13 +2480,13 @@ if (!window.L) {
   }
   /* Из разобранного .glb — группа three.js: узлы, по мешу на примитив, материалы PBR (как в glTF: цвет — sRGB, нормали — линейно,
      текстуры без переворота). keep — куда сложить то, что освободить при закрытии сцены. */
-  function glbObject(T, G, keep) {
+  function glbObject(T, G, keep, opt = {}) {
     const {J, bin} = G, TA = {5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array};
     const SIZE = {SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16};
     const WRAP = {33071: T.ClampToEdgeWrapping, 33648: T.MirroredRepeatWrapping, 10497: T.RepeatWrapping};
     const MIN = {9728: T.NearestFilter, 9729: T.LinearFilter, 9984: T.NearestMipmapNearestFilter, 9985: T.LinearMipmapNearestFilter,
       9986: T.NearestMipmapLinearFilter, 9987: T.LinearMipmapLinearFilter};
-    const accs = new Map(), texs = new Map(), mats = new Map();
+    const accs = new Map(), texs = opt.texs || new Map(), mats = new Map(), geos = [];
     const acc = i => {
       if (accs.has(i)) return accs.get(i);
       const a = J.accessors[i], A = TA[a.componentType], k = SIZE[a.type], el = A.BYTES_PER_ELEMENT;
@@ -2481,10 +2503,12 @@ if (!window.L) {
       return out;
     };
     const texture = (info, srgb) => {
-      const key = info.index + (srgb ? 's' : 'l') + (info.texCoord || 0) + JSON.stringify(info.extensions || '');
-      if (texs.has(key)) return texs.get(key);
       const td = J.textures[info.index], webp = td.extensions && td.extensions.EXT_texture_webp, s = (J.samplers || [])[td.sampler] || {};
-      const t = new T.Texture(G.imgs[webp ? webp.source : td.source]);
+      const img = G.imgs[webp ? webp.source : td.source];
+      if (!imgIds.has(img)) imgIds.set(img, ++imgSeq);            /* текстура — по картинке, а не по номеру в файле: общая для файлов сцены */
+      const key = imgIds.get(img) + (srgb ? 's' : 'l') + (info.texCoord || 0) + JSON.stringify([s, info.extensions || '']);
+      if (texs.has(key)) return texs.get(key);
+      const t = new T.Texture(img);
       t.flipY = false;
       t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace;
       t.wrapS = WRAP[s.wrapS] ?? T.RepeatWrapping;
@@ -2549,7 +2573,7 @@ if (!window.L) {
         Object.entries(ATTR).forEach(([k, n]) => { if (p.attributes[k] !== undefined) g.setAttribute(n, acc(p.attributes[k])); });
         if (p.indices !== undefined) g.setIndex(acc(p.indices));
         if (!g.attributes.normal) g.computeVertexNormals();
-        keep.push(g);
+        geos.push(g);
         const mesh = new T.Mesh(g, material(p.material, p.attributes.COLOR_0 !== undefined, p.attributes.TANGENT === undefined));
         mesh.castShadow = mesh.receiveShadow = true;
         o.add(mesh);
@@ -2560,8 +2584,55 @@ if (!window.L) {
     const kids = new Set((J.nodes || []).flatMap(n => n.children || []));
     const sc = (J.scenes || [])[J.scene || 0], root = new T.Group();
     (sc ? sc.nodes : (J.nodes || []).map((n, i) => i).filter(i => !kids.has(i))).forEach(i => root.add(node(i)));
-    return root;
+    if (!opt.merge) { geos.forEach(g => keep.push(g)); return root; }
+    /* меши с одним материалом и одним набором атрибутов — в один: у крыльев 94 примитива, а телефону важнее число вызовов отрисовки */
+    root.updateMatrixWorld(true);
+    const groups = new Map(), out = new T.Group(), m4 = new T.Matrix4(), nm = new T.Matrix3(), v = new T.Vector3();
+    root.traverse(m => {
+      if (!m.isMesh) return;
+      const g = m.geometry, key = m.material.uuid + '|' + Object.keys(g.attributes).sort().join(',');
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(m);
+    });
+    groups.forEach(list => {
+      const names = Object.keys(list[0].geometry.attributes), nv = list.reduce((n, m) => n + m.geometry.attributes.position.count, 0);
+      const ni = list.reduce((n, m) => n + (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count), 0);
+      const g = new T.BufferGeometry(), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni), dst = {};
+      names.forEach(n => { const k = list[0].geometry.attributes[n].itemSize; dst[n] = new Float32Array(nv * k); g.setAttribute(n, new T.BufferAttribute(dst[n], k)); });
+      let vo = 0, io = 0;
+      list.forEach(m => {
+        const src = m.geometry, cnt = src.attributes.position.count, same = m.matrixWorld.equals(m4.identity());
+        m4.copy(m.matrixWorld);
+        nm.getNormalMatrix(m4);
+        names.forEach(n => {
+          const a = src.attributes[n], k = a.itemSize, d = dst[n];
+          for (let i = 0; i < cnt; i++) {
+            const o = (vo + i) * k;
+            d[o] = a.getX(i); if (k > 1) d[o + 1] = a.getY(i); if (k > 2) d[o + 2] = a.getZ(i); if (k > 3) d[o + 3] = a.getW(i);
+            if (same || k < 3) continue;
+            v.set(d[o], d[o + 1], d[o + 2]);
+            if (n === 'position') v.applyMatrix4(m4);
+            else if (n === 'normal') v.applyMatrix3(nm).normalize();
+            else if (n === 'tangent') v.transformDirection(m4);
+            else continue;
+            d[o] = v.x; d[o + 1] = v.y; d[o + 2] = v.z;
+          }
+        });
+        if (src.index) for (let i = 0; i < src.index.count; i++) idx[io + i] = src.index.getX(i) + vo;
+        else for (let i = 0; i < cnt; i++) idx[io + i] = vo + i;
+        io += src.index ? src.index.count : cnt;
+        vo += cnt;
+      });
+      g.setIndex(new T.BufferAttribute(idx, 1));
+      keep.push(g);
+      const mesh = new T.Mesh(g, list[0].material);
+      mesh.castShadow = mesh.receiveShadow = true;
+      out.add(mesh);
+    });
+    return out;
   }
+  const imgIds = new WeakMap();                                  /* картинка → номер, для ключа общей текстуры */
+  let imgSeq = 0;
   /* Немецкая слобода на плане (пиксели, примерно): условные дома внутри неё — в европейском духе, снаружи — избы. */
   const SLOBODA = [930, 415, 1020, 365, 1170, 370, 1210, 490, 1215, 720, 1080, 725, 945, 700, 925, 530];
   const GROUND3 = {v: '#949c68', o: '#6e5a3e', g: '#6c8a4a', p: '#5e8046', l: '#90aa60', h: '#8b7d62', b: '#9a8e70', c: '#b5ae9c', m: '#6a7450'};
@@ -4145,9 +4216,10 @@ if (!window.L) {
 
   /* Растр земли: в каждой клетке — вид участка (KIDX) или 0 — улица. Для улиц — D, расстояние до ближайшего участка,
      и Rg, расстояние до «хребта» улицы: посередине каждой улицы идёт колея, ближе к заборам — трава. */
-  function groundRaster(areas, streams, roads, cell = 1) {
+  function groundRaster(areas, streams, roads, cell = 1, courts = []) {
     if (cell !== 1) {                               /* крупнее клетка (вид сверху: 2 м) — та же картина в клетках: всё делим на cell */
       const sc = p => [p[0] / cell, p[1] / cell];
+      courts = courts.map(r => r.map(sc));
       areas = areas.map(a => Object.assign({}, a, {rings: a.rings.map(r => r.map(sc))}));
       streams = streams.map(x => Object.assign({}, x, {pts: x.pts.map(sc), w: x.w / cell}));
       roads = (roads || []).map(x => Object.assign({}, x, {pts: x.pts.map(sc), w: x.w / cell}));
@@ -4177,6 +4249,7 @@ if (!window.L) {
       const v = KIDX[a.f.k];
       if (v) fill(a.rings, k => { K[k] = v; });
     });
+    courts.forEach(r => fill([r], k => { K[k] = KIDX.t; }));         /* двор ансамбля-модели — утоптан, поверх разметки */
     streams.forEach(({pts, w}) => {
       for (let s = 0; s < pts.length - 1; s++) {
         const p = pts[s], q = pts[s + 1], dx = q[0] - p[0], dz = q[1] - p[1], l2 = dx * dx + dz * dz || 1, m = w / 2 + 3;
@@ -4570,7 +4643,31 @@ if (!window.L) {
     /* Земля-картина: колея посередине улиц, трава у заборов, дворы, сады, огороды. Мелкая фактура — в шейдере, по метрам. */
     /* улицы из разметки: лентой 7 м, дорога — земля, брусчатка или доски */
     const roads = merged.streets.map(st => ({pts: ringXZ(st.pts), w: 7, r: st.r || 'earth'})).filter(x => boxDist(x.pts) < R);
-    const M = AR ? null : groundRaster(areas, streams, roads, BIRD ? 2 : 1);
+    /* здания-модели (MODELS): середина и ось — по плану, размер — свой, в метрах. Часть ансамбля (with) — только вместе со своим
+       главным зданием. Здесь — где стоят и где стены; на землю ставятся ниже, когда есть рельеф. */
+    const placed = [], modelTexs = new Map();                     /* modelTexs — текстуры, общие для всех моделей сцены */
+    MODELS.forEach(M => {
+      const data = modelReady(M), main = M.with && placed.find(m => m.M.id === M.with);
+      if (!data || (M.with && !main)) return;
+      const c = P(M.at[0], M.at[1]), q = P(M.to[0], M.to[1]), l = Math.hypot(q[0] - c[0], q[1] - c[1]) || 1, u = [(q[0] - c[0]) / l, (q[1] - c[1]) / l];
+      const toW = (X, Z) => [c[0] + u[0] * X - u[1] * Z, c[1] + u[1] * X + u[0] * Z];
+      let obj;
+      try { obj = glbObject(T, data, disposables, {merge: true, texs: modelTexs}); } catch (e) { console.warn('Модель ' + M.n + ':', e.message); return; }
+      const b3 = new T.Box3().setFromObject(obj), bb = [b3.min.x, b3.max.x, b3.min.z, b3.max.z], box = [bb[0] - 1.2, bb[1] + 1.2, bb[2] - 1.2, bb[3] + 1.2];
+      if (boxDist([toW(box[0], box[2]), toW(box[1], box[2]), toW(box[1], box[3]), toW(box[0], box[3])]) > (BIRD ? R : 700)) return;
+      const hd = M.d / 2, s = Z => -(M.drop || 0) * Math.min(1, Math.max(0, (hd - Z) / (2 * hd)));
+      placed.push({M, main, c, u, toW, s, bb, box, obj, Y0: 0, walls: modelWalls(obj, bb, s)});
+    });
+    /* точка внутри здания-модели (с запасом pad, м)? У ансамбля это и его двор. */
+    const inModel = (m, x, z, pad) => {
+      const dx = x - m.c[0], dz = z - m.c[1], lx = dx * m.u[0] + dz * m.u[1], lz = -dx * m.u[1] + dz * m.u[0];
+      return lx > m.bb[0] - pad && lx < m.bb[1] + pad && lz > m.bb[2] - pad && lz < m.bb[3] + pad;
+    };
+    const onModel = (x, z, pad) => placed.some(m => inModel(m, x, z, pad));
+    const courtAt = (x, z) => { const m = placed.find(m => m.M.court && inModel(m, x, z, 0)); return m ? m.M.court : ''; };
+    /* двор ансамбля — утоптанная земля, как плац (в картину земли) */
+    const courts = placed.filter(m => m.M.court).map(m => [m.toW(m.bb[0], m.bb[2]), m.toW(m.bb[1], m.bb[2]), m.toW(m.bb[1], m.bb[3]), m.toW(m.bb[0], m.bb[3])]);
+    const M = AR ? null : groundRaster(areas, streams, roads, BIRD ? 2 : 1, courts);
     /* Рельеф (кроме AR и адреса с ?flat): долина Яузы, речки и пруды — в своих долинах, вода течёт вниз (TERRAIN-BEGIN). Уровни
        воды считаются по всем речкам и прудам разметки, а не только по видимым, — у каждой пересобранной сцены они те же. */
     const TER = AR || new URLSearchParams(location.search).has('flat') ? null : (() => {
@@ -4618,38 +4715,24 @@ if (!window.L) {
       pierY.set(a.f.id, Y);
       terrFlatten(TER.X, TER.H, ring, Y);
     });
-    /* здания-модели (MODELS): середина и ось — по плану, размер — свой, в метрах; уровень двора — по своей земле вдоль главного
-       фасада (медиана); под зданием — ровная площадка с уклоном цоколя, вокруг на 10 м — плавный переход к своей земле */
-    const placed = [];
-    MODELS.forEach(M => {
-      const data = modelReady(M);
-      if (!data) return;
-      const c = P(M.at[0], M.at[1]), q = P(M.to[0], M.to[1]), l = Math.hypot(q[0] - c[0], q[1] - c[1]) || 1, u = [(q[0] - c[0]) / l, (q[1] - c[1]) / l];
-      const toW = (X, Z) => [c[0] + u[0] * X - u[1] * Z, c[1] + u[1] * X + u[0] * Z];
-      let obj;
-      try { obj = glbObject(T, data, disposables); } catch (e) { console.warn('Модель ' + M.n + ':', e.message); return; }
-      const bb = new T.Box3().setFromObject(obj), box = [bb.min.x - 1.2, bb.max.x + 1.2, bb.min.z - 1.2, bb.max.z + 1.2];
-      if (boxDist([toW(box[0], box[2]), toW(box[1], box[2]), toW(box[1], box[3]), toW(box[0], box[3])]) > (BIRD ? R : 700)) return;
-      const hd = M.d / 2, s = Z => -(M.drop || 0) * Math.min(1, Math.max(0, (hd - Z) / (2 * hd)));
-      let Y0 = 0;
+    /* здания-модели: уровень двора — по своей земле вдоль главного фасада (медиана), у части ансамбля (with) — как у главного здания;
+       под зданием — ровная площадка с уклоном цоколя, вокруг на 10 м — плавный переход к своей земле */
+    placed.forEach(m => {
+      let Y0 = m.main ? m.main.Y0 : 0;
       if (TER) {
-        const g0 = terrSurface(TER.X, TER.H), hs = [];
-        for (let k = 0; k <= 12; k++) { const p = toW(bb.min.x + (bb.max.x - bb.min.x) * k / 12, hd + 2); hs.push(g0(p[0], p[1])); }
-        Y0 = hs.sort((a, b) => a - b)[6];
-        terrPad(TER.X, TER.H, c, u, box, 10, Z => Y0 + s(Z) + 0.05);   /* на 5 см выше низа цоколя: стены уходят в землю, щели нет */
+        if (!m.main) {
+          const g0 = terrSurface(TER.X, TER.H), hs = [];
+          for (let k = 0; k <= 12; k++) { const p = m.toW(m.bb[0] + (m.bb[1] - m.bb[0]) * k / 12, m.M.d / 2 + 2); hs.push(g0(p[0], p[1])); }
+          Y0 = hs.sort((a, b) => a - b)[6];
+        }
+        terrPad(TER.X, TER.H, m.c, m.u, m.box, 10, Z => Y0 + m.s(Z) + 0.05);   /* на 5 см выше низа цоколя: стены уходят в землю, щели нет */
       }
-      const walls = modelWalls(obj, [bb.min.x, bb.max.x, bb.min.z, bb.max.z], s);
-      obj.position.set(c[0], Y0, c[1]);
-      obj.rotation.y = Math.atan2(-u[1], u[0]);
-      obj.userData.layer = 'model';
-      obj.traverse(x => { if (x.isMesh) Object.assign(x.userData, {cls: 'building', layer: 'model', model: M.id}); });
-      scene.add(obj);
-      placed.push({M, c, u, toW, Y0, bb: [bb.min.x, bb.max.x, bb.min.z, bb.max.z], obj, walls});
-    });
-    /* точка внутри здания-модели (с запасом pad, м)? */
-    const onModel = (x, z, pad) => placed.some(m => {
-      const dx = x - m.c[0], dz = z - m.c[1], lx = dx * m.u[0] + dz * m.u[1], lz = -dx * m.u[1] + dz * m.u[0];
-      return lx > m.bb[0] - pad && lx < m.bb[1] + pad && lz > m.bb[2] - pad && lz < m.bb[3] + pad;
+      m.Y0 = Y0;
+      m.obj.position.set(m.c[0], Y0, m.c[1]);
+      m.obj.rotation.y = Math.atan2(-m.u[1], m.u[0]);
+      m.obj.userData.layer = 'model';
+      m.obj.traverse(x => { if (x.isMesh) Object.assign(x.userData, {cls: 'building', layer: 'model', model: m.M.id}); });
+      scene.add(m.obj);
     });
     const G = TER ? terrSurface(TER.X, TER.H) : () => 0;
     const upN = (x, z) => {                                        /* нормаль земли в точке */
@@ -4741,12 +4824,8 @@ if (!window.L) {
       plane.userData.segMap = gp.cls;                         /* для карты «что где»: своя картинка классов */
     }
     const houses = [], mine = [];                                  /* занятые места: [x, z, радиус]; mine — ваши дома */
-    const free = (x, z, r) => !houses.some(h => Math.hypot(h[0] - x, h[1] - z) < (h[2] + r) * 0.85);
-    /* здание-модель занимает своё место: цепочка кругов вдоль длинной оси — ни домов, ни деревьев (free проверяет с запасом 0,85) */
-    placed.forEach(m => {
-      const [x0, x1, z0, z1] = m.bb, k = Math.max(1, Math.ceil((x1 - x0) / 8)), r = ((z1 - z0) / 2 + 1) / 0.85 + 2;
-      for (let i = 0; i <= k; i++) { const p = m.toW(x0 + (x1 - x0) * i / k, (z0 + z1) / 2); houses.push([p[0], p[1], r]); }
-    });
+    /* здание-модель занимает свой прямоугольник (у ансамбля — вместе с двором): ни домов, ни деревьев */
+    const free = (x, z, r) => !houses.some(h => Math.hypot(h[0] - x, h[1] - z) < (h[2] + r) * 0.85) && !onModel(x, z, r * 0.85);
     /* на улице (с запасом pad) домов и деревьев не ставим */
     const segD = (x, z, a, b) => {
       const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
@@ -5261,7 +5340,7 @@ if (!window.L) {
     }
     /* Что где стоит — для подсказки модели: дома с видом, точки по краям садов, лугов, огородов и воды, речки по руслу. */
     const feats = spans.filter(sp => sp.feat).map(sp => sp.feat).concat(brFeats), sample = (ring, n) => ring.filter((p, i) => i % Math.max(1, Math.ceil(ring.length / n)) === 0);
-    placed.forEach(m => (m.M.feats || [0]).forEach(X => { const p = m.toW(X, 0); feats.push({t: 'm:' + m.M.id, x: p[0], z: p[1]}); }));
+    placed.forEach(m => (m.M.feats || [0]).forEach(f => { const p = Array.isArray(f) ? m.toW(f[0], f[1]) : m.toW(f, 0); feats.push({t: 'm:' + m.M.id, x: p[0], z: p[1]}); }));
     areas.forEach(a => {
       const k = a.f.k;
       if (!'gplomw'.includes(k) || boxDist(a.rings[0]) > 700) return;
@@ -5381,7 +5460,8 @@ if (!window.L) {
       }
     };
     /* участок, середина которого внутри здания-модели, — это само здание на плане: условных домов в нём нет */
-    const underModel = a => placed.length > 0 && onModel(...a.rings[0].reduce((s, p, i, r) => [s[0] + p[0] / r.length, s[1] + p[1] / r.length], [0, 0]), 0);
+    const hidden = new Set(placed.flatMap(m => m.M.hide || []));  /* hide — участки разметки, которые модель заменяет (южный корпус 1739 года) */
+    const underModel = a => hidden.has(a.f.id) || (placed.length > 0 && onModel(...a.rings[0].reduce((s, p, i, r) => [s[0] + p[0] / r.length, s[1] + p[1] / r.length], [0, 0]), 0));
     areas.filter(a => a.f.k === 'b' && boxDist(a.rings[0]) < NEAR && !underModel(a))
       .forEach(a => placeAlong(a, {w: [8, 12], d: [5, 10], gap: [0.5, 2], set: 0.3, fl: [1, 1, 2], clear: 0}));
     areas.filter(a => a.f.k === 'v' && boxDist(a.rings[0]) < NEAR && !underModel(a))
@@ -5551,7 +5631,7 @@ if (!window.L) {
         /* лавки сторонятся домов и церквей, но не друг друга (ряды спинами вплотную); телеги — и лавок тоже */
         const before = houses.length, clear = (x, z, rr, all) => {
           for (let i = 0, m = all ? houses.length : before; i < m; i++) if (Math.hypot(houses[i][0] - x, houses[i][1] - z) < (houses[i][2] + rr) * 0.85) return false;
-          return true;
+          return !onModel(x, z, rr * 0.85);
         };
         const fits = (u, v, hu, hv, all) => [[-hu, -hv], [hu, -hv], [hu, hv], [-hu, hv], [0, 0]].every(([du, dv]) => {
           const [x, z] = XZ(u + du, v + dv);
@@ -5622,7 +5702,7 @@ if (!window.L) {
         let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
         ring.forEach(p => { const u = p[0] * ax[0] + p[1] * ax[1], v = p[0] * nv[0] + p[1] * nv[1]; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); });
         const fits = cs => rim(cs).every(([x, z]) => insideArea(a, x, z) && !(roads.length && onRoad(x, z, 0.5)) && !(TER && (soggy(x, z) || inStream(x, z, null, 1))) &&
-          !houses.some((h, i) => i < before && Math.hypot(h[0] - x, h[1] - z) < h[2] * 0.85)) && !placed.some(o => overlap(cs, o)) && !onViewer(cs);
+          !houses.some((h, i) => i < before && Math.hypot(h[0] - x, h[1] - z) < h[2] * 0.85) && !onModel(x, z, 0)) && !placed.some(o => overlap(cs, o)) && !onViewer(cs);
         /* корпус: cs — [перед слева, перед справа, зад справа, зад слева], перед — к плацу */
         const build = (cs, L) => {
           kitHouse(B, cs, KS, Object.assign({floors: 1, k: r()}, seat(cs)));
@@ -6501,7 +6581,7 @@ if (!window.L) {
       const d = damY(x, z), lv = levelAt(x, z);
       return d - G(x, z) > 0.2 && !(d < lv) ? 'dam' : false;      /* откос под водой — ещё не на плотине */
     };
-    return {scene, disposables, follow, sunSpan, feats, groundAt, areaAt, toLL, fromLL: local, plant, blocks: B.blocks, deckAt, roadAt, groundY: G, onBridge,
+    return {scene, disposables, follow, sunSpan, feats, groundAt, areaAt, toLL, fromLL: local, plant, blocks: B.blocks, deckAt, roadAt, groundY: G, onBridge, courtAt,
       models: placed, stats: {houses: houses.length, mine: mine.length, trees: trees.length, fences: fences.length, areas: areas.length, models: placed.length}};
   }
 
@@ -6664,7 +6744,7 @@ if (!window.L) {
     const relief = !isAR && !new URLSearchParams(location.search).has('flat') ? demLoad() : null;
     /* здания-модели рядом — ждём их до 15 с; не успели — сцена строится без них, а файл догружается (в следующий раз будет) */
     const want = modelsNear(view.p, isBird).filter(M => !modelReady(M));
-    if (want.length) $('#v3dLoad').textContent = want.length === 1 ? 'Загружаю ' + want[0].n + '…' : 'Загружаю модели зданий…';
+    if (want.length) $('#v3dLoad').textContent = 'Загружаю ' + (MODELS.find(M => M.id === want[0].with) || want[0]).n + '…';
     const models = want.length ? Promise.race([Promise.all(want.map(modelLoad)), new Promise(ok => setTimeout(ok, 15000))]) : null;
     Promise.all([threeLoad, loadLayer(), relief, models]).then(([T, , dem]) => {
       if (v3.view !== view) return;
@@ -6674,7 +6754,8 @@ if (!window.L) {
       const late = want.filter(M => !modelReady(M));
       if (late.length && !modelWarned) {
         modelWarned = true;
-        v3.reliefNote = (v3.reliefNote ? v3.reliefNote + '<br><br>' : '') + late.map(M => M.n).join(', ') + ' в 3D пока не загрузился — откройте 3D ещё раз чуть позже.';
+        v3.reliefNote = (v3.reliefNote ? v3.reliefNote + '<br><br>' : '') + late.map(M => M.n).join(' и ') +
+          (late.length > 1 ? ' в 3D пока не загрузились' : ' в 3D пока не загрузился') + ' — откройте 3D ещё раз чуть позже.';
       }
       setTimeout(() => { if (v3.view === view && !v3.ctx) start3D(T, view, opts); }, 30);    /* сначала показать «Строю макет…» */
     }).catch(() => {
@@ -6705,7 +6786,7 @@ if (!window.L) {
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.toneMapping = T.ACESFilmicToneMapping;         /* как у фотоаппарата: мягкие света и тени */
     renderer.toneMappingExposure = 1.05;
-    const {scene, disposables, follow, sunSpan, stats, feats, groundAt, areaAt, toLL, fromLL, plant, blocks, deckAt, roadAt, groundY, onBridge} = build3D(T, view, opts);
+    const {scene, disposables, follow, sunSpan, stats, feats, groundAt, areaAt, toLL, fromLL, plant, blocks, deckAt, roadAt, groundY, onBridge, courtAt} = build3D(T, view, opts);
     if (opts && opts.aim) view.az = aimAz(feats);           /* попали сюда с карты — смотреть туда, где рядом больше домов */
     if (!v3.env) {                                           /* отражения неба: окружение снимается с неба один раз */
       const pm = new T.PMREMGenerator(renderer), es = new T.Scene();
@@ -7180,7 +7261,7 @@ if (!window.L) {
     const aiPack = () => {
       const shots = capture(), ll = toLL(st.x, st.z), pl = warp.toPlan(ll[0], ll[1]), az = normAz(-st.yaw * 180 / Math.PI);
       const text = describeView({cover: coverOf(shots.seg), feats, x: st.x, z: st.z, yaw: st.yaw, hfov: 60, az,
-        pitch: Math.round(st.pitch * 180 / Math.PI), ground: groundAt(st.x, st.z), road: roadAt(st.x, st.z), onBridge: onBridge(st.x, st.z),
+        pitch: Math.round(st.pitch * 180 / Math.PI), ground: groundAt(st.x, st.z), road: roadAt(st.x, st.z), onBridge: onBridge(st.x, st.z), court: courtAt(st.x, st.z),
         inSloboda: insideRings([SLOBODA], pl[0], pl[1])});
       const blob = c => new Promise(r => c.toBlob(r, 'image/png'));
       return Promise.all([blob(shots.frame), blob(shots.depth), blob(shots.seg)]).then(([frame, depth, seg]) => ({frame, depth, seg, text,
@@ -7404,7 +7485,8 @@ if (!window.L) {
       (keep.length ? list(keep) + (one ? ' stays where it is.' : ' stay where they are.') : 'everything stays where it is.'),
       'Place and time: Moscow, around 1739, ' + (o.inSloboda ? 'in the German Quarter (Nemetskaya Sloboda)' : 'on the outskirts next to the German Quarter') +
         '; a summer afternoon, warm sun from the south-west.',
-      'Camera: eye level, 1.6 m, standing on ' + (o.onBridge === 'dam' ? 'the dirt track along the top of an earthen dam' : o.onBridge ? 'a bridge' : o.road ? ROAD_EN[o.road] : GROUND_EN[o.ground]) + ', facing ' +
+      'Camera: eye level, 1.6 m, ' + (o.court && !o.onBridge && !o.road ? 'standing in ' + o.court : 'standing on ' + (o.onBridge === 'dam' ? 'the dirt track along the top of an earthen dam' :
+        o.onBridge ? 'a bridge' : o.road ? ROAD_EN[o.road] : GROUND_EN[o.ground])) + ', facing ' +
         COMPASS_EN[Math.round(o.az / 45) % 8] + look + '.']
       .concat(sides.map(([t, x]) => t + ': ' + x + '.'))
       .concat(['left', 'ahead', 'right'].some(k => names[k].vary && names[k].vary.size) && keep.includes('the buildings')
