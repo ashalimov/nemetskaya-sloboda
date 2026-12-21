@@ -9,7 +9,7 @@ const cut = (a, b) => html.slice(html.indexOf(a), html.indexOf(b));
 const code = cut('/* MATH-BEGIN', '/* MATH-END */') + cut('/* LAYER-BEGIN', '/* LAYER-END */') + cut('/* TERRAIN-BEGIN', '/* TERRAIN-END */');
 const K = new Function('"use strict";\n' + code + '\nreturn {buildWarp, BASE_PAIRS, parseLayerFile, mergeLayer, noEdits, YAUZA_AXIS, TERR, ' +
   'terrAxis, terrRegional, terrHydrology, terrRaster, terrGrid, terrHeights, terrSurface, terrFlatten, tInArea, tLine, ' +
-  'terrDown, terrDemClean, terrDemSampler, terrAxisAt, terrPad};')();
+  'terrDown, terrDemClean, terrDemSampler, terrAxisAt, terrPad, terrHole};')();
 let failures = 0;
 const test = (name, fn) => {
   try { fn(); console.log('ok   ', name); } catch (e) { failures++; console.log('FAIL ', name, '\n     ', e.message); }
@@ -138,6 +138,87 @@ test('a pad under a model building: level inside (with the plinth falling to the
     worst = Math.max(worst, Math.abs(G(q[0], q[1]) - G(p[0], p[1])) / 0.25);
   }
   assert(worst < 0.6, 'steepest on the seam: ' + worst.toFixed(2));
+});
+
+test('a pad gives way to foreign water: the pond and its bank stay, the pad fades in over 8 m, no step', () => {
+  const X = K.terrGrid(256, 1.5, 130), n = X.length, H = new Float32Array(n * n);
+  const ground = (x, z) => 9;                                               /* 5 m higher than the pad: it cuts in */
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) H[j * n + i] = ground(X[i], X[j]);
+  const e = (x, z) => Math.hypot(x + 75, z) - 12;                           /* a neighbour's pond (radius 12 m) poking into the pad's west edge */
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (e(X[i], X[j]) < 0) H[j * n + i] = 6;   /* its pit */
+  const before = H.slice(), box = [-66, 66, -40, 40], Y = 4;
+  const hold = (x, z) => 1 - Math.min(1, Math.max(0, (e(x, z) - 1) / 8));   /* as in build3D: a linear fade */
+  K.terrPad(X, H, [0, 0], [1, 0], box, 10, () => Y, hold);
+  let kept = 0, levelled = 0, steep = 0;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = X[i], z = X[j], k = j * n + i;
+    if (e(x, z) <= 1) { assert(H[k] === before[k], 'the pond and its bank are untouched at ' + x + ',' + z); kept++; }
+    else if (e(x, z) >= 9 && x > -66 && x < 66 && z > -40 && z < 40) { assert(Math.abs(H[k] - Y) < 1e-6, 'levelled at ' + x + ',' + z); levelled++; }
+    if (i + 1 < n && Math.abs(x) < 80 && Math.abs(z) < 50 && e(x, z) > 0 && e(X[i + 1], z) > 0 && Math.abs(H[k + 1] - H[k]) / (X[i + 1] - x) > 1.2) steep++;   /* outside the pit */
+  }
+  assert(kept > 50 && levelled > 1000, kept + ' kept, ' + levelled + ' levelled');
+  assert(!steep, steep + ' steps steeper than 1.2 between neighbouring nodes');
+});
+
+test('a hole under the stone pond of a model: cut exactly along its edge, nothing inside, the rest of the ground intact', () => {
+  /* a sloping grid mesh (like the 3D ground) and a rotated 64 × 24 m pond that does not sit on the nodes */
+  const X = K.terrGrid(120, 1.5, 130), n = X.length, pos = new Float32Array(n * n * 3), uv = new Float32Array(n * n * 2), idx = [];
+  const ground = (x, z) => 3 + 0.05 * x - 0.03 * z;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const k = j * n + i;
+    pos.set([X[i], ground(X[i], X[j]), X[j]], k * 3); uv.set([(X[i] + 120) / 240, (120 - X[j]) / 240], k * 2);
+  }
+  for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; idx.push(a, c, d, a, d, b); }
+  const a = 120.5 * Math.PI / 180, h = {c: [7.3, -4.1], u: [Math.sin(a), -Math.cos(a)], box: [-31.958, 31.958, 16.042, 39.958]};
+  const out = K.terrHole(pos, uv, new Uint32Array(idx), [h]);
+  const loc = (x, z) => { const dx = x - h.c[0], dz = z - h.c[1]; return [dx * h.u[0] + dz * h.u[1], -dx * h.u[1] + dz * h.u[0]]; };
+  const area = (I, P) => { let s = 0; for (let t = 0; t < I.length; t += 3) { const [p, q, r] = [I[t], I[t + 1], I[t + 2]].map(v => [P[v * 3], P[v * 3 + 2]]);
+    s += ((q[0] - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (q[1] - p[1])) / 2; } return s; };
+  const hole = (h.box[1] - h.box[0]) * (h.box[3] - h.box[2]);
+  /* winding as before (the same sign), and the area lost is exactly the pond's */
+  const A0 = area(idx, pos), A1 = area(out.idx, out.pos);
+  assert(Math.sign(A0) === Math.sign(A1), 'the triangles keep their winding');
+  assert(Math.abs(Math.abs(A0) - Math.abs(A1) - hole) < 0.01, 'area lost ' + (Math.abs(A0) - Math.abs(A1)).toFixed(3) + ' vs the pond ' + hole.toFixed(3));
+  /* no ground left inside: every kept triangle's centroid is outside (or on the edge of) the pond */
+  let inside = 0, offPlane = 0, uvOff = 0;
+  for (let t = 0; t < out.idx.length; t += 3) {
+    const v = [out.idx[t], out.idx[t + 1], out.idx[t + 2]], cx = v.reduce((s, k) => s + out.pos[k * 3], 0) / 3, cz = v.reduce((s, k) => s + out.pos[k * 3 + 2], 0) / 3;
+    const [lx, lz] = loc(cx, cz);
+    if (lx > h.box[0] + 1e-3 && lx < h.box[1] - 1e-3 && lz > h.box[2] + 1e-3 && lz < h.box[3] - 1e-3) inside++;
+  }
+  /* every vertex — old or new on the edge — lies on the ground's plane and has its uv */
+  for (let k = 0; k < out.pos.length / 3; k++) {
+    const x = out.pos[k * 3], y = out.pos[k * 3 + 1], z = out.pos[k * 3 + 2];
+    if (Math.abs(y - ground(x, z)) > 1e-3) offPlane++;
+    if (Math.abs(out.uv[k * 2] - (x + 120) / 240) > 1e-5 || Math.abs(out.uv[k * 2 + 1] - (120 - z) / 240) > 1e-5) uvOff++;
+  }
+  assert(!inside, inside + ' triangles inside the pond');
+  assert(!offPlane && !uvOff, offPlane + ' vertices off the ground, ' + uvOff + ' with a wrong uv');
+  /* far from the pond nothing changed: the same triangles, the same vertices */
+  const far = (I, P) => { const s = new Set(); for (let t = 0; t < I.length; t += 3) { const v = [I[t], I[t + 1], I[t + 2]];
+    const cx = v.reduce((q, k) => q + P[k * 3], 0) / 3, cz = v.reduce((q, k) => q + P[k * 3 + 2], 0) / 3;
+    if (Math.hypot(cx - h.c[0], cz - h.c[1]) > 80) s.add(v.map(k => P[k * 3].toFixed(3) + ',' + P[k * 3 + 2].toFixed(3)).join(';')); } return s; };
+  const f0 = far(idx, pos), f1 = far(out.idx, out.pos);
+  assert(f0.size === f1.size && [...f0].every(k => f1.has(k)), 'far triangles untouched: ' + f0.size + ' vs ' + f1.size);
+});
+
+test('a hole in the flat ground (?flat): two huge triangles far around the pond are cut too', () => {
+  /* the flat plane is one quad 2 km across: no vertex is anywhere near the 132 × 75 m pond */
+  const W = 1000, pos = new Float32Array([-W, 0, -W, W, 0, -W, -W, 0, W, W, 0, W]), uv = new Float32Array([0, 1, 1, 1, 0, 0, 1, 0]);
+  const idx = new Uint32Array([0, 2, 1, 2, 3, 1]);
+  const a = 128.9 * Math.PI / 180, h = {c: [37.5, -12.25], u: [Math.sin(a), -Math.cos(a)], box: [-65.958, 65.958, -96.958, -22.042]};
+  const out = K.terrHole(pos, uv, idx, [h]);
+  const area = (I, P) => { let s = 0; for (let t = 0; t < I.length; t += 3) { const [p, q, r] = [I[t], I[t + 1], I[t + 2]].map(v => [P[v * 3], P[v * 3 + 2]]);
+    s += ((q[0] - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (q[1] - p[1])) / 2; } return s; };
+  const hole = (h.box[1] - h.box[0]) * (h.box[3] - h.box[2]);
+  assert(Math.abs(Math.abs(area(idx, pos)) - Math.abs(area(out.idx, out.pos)) - hole) < 0.05, 'the pond is cut out of the big plane');
+  let inside = 0;
+  for (let t = 0; t < out.idx.length; t += 3) {
+    const v = [out.idx[t], out.idx[t + 1], out.idx[t + 2]], cx = v.reduce((s, k) => s + out.pos[k * 3], 0) / 3, cz = v.reduce((s, k) => s + out.pos[k * 3 + 2], 0) / 3;
+    const dx = cx - h.c[0], dz = cz - h.c[1], lx = dx * h.u[0] + dz * h.u[1], lz = -dx * h.u[1] + dz * h.u[0];
+    if (lx > h.box[0] + 1e-3 && lx < h.box[1] - 1e-3 && lz > h.box[2] + 1e-3 && lz < h.box[3] - 1e-3) inside++;
+  }
+  assert(!inside, inside + ' triangles inside the pond');
 });
 
 /* ---- the real layer, around the Chechera and around the upper Yauza */

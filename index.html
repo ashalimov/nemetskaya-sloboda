@@ -63,6 +63,16 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--brick);back
 .tag.lost{background:var(--lost)}.tag.later{background:var(--later)}
 .tag.name{background:transparent;color:var(--brick);box-shadow:inset 0 0 0 2px var(--brick)}
 .src{margin:16px 0 0;padding:12px 0 0;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+.more{margin:16px 0 0;padding:2px 12px 10px;border:1px solid var(--line);border-radius:12px}
+.more summary{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:700;color:var(--yauza);cursor:pointer;list-style:none}
+.more summary::-webkit-details-marker{display:none}
+.more summary::before{content:'▸';transition:transform .2s}
+.more[open] summary::before{transform:rotate(90deg)}
+.more .time li{grid-template-columns:5.6em minmax(0,1fr)}
+.more .time b{white-space:normal}
+.more .docs{margin:4px 0 8px;padding-left:1.2em}
+.more .docs li{margin:6px 0}
+.sheet.over3d{z-index:1600}
 .list{list-style:none;margin:4px 0 0;padding:0}
 .item{display:grid;grid-template-columns:36px minmax(0,1fr);gap:12px;align-items:center;width:100%;min-height:56px;padding:8px 4px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);text-align:left;font:inherit;cursor:pointer}
 .item small{display:block;color:var(--muted);font-size:13px}
@@ -192,6 +202,7 @@ body.v3dopen .toast{z-index:1600;top:calc(env(safe-area-inset-top,0px) + 84px)}
 .v3d-ai-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .v3d-ai-note{margin:10px 0 0;color:#5a5349;font-size:12px}
 .v3d-note{margin:0;padding:6px 10px;border-radius:10px;background:rgba(255,251,233,.85);color:#3b352d;font:12px/1.3 "PT Sans",system-ui,sans-serif}
+.v3d-note .lnk{padding:3px 0;border:0;background:none;color:var(--yauza);font:inherit;text-decoration:underline;cursor:pointer}
 .v3d-load{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;padding:10px 16px;border-radius:12px;background:rgba(29,26,22,.85);color:#fff;font:15px "PT Sans",system-ui,sans-serif}
 .v3d-load[hidden]{display:none}
 .kit{position:fixed;inset:0;z-index:1600;display:flex;flex-direction:column;background:var(--paper);color:var(--ink)}
@@ -347,7 +358,7 @@ body.kitopen .toast.show{pointer-events:none}  /* подсказки конст�
       <button class="btn" type="button" data-v3="kit" title="Конструктор домов: из чего стены, какая крыша, окна, крыльцо"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z"/></svg>Дома</button>
       <button class="btn gps-only" type="button" data-v3="arreset" title="Убрать сдвиг и поворот, которыми вы поправляли GPS и компас">Сброс поправок</button>
     </div>
-    <p class="v3d-note">Макет по разметке плана 1739 года. Дома, которых нет в разметке, — условные; полупрозрачные — задуманные по проекту.</p>
+    <p class="v3d-note">Макет по разметке плана 1739 года. Дома, которых нет в разметке, — условные; полупрозрачные — задуманные по проекту.<span id="v3dModels"></span></p>
   </div>
   <div class="ar-panel" id="arPanel">
     <div class="ar-seg" role="group" aria-label="Что показывать"><button type="button" data-v3="armode" data-v="markup">Разметка</button><button type="button" data-v3="armode" data-v="both">Вместе</button><button type="button" data-v3="armode" data-v="model">Макет</button></div>
@@ -437,8 +448,27 @@ const SRC = {
   lefold: ['ЖЖ lemming809: каким был Дворцовый мост', 'https://lemming809.livejournal.com/211331.html'],
   mosty: ['«Московские мосты» (КиберЛенинка)', 'https://cyberleninka.ru/article/n/moskovskie-mosty/pdf'],
   vasn: ['Gallerix: А. М. Васнецов, Дворцовый мост через Яузу, 1920', 'https://en.gallerix.ru/storeroom/1836320019/N/668981933'],
+  /* обоснования 3D-моделей: Головинский двор */
+  gknp: ['Шхонебек, лист 1705 года — реестр книжных памятников', 'https://knpam.rusneb.ru/kp/item45244'],
+  anadz: ['Р. Рахматуллин, «Как А.Б. уселся на трубе», Архнадзор, 2023', 'https://archnadzor.ru/2023/09/08/kak-a-b-uselsya-na-trube/'],
+  berk: ['В. А. Беркович, историко-культурная экспертиза, с. 4–5', 'https://www.mos.ru/upload/documents/files/1073/AktGIKEKrasnokyrssantskiipr-d.pdf#page=5'],
+  gike1: ['ГИКЭ: номера плана и археологическая схема, с. 100', 'https://www.mos.ru/upload/documents/files/2293/Akt1-iiKrasnokyrsantskiiprsprilojeniyami.pdf#page=100'],
+  pirog: ['В. Ю. Пирогов, «Археологические исследования в Лефортовском парке», 2019', 'https://www.gup.ru/events/news/smi/sharafadina_cs.PDF#page=96'],
+  hns: ['H+N+S, «Культурно-исторический атлас Лефортовского парка», 2013', 'https://www.cultureelerfgoed.nl/site/binaries/site-content/collections/documents/2013/01/01/cultuurhistorische-atlas-lefortovo-russisch/rijksdienst_voor_het_cultureel_erfgoed_2013_cultuurhistorische_atlas_lefortovo_rus.pdf'],
+  domsh: ['М. И. Домшлак, «История Головинского и Екатерининского дворцов»', 'https://architecturalidea.com/architecture-blog/istorija-golovinskogo-i-ekaterininskogo-dvorcov/'],
+  trop: ['«Москвич Mag»: дворец передали музею Тропинина, 2025', 'https://moskvichmag.ru/?p=453509'],
+  /* обоснования 3D-моделей: Лефортовский дворец */
+  lefru: ['Википедия: Лефортовский дворец', 'https://ru.wikipedia.org/wiki/%D0%9B%D0%B5%D1%84%D0%BE%D1%80%D1%82%D0%BE%D0%B2%D1%81%D0%BA%D0%B8%D0%B9_%D0%B4%D0%B2%D0%BE%D1%80%D0%B5%D1%86'],
+  muar: ['МУАР: реконструкция К. К. Лопяло, 1955', 'http://vma.muar.ru/ru/objects/lefortovskiy-menshikovskiy-dvorec-v-moskve'],
+  nekr: ['Библиотека «Некрасовка»: дворец Лефорта-Меншикова', 'http://nekrasovkalibrary.blogspot.com/2014/09/blog-post_6.html'],
+  petw: ['«Путь Петра Великого»: Лефортовский дворец', 'https://petersway.org/monuments/russia/moscow/lefort_palace_and_monument_to_peter_i_and_franz_lefort_in_lefortovo_1999/'],
+  ahs: ['Ancient History Sites: Lefortovo Palace', 'https://www.ancient-history-sites.com/?p=122321'],
+  gike25: ['Акт ГИКЭ «Дворец Петра Первого на Яузе», 2025', 'https://www.mos.ru/upload/documents/files/5057/Akt_Baymanovskaya_2_ya_121225.pdf'],
   rivers: ['Список подземных рек Москвы','https://znanierussia.ru/articles/%D0%A1%D0%BF%D0%B8%D1%81%D0%BE%D0%BA_%D0%BF%D0%BE%D0%B4%D0%B7%D0%B5%D0%BC%D0%BD%D1%8B%D1%85_%D1%80%D0%B5%D0%BA_%D0%9C%D0%BE%D1%81%D0%BA%D0%B2%D1%8B']
 };
+
+/* Обоснования 3D-моделей лежат в репозитории (docs/): Markdown удобнее читать на GitHub. */
+const GH = 'https://github.com/ashalimov/nemetskaya-sloboda/blob/main/';
 
 const STATUS = {kept: 'сохранилось', lost: 'утрачено', later: 'после Петра', name: 'осталось название'};
 
@@ -447,6 +477,29 @@ const PLACES = [
    years: '1698–1699', addr: '2-я Бауманская ул., 3', v3: {model: 'lefort', at: [0, 48], pt: 8},   /* 3D: со двора, в 48 м от середины, лицом к дворцу */
    peter: 'Дворец начали строить в 1698 году по приказу Петра для его друга и сподвижника Франца Лефорта. Новоселье отпраздновали в феврале 1699-го, а через три недели Лефорт умер. Позже Пётр отдал дворец Меншикову.',
    after: 'В 1737 году дворец пострадал от пожара и в 1742-м был перестроен, но часть петровской кладки уцелела. Сейчас здесь военно-исторический архив и архив фонодокументов.',
+   /* «Подробнее»: судьба и обоснование 3D (полностью — docs/lefort) */
+   more: {
+     fate: [
+       ['1697–1699', 'Дмитрий Аксамитов строит каменный дворец для Франца Лефорта (по другим данным, стройку начали в 1698 году).'],
+       ['1699', 'В феврале — новоселье, в марте Лефорт умирает.'],
+       ['1706', 'Пётр дарит дворец Меншикову.'],
+       ['1707–1710', 'Меншиков замыкает двор каре корпусов с аркадами.'],
+       ['1727', 'Меншикова ссылают, дворец отходит в казну.'],
+       ['1729–1730', 'Здесь обручаются Пётр II и Екатерина Долгорукова. 25 февраля 1730 года здесь же Анна Иоанновна разрывает «Кондиции».'],
+       ['1737–1742', 'Пожар и восстановление; над галереями-переходами надстраивают вторые этажи.'],
+       ['конец XVIII века', 'М.\u00a0Ф.\u00a0Казаков перестраивает интерьеры и меняет декор фасадов.'],
+       ['1804', 'Во дворце размещают военный архив.'],
+       ['1840–1850-е', 'Надстроен третий этаж.'],
+       ['сейчас', 'Российский государственный военно-исторический архив и архив фонодокументов.']],
+     how: [
+       '<b>Главный корпус.</b> Чертежей петровского времени нет: облик собран по описаниям, письмам Аксамитова, гравюрам начала XVIII века и реконструкции К.\u00a0К.\u00a0Лопяло 1955 года. Размер — 37 × 10 сажен, около 79 × 21 м: три квадратных объёма, связанных сенями, у каждого свой крутой черепичный шатёр с коваными гребнями. Средний объём выше: внутри был двусветный зал. Внизу по оси — три сквозных арки и двухмаршевая лестница, на открытых галереях — салютные пушки.',
+       'Высоты взяты на глаз, цвет черепицы неизвестен. Третьего этажа 1840–1850-х и декора М.\u00a0Ф.\u00a0Казакова в модели нет. Гравюру Шхонебека «Дом Лефорта» не брали: на ней деревянный дом 1692–1693 годов.',
+       '<b>Каре Меншикова.</b> Двухэтажные корпуса с открытой аркадой во двор замкнули двор около 140 × 106 м. Аркада доходила до двух амбаров у въезда, в торце южного крыла была домовая церковь. В модели симметричный вариант: ворота, середина двора и лестница на одной оси, оба перехода по 32,5 м. По плану 1739 года ворота приходились примерно на 14 м южнее середины дворца; для 1707–1710 годов это не проверить, так что общая ось — гипотеза для прогулки.',
+       'При Меншикове центральный проезд главного корпуса заложили под кухню, в модели он открыт. Шаг аркады, кровли, окна, амбары и церковь — догадка в духе петровского барокко. Обе модели собраны для этого сайта в 2026 году.'],
+     docs: [['Обоснование моделей дворца и каре', GH + 'docs/lefort/README.md'],
+       ['Техзадание: главный корпус', GH + 'docs/lefort/tz-lefortovskiy-dvorets.md'],
+       ['Техзадание: каре Меншикова', GH + 'docs/lefort/tz-lefort-kryla-menshikova.md']],
+     src: ['lefru', 'muar', 'nekr', 'petw', 'ahs', 'gike25']},
    src: ['m24', 'vm']},
   {id: 'mons', n: 2, name: 'Палаты XVII века («дом Анны Монс»)', ll: [55.768338, 37.681646], status: 'kept',
    years: 'XVII век', addr: 'Старокирочный пер., 6',
@@ -474,9 +527,37 @@ const PLACES = [
    after: 'После пожара 1812 года дворец перестроил Доменико Жилярди. С 1830 года здание принадлежало Воспитательному дому, в 1868-м здесь открылось техническое училище — будущий МГТУ имени Баумана.',
    src: ['m24']},
   {id: 'golovin', n: 7, name: 'Головинский сад (Лефортовский парк)', ll: [55.76428, 37.68864], status: 'kept',
-   years: '1703', addr: 'Красноказарменная ул., 3 — за Яузой',
+   years: '1703', addr: 'Красноказарменная ул., 3 — за Яузой', v3: {model: 'golovin', at: [0, 34], pt: 9},   /* 3D: из сухого двора, на палаты */
+   pic: {src: 'img/golovin-shhonebek-1705.jpg', w: 1600, h: 632, alt: 'Гравюра: перед длинной оградой с воротами толпа и кареты, за оградой сад, палаты и пруд, за Яузой — Немецкая слобода',
+     cap: 'Адриан Шхонебек с учениками. Усадьба Ф.\u00a0А.\u00a0Головина, 1705. Взгляд от въезда к Яузе: справа палаты и пруд, вдали Немецкая слобода.'},
    peter: 'Усадьба Фёдора Головина — петровского сподвижника, главы внешнеполитического ведомства. Сад заложили в 1703 году; в 1705-м усадьбу гравировал Адриан Шхонебек с учениками.',
    after: 'После смерти Головина усадьба пришла в упадок, а в 1721 году её выкупила казна. Регулярная планировка парка сохранилась с петровских времён.',
+   /* «Подробнее»: судьба и обоснование 3D (полностью — docs/golovin) */
+   more: {
+     fate: [
+       ['1702–1703', 'Фёдор Головин строит на левом берегу Яузы каменный дом и разбивает регулярный сад. В 1703 году Пётр принимает здесь посла Людовика XIV.'],
+       ['1705', 'Адриан Шхонебек с учениками гравирует усадьбу.'],
+       ['1706', 'Головин умирает. Наследники за усадьбой почти не следят.'],
+       ['1721–1722', 'Имение выкупают у наследников в казну (источники называют оба года).'],
+       ['1723', 'Николай Бидлоо переделывает сад для Петра: пруды, каскады, фонтаны.'],
+       ['конец 1720-х', 'При Петре II, когда двор переехал в Москву, он жил в Головинском дворце.'],
+       ['1730-е', 'Анна Иоанновна делает усадьбу резиденцией Анненгоф: Летний дворец строят в начале 1730-х, Зимний переносят сюда в 1736 году. На плане 1739 года оба — под № 71.'],
+       ['1740-е', 'Елизавета Петровна возвращает усадьбе имя Головинской и строит новый дворец; 1 мая 1742 года здесь пир в честь её коронации. В 1746 году после пожара Анненгоф забрасывают.'],
+       ['1773–1796', 'На месте Летнего Анненгофа строят Екатерининский дворец (А.\u00a0Ринальди, К.\u00a0Бланк, Дж.\u00a0Кваренги, Ф.\u00a0Кампорези).'],
+       ['с конца XVIII века', 'Дворец — казарма, после 1812 года — кадетский корпус, с 1937 года — военная академия. Сад зарастает, позже здесь устраивают Лефортовский парк.'],
+       ['2008–2019', 'Раскопки: прослежены рубленые берега пруда первой половины XVIII века и место поздней ротонды.'],
+       ['2025', 'Екатерининский дворец передают музею Тропинина, его ждёт реставрация.']],
+     how: [
+       '<b>Место.</b> В легенде плана Мичурина 1739 года № 51 — «Успение Богородицы, что на Головине дворе», № 71 — «Головинской дом». В.\u00a0А.\u00a0Беркович читает оба № 71 как Летний и Зимний Анненгофы 1730-х. Старый двор Головина — группа строений прямо над цифрой 51, у середины длинного берега пруда. Там и стоит модель, а места Анненгофов оставлены свободными.',
+       '<b>Палаты</b> около 35 × 17 м — по описи 1723 года. На торце 8 окон, как на гравюре, на длинном фасаде 16 — по позднему рисунку из собрания Берхгольца. Взято прочтение каменных оштукатуренных палат на белокаменном цоколе; есть и версия расширенного деревянного дома. Цвет, детали и кровля условны.',
+       '<b>Пруд</b> 132 × 75 м по внешнему краю: археологи проследили его рубленые берега первой половины XVIII века, для 1705 года размеры взяты по ним. Лестница к воде шириной 3 м, ступени и вторая пристань — реконструкция.',
+       '<b>Церковь</b> — двенадцатигранная ротонда у торца палат со стороны въезда: там её ставят поздние планы и там найден фундамент. Где церковь стояла в 1705 году, точно неизвестно: М.\u00a0И.\u00a0Домшлак и В.\u00a0Ю.\u00a0Пирогов пишут об этом по-разному.',
+       '<b>Напротив палат</b>, через сухой парадный двор, — корпус с галереями, возможно зал приёмов. Его облик, ворота, ограда, фонтан, статуи и берсо — предположения.',
+       'Гравюра смотрит от въезда к Яузе; ракурс высокий, часть мотивов могла быть идеализирована. Модель собрана для этого сайта в 2026 году: это гипотеза, а не обмер.'],
+     docs: [['Обоснование модели и источники', GH + 'docs/golovin/README.md'],
+       ['Пять листов сравнения: гравюра, планы Бидлоо и Мичурина, раскопки (PDF, 5 МБ)', 'docs/golovin/Golovin-1705-1739.pdf'],
+       ['Место на плане Мичурина (лист 1)', 'docs/golovin/Golovin-Michurin.jpg']],
+     src: ['gknp', 'anadz', 'commons', 'berk', 'gike1', 'pirog', 'hns', 'domsh', 'trop']},
    src: ['cath', 'msk1', 'lef']},
   {id: 'hospital', n: 8, name: 'Госпиталь', ll: [55.770024, 37.694040], status: 'kept',
    years: '1706', addr: 'за Яузой, напротив слободы',
@@ -1546,8 +1627,10 @@ function terrFlatten(X, H, ring, Y) {
   }
 }
 /* Площадка под зданием-моделью: в прямоугольнике box = [X0, X1, Z0, Z1] (в осях модели: c — её середина, u — ось +X, единичная)
-   земля — на высоте s(Z) (цоколь может спускаться к реке); дальше на B м — плавный переход к своей земле (и срез, и подсыпка). */
-function terrPad(X, H, c, u, box, B, s) {
+   земля — на высоте s(Z) (цоколь может спускаться к реке); дальше на B м — плавный переход к своей земле (и срез, и подсыпка).
+   hold(x, z) — какую долю своей высоты узел сохраняет (0…1): у чужой воды площадка плавно сходит на нет — пруд по соседству
+   не засыпать и не обрезать ему берег. */
+function terrPad(X, H, c, u, box, B, s, hold) {
   const n = X.length, r = Math.hypot(Math.max(-box[0], box[1]), Math.max(-box[2], box[3])) + B;
   for (let j = 0; j < n; j++) {
     if (Math.abs(X[j] - c[1]) > r) continue;
@@ -1556,10 +1639,60 @@ function terrPad(X, H, c, u, box, B, s) {
       const dx = X[i] - c[0], dz = X[j] - c[1], lx = dx * u[0] + dz * u[1], lz = -dx * u[1] + dz * u[0];
       const d = Math.hypot(Math.max(box[0] - lx, 0, lx - box[1]), Math.max(box[2] - lz, 0, lz - box[3]));
       if (d >= B) continue;
-      const t = d / B, y = s(Math.max(box[2], Math.min(box[3], lz)));
-      H[j * n + i] = y + (H[j * n + i] - y) * t * t * (3 - 2 * t);
+      const t = d / B, y = s(Math.max(box[2], Math.min(box[3], lz))), h = hold ? hold(X[i], X[j]) : 0;
+      if (h >= 1) continue;
+      H[j * n + i] = y + (H[j * n + i] - y) * Math.max(t * t * (3 - 2 * t), h);
     }
   }
+}
+/* Дыра в земле под каменным прудом здания-модели. Земля — сетка в 1,5 м: опусти её узлы — и склон между узлами вылезет из воды
+   у стенки облицовки. Поэтому треугольники, что задевают пруд, режутся точно по его краю, а то, что внутри, выбрасывается.
+   pos (x, y, z), uv — вершины, idx — треугольники; holes — [{c, u, box}]: середина и ось +X модели, box = [X0, X1, Z0, Z1] в её осях.
+   Новые вершины — на краю, высота и uv — по ребру треугольника (плоскость та же). */
+function terrHole(pos, uv, idx, holes) {
+  const P = Array.from(pos), U = Array.from(uv), I = [];
+  const zone = holes.map(h => {                                    /* рамка пруда на земле (по осям сцены): для быстрого отсева */
+    const xs = [], zs = [];
+    [[h.box[0], h.box[2]], [h.box[1], h.box[2]], [h.box[1], h.box[3]], [h.box[0], h.box[3]]].forEach(([X, Z]) => {
+      xs.push(h.c[0] + h.u[0] * X - h.u[1] * Z); zs.push(h.c[1] + h.u[1] * X + h.u[0] * Z); });
+    return [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+  });
+  const vert = (k, h) => {                                         /* [x, y, z, u, v, X, Z] — с координатами в осях модели */
+    const x = pos[k * 3], z = pos[k * 3 + 2], dx = x - h.c[0], dz = z - h.c[1];
+    return [x, pos[k * 3 + 1], z, uv[k * 2], uv[k * 2 + 1], dx * h.u[0] + dz * h.u[1], -dx * h.u[1] + dz * h.u[0]];
+  };
+  const clip = (poly, f) => {                                      /* часть многоугольника, где f ≥ 0 (Сазерленд — Ходжман) */
+    const out = [];
+    for (let i = 0; i < poly.length; i++) {
+      const p = poly[i], q = poly[(i + 1) % poly.length], a = f(p), b = f(q);
+      if (a >= 0) out.push(p);
+      if ((a >= 0) !== (b >= 0)) { const t = a / (a - b); out.push(p.map((v, k) => v + (q[k] - v) * t)); }
+    }
+    return out;
+  };
+  for (let t = 0; t < idx.length; t += 3) {
+    const tri = [idx[t], idx[t + 1], idx[t + 2]];
+    let hit = -1;
+    for (let k = 0; k < holes.length && hit < 0; k++) {          /* рамки треугольника и пруда пересекаются (треугольник может быть огромным: ?flat) */
+      const [x0, x1, z0, z1] = zone[k];
+      if (!(tri.every(v => pos[v * 3] < x0) || tri.every(v => pos[v * 3] > x1) || tri.every(v => pos[v * 3 + 2] < z0) || tri.every(v => pos[v * 3 + 2] > z1))) hit = k;
+    }
+    if (hit < 0) { I.push(...tri); continue; }
+    const h = holes[hit], b = h.box, edges = [p => p[5] - b[0], p => b[1] - p[5], p => p[6] - b[2], p => b[3] - p[6]];
+    let rest = tri.map(v => vert(v, h));
+    if (edges.some(f => rest.every(p => f(p) <= 0))) { I.push(...tri); continue; }   /* целиком снаружи */
+    for (const f of edges) {
+      const out = clip(rest, p => -f(p));                          /* кусок по ту сторону этого края — остаётся землёй */
+      if (out.length >= 3) {
+        const k0 = P.length / 3;
+        out.forEach(p => { P.push(p[0], p[1], p[2]); U.push(p[3], p[4]); });
+        for (let i = 1; i + 1 < out.length; i++) I.push(k0, k0 + i, k0 + i + 1);
+      }
+      rest = clip(rest, f);
+      if (rest.length < 3) break;
+    }
+  }
+  return {pos: new Float32Array(P), uv: new Float32Array(U), idx: new Uint32Array(I)};
 }
 /* TERRAIN-END */
 
@@ -1594,7 +1727,7 @@ const ABOUT_TAIL = '<h3>Что было</h3>' +
   '<span><i class="pin later">6</i>после Петра</span><span><i class="pin name">4</i>осталось название</span>' +
   '<span><i class="pin kept approx">·</i>пунктир — точка примерная</span></div>' +
   '<div class="src">Источники: ' + ['plan', 'commons', 'wiki', 'm24'].map(link).join(' · ') +
-  '.<br>Подложка: © OpenStreetMap. Высоты в 3D: SRTM (NASA), плитки Terrain Tiles (Mapzen) на AWS. Лефортовский дворец в 3D — главный корпус Д.\u00a0В.\u00a0Аксамитова, 1697–1699, и каре Меншикова, 1707–1710 (симметричный вариант): гипотетическая реконструкция для этого проекта, 2026. План 1739 года — общественное достояние (копия с Викисклада).</div>';
+  '.<br>Подложка: © OpenStreetMap. Высоты в 3D: SRTM (NASA), плитки Terrain Tiles (Mapzen) на AWS. Лефортовский дворец в 3D — главный корпус Д.\u00a0В.\u00a0Аксамитова, 1697–1699, и каре Меншикова, 1707–1710 (симметричный вариант); усадьба Ф.\u00a0А.\u00a0Головина около 1705 года — по гравюре А.\u00a0Шхонебека, описи 1723 года и раскопкам, у № 51 плана Мичурина: реконструкции-гипотезы для этого проекта, 2026. На чём они основаны — в карточках мест, раздел «Подробнее». План 1739 года — общественное достояние (копия с Викисклада).</div>';
 
 const $ = s => document.querySelector(s);
 const sheet = $('#sheet'), body = $('#sheetBody'), toastEl = $('#toast');
@@ -1853,6 +1986,7 @@ if (!window.L) {
 
   const openSheet = html => {
     body.innerHTML = html;
+    sheet.classList.toggle('over3d', !$('#v3d').hidden);     /* из 3D — поверх него: закрыли карточку — снова в 3D */
     sheet.classList.add('open');
     sheet.inert = false;
     sheet.scrollTop = 0;
@@ -1866,7 +2000,14 @@ if (!window.L) {
   };
   sheet.inert = true;
 
-  function openPlace(id) {
+  /* «Подробнее»: судьба места и обоснование его 3D-модели — свёрнуто; открыто, если пришли за ним (из подсказки на карте или из 3D). */
+  const moreHtml = (m, open) => '<details class="more"' + (open ? ' open' : '') + '><summary>Подробнее: судьба и как сделана 3D-модель</summary>' +
+    (m.fate ? '<h3>Судьба</h3><ul class="time">' + m.fate.map(([y, t]) => '<li><b>' + y + '</b><span>' + t + '</span></li>').join('') + '</ul>' : '') +
+    (m.how ? '<h3>Почему в 3D так</h3>' + m.how.map(t => '<p>' + t + '</p>').join('') : '') +
+    (m.docs ? '<h3>Документы</h3><ul class="docs">' + m.docs.map(([t, u]) => '<li><a href="' + u + '" target="_blank" rel="noopener">' + t + '</a></li>').join('') + '</ul>' : '') +
+    (m.src ? '<div class="src">Обоснование: ' + m.src.map(link).join(' · ') + '</div>' : '') + '</details>';
+
+  function openPlace(id, more) {
     const p = PLACES.find(x => x.id === id);
     if (!p) return;
     openSheet(
@@ -1880,7 +2021,10 @@ if (!window.L) {
       '<h3>Потом и сейчас</h3><p>' + p.after + '</p>' +
       (p.plan ? '<h3>На плане 1739 года</h3><p>' + p.plan + '</p>' : '') +
       (p.approx ? '<p class="meta">' + p.approx + '</p>' : '') +
+      (p.more ? moreHtml(p.more, more) : '') +
       '<div class="src">Источники: ' + p.src.map(link).join(' · ') + '</div>');
+    const det = more && body.querySelector('details.more');
+    if (det) sheet.scrollTop = Math.max(0, det.offsetTop - 56);   /* под кнопкой «×» */
     showCourse(p.id in RIVERS ? p : null);
     if (location.hash !== '#' + p.id) history.replaceState(null, '', '#' + p.id);
     const z = p.zoom || Math.max(map.getZoom(), 16);
@@ -2222,6 +2366,8 @@ if (!window.L) {
     highlight = null;
     if (t && t.area) {
       highlight = L.polygon(t.area.rings.map(ringLatLngs), {className: 'hl1739', fill: false, weight: 3, opacity: 0.9, interactive: false}).addTo(map);
+    } else if (t && t.model) {
+      highlight = L.polygon(modelFootLL(t.model), {className: 'hl1739', fill: false, weight: 3, opacity: 0.9, dashArray: '8 6', interactive: false}).addTo(map);
     } else if (t && t.view) {
       highlight = L.circleMarker(warp.toMap(t.view.p[0], t.view.p[1]), {className: 'hl1739', radius: 15, weight: 4, fill: false, interactive: false}).addTo(map);
     } else if (t && t.bridge) {
@@ -2245,7 +2391,9 @@ if (!window.L) {
   map.on('popupopen', e => {
     if (e.popup === whatPopup) keyUnderPopup();
     const b = e.popup === whatPopup && e.popup.getElement().querySelector('[data-place]');
-    if (b) b.addEventListener('click', () => { map.closePopup(); openPlace(b.dataset.place); });
+    if (b) b.addEventListener('click', () => { map.closePopup(); openPlace(b.dataset.place, b.dataset.more === '1'); });
+    const p3 = e.popup === whatPopup && e.popup.getElement().querySelector('[data-place3d]');
+    if (p3) p3.addEventListener('click', () => { map.closePopup(); openPlace3D(p3.dataset.place3d); });
     const look = e.popup === whatPopup && e.popup.getElement().querySelector('[data-view]');
     if (look) look.addEventListener('click', () => {
       const v = merged.views.find(x => x.id === look.dataset.view);
@@ -2258,8 +2406,9 @@ if (!window.L) {
     loadLayer().then(() => {
       const uv = warp.toPlan(ll.lat, ll.lng);
       if (!uv) return;
-      const [x, y] = uv, b = fileLayer.box, vw = viewAt(ll), br = vw ? null : bridgeAt(ll), c = vw || br ? null : streamAt(ll), s = vw || br || c ? null : streetAt(ll);
-      const f = vw || br || c || s ? null : areaAt(x, y);
+      const [x, y] = uv, b = fileLayer.box, vw = viewAt(ll), br = vw ? null : bridgeAt(ll), md = vw || br ? null : modelAtLL(ll);
+      const c = vw || br || md ? null : streamAt(ll), s = vw || br || md || c ? null : streetAt(ll);
+      const f = vw || br || md || c || s ? null : areaAt(x, y);
       let html;
       if (br) {
         html = '<b>' + bridgeName(br) + '</b> <span class="m">· ' + Math.round(bridgeLen(br)) + ' м</span><small>' + (br.t === 'dam' ? 'Поставлена' : 'Поставлен') + ' вручную</small>';
@@ -2271,6 +2420,12 @@ if (!window.L) {
         html = '<b>' + (f.h.d ? 'Свой дом' : esc(typeOf(f.h.t).n)) + '</b> <span class="m">· ' + (f.h.d ? 'на основе «' + esc(typeOf(f.h.t).n) + '» · ' : '') +
           floorsText(f.h.fl) + ' · ' + fmtArea(areaOf(f)) + '</span>' +
           '<br>' + typeText(f.h.d || typeOf(f.h.t), f.h.rf) + '.<small>' + HOUSE_SRC[f.h.src] + '</small>';
+      } else if (md) {                                               /* здание-модель: что это и где прочитать о нём подробнее */
+        const pl = PLACES.find(x => x.id === md.place), under = areaAt(x, y);
+        html = '<b>' + md.n + '</b> <span class="m">· в 3D</span><br>' + md.tap +
+          (pl ? ' <button type="button" class="lnk" data-place="' + pl.id + '" data-more="1">Подробнее</button>' +
+            (pl.v3 ? '<br><button type="button" class="lnk" data-place3d="' + pl.id + '">Посмотреть в 3D</button>' : '') : '') +
+          '<small>' + (under ? 'На плане 1739 года здесь: ' + KINDS[under.k].name.toLowerCase() : 'Модель стоит по плану 1739 года') + '</small>';
       } else if (c && c.pl) {
         const pl = PLACES.find(x => x.id === c.pl);
         html = '<b>' + pl.name + '</b>' + (c.dash ? ' <span class="m">· примерный участок</span>' : '') + '<br>' + pl.tap +
@@ -2294,7 +2449,7 @@ if (!window.L) {
       } else {
         html = '<b>' + EMPTY.name + '</b><br>' + EMPTY.text + '<small>По раскраске плана 1739 года</small>';
       }
-      setHighlight(vw ? {view: vw} : c ? {stream: c} : s ? {street: s} : f ? {area: f} : null);
+      setHighlight(vw ? {view: vw} : md ? {model: md} : c ? {stream: c} : s ? {street: s} : f ? {area: f} : null);
       whatPopup.setLatLng(ll).setContent(html).openOn(map);
     }).catch(() => toast('Не загрузилась разметка «Что было». Проверьте интернет.', 5000));
   }
@@ -2347,28 +2502,71 @@ if (!window.L) {
   /* Здания-модели: файлы glTF 2.0 (.glb, можно сжатый gzip — .glb.gz). В 3D модель встаёт на своё место плана вместо условных домов.
      at — середина стен на плане 1739 года, to — точка плана на оси +X модели (вдоль длинной стороны); размер — как в модели, в метрах.
      Двор — со стороны +Z: у фасада (Z = +d/2) его земля на уровне 0 модели, к −Z цоколь опускается на drop м. Под зданием земля
-     становится ровной площадкой, вокруг на 10 м — плавный переход к своей. feats — где по X модели упомянуть её в подсказке для ИИ. */
+     становится ровной площадкой, вокруг на 10 м — плавный переход к своей. feats — где по X модели упомянуть её в подсказке для ИИ.
+     with — часть ансамбля в осях главного здания; tex — файл, чьи картинки общие (грузится первым); hide — участки разметки, которые
+     модель заменяет; court — двор (утоптанная земля, так и сказать ИИ); pool — каменный пруд модели (дыра в земле, в воду не войти).
+     place — место в PLACES, где «Подробнее» о модели; foot — прямоугольники [X0, X1, Z0, Z1] в осях модели, нажатие на карте внутри них
+     показывает модель (tap — строка для подсказки); grounds — в «Для ИИ» камера вне двора, но на модели, стоит «на земле усадьбы». */
   const MODELS = [
     {id: 'lefort', n: 'Лефортовский дворец', url: 'models/lefort-main.glb.gz', at: [1187.8, 519.8], to: [1187.8, 532], d: 21, drop: 1.5,
+     place: 'lefort', foot: [[-40.3, 40.3, -11.3, 13.3]], tap: 'Главный корпус Д.\u00a0В.\u00a0Аксамитова, 1697–1699, — реконструкция-гипотеза.',
      feats: [-29, 0, 29],
      ai: 'the Lefort Palace: a long red-brick palace with white-stone window surrounds and cornices, three tall pyramidal red-tile roofs ' +
        'with wrought-iron crests (the middle block higher), a grand double flight of stone steps to the main door above three arched ' +
        'passages, and open arcaded galleries with small bronze cannons between the blocks'},
     /* каре Меншикова (1707–1710), симметричный вариант: в осях дворца, на его уровне двора (with), ставится только вместе с ним */
     {id: 'lefort-wings', n: 'Каре Меншикова', url: 'models/lefort-wings.glb.gz', with: 'lefort', at: [1187.8, 519.8], to: [1187.8, 532], d: 21, drop: 1.5,
+     place: 'lefort', foot: [[-86.7, 86.7, -16, 96]], tap: 'Двор и корпуса Меншикова, 1707–1710, — реконструкция-гипотеза, симметричный вариант.',
      hide: ['a27'],                                              /* южный корпус на плане 1739 года — теперь это южное крыло модели */
      court: 'the wide open courtyard of the palace, bare trampled earth',   /* камера внутри каре — так и сказать ИИ */
      feats: [[-79, 15], [-79, 50], [79, 15], [79, 50], [-45, 87], [0, 87], [45, 87], [79, -6], [-56, 5], [56, 5]],
      ai: 'the long wings around the palace courtyard: two-storey red-brick ranges with an open ground-floor arcade of round arches, giant ' +
        'white-stone pilasters and steep hipped red-tile roofs with chimneys, a taller gate block with a wide arch and a pediment between ' +
-       'two plain storehouses, and a small house church with an apse and a dark cupola with a cross'}
+       'two plain storehouses, and a small house church with an apse and a dark cupola with a cross'},
+    /* Усадьба Фёдора Головина около 1705 года (версия 2): гипотетическая реконструкция по гравюре Шхонебека, описи 1723 года и раскопкам
+       в Лефортовском парке. Стоит у № 51 плана Мичурина («Успение Богородицы, что на Головине дворе»): ноль модели — середина стен
+       палат, +X — к воротам (≈129°), −X — к Яузе, −Z — к пруду 132 × 75 м, +Z — к павильону через сухой двор. Оба № 71 — Летний
+       и Зимний Анненгофы 1730-х (по В. А. Берковичу) — свободны. Привязка и обоснование — в архиве модели и в карточке места.
+       pool — каменный пруд модели: под ним в земле дыра по краю обвязки, в воду не войти, на настилы пристаней (open) — можно,
+       их поверхность — на Y0 + deck. tex — картинки общие с дворцом Лефорта: его файл грузится первым. */
+    {id: 'golovin', n: 'Усадьба Фёдора Головина', url: 'models/golovin-usadba.glb.gz', tex: 'lefort', at: [1295.1, 691.2], to: [1306.4, 698.0], d: 17, drop: 0,
+     place: 'golovin', foot: [[-74, 78.7, -101, 65]], tap: 'Палаты, пруд и церковь около 1705 года — реконструкция-гипотеза по гравюре Шхонебека, описи 1723 года и раскопкам.',
+     hide: ['a16', 'a18'],                                       /* постройки у № 51 в разметке: модель — сам двор */
+     court: 'the dry earthen court of the estate between the palace and the pavilion', grounds: true,   /* вне двора — «земля усадьбы», на пристани — пристань */
+     courtArea: [[-66, 77, 8.5, 45.5]],                          /* сухой парадный двор: от палат до галерей павильона, от берсо до ограды */
+     pool: {box: [-65.958, 65.958, -96.958, -22.042], open: [[-3, 3, -27, -22.042], [23, 29, -27, -22.042]], deck: -0.1},
+     feats: [[0, 0], [42, -1], [-12, 52], [0, -22], [0, -59.5], [78, 25]],
+     ai: 'the Golovin estate around 1705, a two-storey ochre palace next to a rectangular pond with timber banks and stone landing stairs, ' +
+       'a small polygonal domed church and a separate reception pavilion with arcades across the open courtyard'}
   ];
+  /* Оси модели на сегодняшней карте: c — её середина [широта, долгота], (ux, uz) — ось +X в метрах на восток и на юг. */
+  function modelFrame(M) {
+    const c = warp.toMap(M.at[0], M.at[1]), q = warp.toMap(M.to[0], M.to[1]), kx = 111320 * Math.cos(c[0] * Math.PI / 180), kz = 110574;
+    const l = Math.hypot((q[1] - c[1]) * kx, (q[0] - c[0]) * kz);
+    return {c, kx, kz, ux: (q[1] - c[1]) * kx / l, uz: -(q[0] - c[0]) * kz / l};
+  }
+  const modelLL = (F, X, Z) => [F.c[0] - (F.uz * X + F.ux * Z) / F.kz, F.c[1] + (F.ux * X - F.uz * Z) / F.kx];   /* оси модели → карта */
   /* Вид на здание-модель: точка плана в осях модели (X, Z — метры от её середины) и азимут — на её середину. */
   function modelView(M, X, Z) {
-    const c = warp.toMap(M.at[0], M.at[1]), q = warp.toMap(M.to[0], M.to[1]), kx = 111320 * Math.cos(c[0] * Math.PI / 180), kz = 110574;
-    const l = Math.hypot((q[1] - c[1]) * kx, (q[0] - c[0]) * kz), ux = (q[1] - c[1]) * kx / l, uz = -(q[0] - c[0]) * kz / l;
-    const x = ux * X - uz * Z, z = uz * X + ux * Z, pl = warp.toPlan(c[0] - z / kz, c[1] + x / kx);
+    const F = modelFrame(M), x = F.ux * X - F.uz * Z, z = F.uz * X + F.ux * Z, pl = warp.toPlan(F.c[0] - z / F.kz, F.c[1] + x / F.kx);
     return {p: [r10(pl[0]), r10(pl[1])], az: normAz(Math.atan2(-x, z) * 180 / Math.PI)};
+  }
+  /* Здание-модель под точкой карты: внутри одного из прямоугольников foot (оси модели). */
+  function modelAtLL(ll) {
+    return MODELS.find(M => {
+      if (!M.foot) return false;
+      const F = modelFrame(M), x = (ll.lng - F.c[1]) * F.kx, z = -(ll.lat - F.c[0]) * F.kz, X = F.ux * x + F.uz * z, Z = -F.uz * x + F.ux * z;
+      return M.foot.some(r => X >= r[0] && X <= r[1] && Z >= r[2] && Z <= r[3]);
+    }) || null;
+  }
+  const modelFootLL = M => { const F = modelFrame(M); return M.foot.map(r => [[r[0], r[2]], [r[1], r[2]], [r[1], r[3]], [r[0], r[3]]].map(([X, Z]) => modelLL(F, X, Z))); };
+  /* Посмотреть место в 3D с его точки (v3 в PLACES): дворец — со двора, усадьба — из сухого двора. */
+  function openPlace3D(id) {
+    const p = PLACES.find(x => x.id === id), M = p && p.v3 && MODELS.find(m => m.id === p.v3.model);
+    if (!M) return;
+    const v = modelView(M, p.v3.at[0], p.v3.at[1]);
+    closeSheet();
+    open3D({id: 'tap', n: p.name, p: v.p, az: v.az, pt: p.v3.pt || 0});
   }
   /* Модели, которые нужны сцене вокруг точки плана p: ближе 1,2 км (план — около 3 м в пикселе); сверху — все. */
   const modelsNear = (p, bird) => MODELS.filter(M => bird || Math.hypot(M.at[0] - p[0], M.at[1] - p[1]) * 3 < 1200);
@@ -2381,8 +2579,8 @@ if (!window.L) {
     c = {g: null, p: null};
     modelCache.set(M.url, c);
     c.p = (async () => {
-      const main = M.with && MODELS.find(m => m.id === M.with);
-      if (main && !(await modelLoad(main))) throw new Error('нет главного здания: ' + main.n);   /* его картинки — общие */
+      const main = (M.with || M.tex) && MODELS.find(m => m.id === (M.with || M.tex));
+      if (main && !(await modelLoad(main))) throw new Error('нет файла с общими картинками: ' + main.n);   /* картинки — общие с ним */
       const r = await fetch(M.url);
       if (!r.ok) throw new Error(M.url + ': ' + r.status);
       let buf = await r.arrayBuffer();
@@ -4637,7 +4835,7 @@ if (!window.L) {
       : mat({color: '#24414b', roughness: 0.06, normalMap: dt.ripple, normalScale: new T.Vector2(0.22, 0.22), side: T.DoubleSide});
     if (!AR) water.normalMap.repeat.set(1 / 7, 1 / 7);
 
-    const areas = merged.areas.map(f => ({f, rings: f.rings.map(ringXZ), cut: (f.cut || []).map(ringXZ)})).filter(a => boxDist(a.rings[0]) < R);
+    let areas = merged.areas.map(f => ({f, rings: f.rings.map(ringXZ), cut: (f.cut || []).map(ringXZ)})).filter(a => boxDist(a.rings[0]) < R);
     /* речки и ручьи из разметки: ширина русла — своя у каждого (у реки по умолчанию — её) */
     const streams = merged.streams.map(r => ({id: r.id, pl: r.pl, w: r.w, pts: ringXZ(r.pts)})).filter(x => boxDist(x.pts) < R);
     /* Земля-картина: колея посередине улиц, трава у заборов, дворы, сады, огороды. Мелкая фактура — в шейдере, по метрам. */
@@ -4658,15 +4856,25 @@ if (!window.L) {
       const hd = M.d / 2, s = Z => -(M.drop || 0) * Math.min(1, Math.max(0, (hd - Z) / (2 * hd)));
       placed.push({M, main, c, u, toW, s, bb, box, obj, Y0: 0, walls: modelWalls(obj, bb, s)});
     });
+    /* hide — участки разметки, которые модель заменяет: пруд плана 1739 года у Головина — теперь пруд модели (ни воды, ни ямы
+       в земле); дома — ниже (underModel), южный корпус 1739 года — южное крыло каре */
+    const hidden = new Set(placed.flatMap(m => m.M.hide || []));
+    scene.userData.models = placed.map(m => m.M);              /* какие здания-модели в сцене: для ссылок на «Подробнее» */
+    if (hidden.size) areas = areas.filter(a => !(a.f.k === 'w' && hidden.has(a.f.id)));
     /* точка внутри здания-модели (с запасом pad, м)? У ансамбля это и его двор. */
     const inModel = (m, x, z, pad) => {
       const dx = x - m.c[0], dz = z - m.c[1], lx = dx * m.u[0] + dz * m.u[1], lz = -dx * m.u[1] + dz * m.u[0];
       return lx > m.bb[0] - pad && lx < m.bb[1] + pad && lz > m.bb[2] - pad && lz < m.bb[3] + pad;
     };
     const onModel = (x, z, pad) => placed.some(m => inModel(m, x, z, pad));
-    const courtAt = (x, z) => { const m = placed.find(m => m.M.court && inModel(m, x, z, 0)); return m ? m.M.court : ''; };
-    /* двор ансамбля — утоптанная земля, как плац (в картину земли) */
-    const courts = placed.filter(m => m.M.court).map(m => [m.toW(m.bb[0], m.bb[2]), m.toW(m.bb[1], m.bb[2]), m.toW(m.bb[1], m.bb[3]), m.toW(m.bb[0], m.bb[3])]);
+    const inCourt = (m, x, z) => {                                 /* во дворе модели: в одном из прямоугольников courtArea (или во всём) */
+      if (!m.M.courtArea) return inModel(m, x, z, 0);
+      const dx = x - m.c[0], dz = z - m.c[1], lx = dx * m.u[0] + dz * m.u[1], lz = -dx * m.u[1] + dz * m.u[0];
+      return m.M.courtArea.some(r => lx > r[0] && lx < r[1] && lz > r[2] && lz < r[3]);
+    };
+    const courtAt = (x, z) => { const m = placed.find(m => m.M.court && inCourt(m, x, z)); return m ? m.M.court : ''; };
+    /* двор ансамбля — утоптанная земля, как плац (в картину земли): весь прямоугольник модели или его части (courtArea, в её осях) */
+    const courts = placed.filter(m => m.M.court).flatMap(m => (m.M.courtArea || [m.bb]).map(r => [m.toW(r[0], r[2]), m.toW(r[1], r[2]), m.toW(r[1], r[3]), m.toW(r[0], r[3])]));
     const M = AR ? null : groundRaster(areas, streams, roads, BIRD ? 2 : 1, courts);
     /* Рельеф (кроме AR и адреса с ?flat): долина Яузы, речки и пруды — в своих долинах, вода течёт вниз (TERRAIN-BEGIN). Уровни
        воды считаются по всем речкам и прудам разметки, а не только по видимым, — у каждой пересобранной сцены они те же. */
@@ -4682,7 +4890,7 @@ if (!window.L) {
         pts.forEach(q => { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); });
         return x0 < half + 80 && x1 > -half - 80 && z0 < half + 80 && z1 > -half - 80;
       };
-      const st = all.filter(x => hit(x.pts)), wa = pools.filter(a => hit(a.ring));
+      const st = all.filter(x => hit(x.pts)), wa = pools.filter(a => hit(a.ring) && !hidden.has(a.id));   /* уровни — по всем, яма — не под моделью */
       const ras = terrRaster(ax, st, wa, hyd, half, BIRD ? 4 : 2, [(lon0 - 37.68) * kx, -(lat0 - 55.765) * kz]);
       const X = terrGrid(half, BIRD ? 3 : 1.5, BIRD ? 200 : 130);
       return {half, hyd, ras, X, H: terrHeights(ras, X, st, wa, hyd), real: !!base};
@@ -4725,13 +4933,22 @@ if (!window.L) {
           for (let k = 0; k <= 12; k++) { const p = m.toW(m.bb[0] + (m.bb[1] - m.bb[0]) * k / 12, m.M.d / 2 + 2); hs.push(g0(p[0], p[1])); }
           Y0 = hs.sort((a, b) => a - b)[6];
         }
-        terrPad(TER.X, TER.H, m.c, m.u, m.box, 10, Z => Y0 + m.s(Z) + 0.05);   /* на 5 см выше низа цоколя: стены уходят в землю, щели нет */
+        /* на 5 см выше низа цоколя: стены уходят в землю, щели нет. Чужая вода и метр её берега — как были, дальше на 8 м площадка
+           ровно набирает силу (откос, а не ступенька): соседний пруд не засыпан, берег у него не обрезан */
+        terrPad(TER.X, TER.H, m.c, m.u, m.box, 10, Z => Y0 + m.s(Z) + 0.05, (x, z) => {
+          const c = rasAt(x, z);
+          return c < 0 ? 0 : 1 - Math.min(1, Math.max(0, (TER.ras.e[c] - 1) / 8));
+        });
       }
       m.Y0 = Y0;
       m.obj.position.set(m.c[0], Y0, m.c[1]);
       m.obj.rotation.y = Math.atan2(-m.u[1], m.u[0]);
       m.obj.userData.layer = 'model';
-      m.obj.traverse(x => { if (x.isMesh) Object.assign(x.userData, {cls: 'building', layer: 'model', model: m.M.id}); });
+      m.obj.traverse(x => {                                      /* вода пруда и фонтана — «вода», остальное — «здание» */
+        if (!x.isMesh) return;
+        const wet = [].concat(x.material).some(mt => /^(Pond|Fountain) water$/.test(mt.name || ''));
+        Object.assign(x.userData, {cls: wet ? 'water' : 'building', layer: 'model', model: m.M.id});
+      });
       scene.add(m.obj);
     });
     const G = TER ? terrSurface(TER.X, TER.H) : () => 0;
@@ -4786,6 +5003,8 @@ if (!window.L) {
           .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= texture2D(detailMap, vWxz / 2.3).rgb * texture2D(detailMap, vWxz / 9.7).rgb * 2.6;');
       };
       gm.customProgramCacheKey = () => 'sloboda-ground';
+      /* под каменными прудами моделей (pool) земли нет — там их вода и облицовка; край — чуть внутри бровки, под камнем */
+      const holes = placed.filter(m => m.M.pool).map(m => ({c: m.c, u: m.u, box: m.M.pool.box}));
       let plane;
       if (TER) {
         /* Земля — сетка высот: шаг 1,5 м у вас (сверху — 3 м), вдаль крупнее; пишет глубину — холмы заслоняют то, что за ними.
@@ -4813,14 +5032,27 @@ if (!window.L) {
           const pT = N + e, qT = N + (e + 1) % edge.length, pB = pT + edge.length, qB = qT + edge.length;
           idx[t++] = pT; idx[t++] = qB; idx[t++] = pB; idx[t++] = pT; idx[t++] = qT; idx[t++] = qB;
         }
+        const cut = holes.length ? terrHole(pos, uv, idx, holes) : {pos, uv, idx};
         const g = geo(new T.BufferGeometry());
-        g.setAttribute('position', new T.BufferAttribute(pos, 3));
-        g.setAttribute('uv', new T.BufferAttribute(uv, 2));
-        g.setIndex(new T.BufferAttribute(idx, 1));
+        g.setAttribute('position', new T.BufferAttribute(cut.pos, 3));
+        g.setAttribute('uv', new T.BufferAttribute(cut.uv, 2));
+        g.setIndex(new T.BufferAttribute(cut.idx, 1));
         g.computeVertexNormals();
         plane = flat(g, gm, -2000, 'road');
         base.position.y = yb;
-      } else plane = flat(geo(new T.PlaneGeometry(GW * M.cell, GW * M.cell).rotateX(-Math.PI / 2)), gm, -2000, 'road');
+      } else {
+        const g = geo(new T.PlaneGeometry(GW * M.cell, GW * M.cell).rotateX(-Math.PI / 2));
+        if (holes.length) {
+          const cut = terrHole(g.attributes.position.array, g.attributes.uv.array, g.index.array, holes);
+          g.deleteAttribute('normal');
+          g.setAttribute('position', new T.BufferAttribute(cut.pos, 3));
+          g.setAttribute('uv', new T.BufferAttribute(cut.uv, 2));
+          g.setIndex(new T.BufferAttribute(cut.idx, 1));
+          g.computeVertexNormals();
+          base.position.y = Math.min(...placed.filter(m => m.M.pool).map(m => m.Y0)) - 1;   /* круг до горизонта — ниже дна пруда */
+        }
+        plane = flat(g, gm, -2000, 'road');
+      }
       plane.userData.segMap = gp.cls;                         /* для карты «что где»: своя картинка классов */
     }
     const houses = [], mine = [];                                  /* занятые места: [x, z, радиус]; mine — ваши дома */
@@ -4835,6 +5067,27 @@ if (!window.L) {
     const insideArea = (a, x, z) => inPoly(a.rings[0], x, z) && !a.rings.slice(1).concat(a.cut).some(h => inPoly(h, x, z));
     const B = batcher(), trees = [], fences = [];
     placed.forEach(m => m.walls.forEach(([x0, x1, z0, z1]) => B.blocks.push([m.toW(x0, z0), m.toW(x1, z0), m.toW(x1, z1), m.toW(x0, z1)])));   /* в здание не войти */
+    /* в каменный пруд модели не войти, на пристани (open) — можно; куски не длиннее 16 м (стенки ищутся в 40 м от угла) */
+    const rectMinus = (r, o) => {
+      if (o[1] <= r[0] || o[0] >= r[1] || o[3] <= r[2] || o[2] >= r[3]) return [r];
+      const out = [], xa = Math.max(r[0], o[0]), xb = Math.min(r[1], o[1]);
+      if (o[0] > r[0]) out.push([r[0], o[0], r[2], r[3]]);
+      if (o[1] < r[1]) out.push([o[1], r[1], r[2], r[3]]);
+      if (o[2] > r[2]) out.push([xa, xb, r[2], o[2]]);
+      if (o[3] < r[3]) out.push([xa, xb, o[3], r[3]]);
+      return out;
+    };
+    placed.forEach(m => {
+      const pool = m.M.pool;
+      if (!pool) return;
+      (pool.open || []).reduce((rs, o) => rs.flatMap(r => rectMinus(r, o)), [pool.box]).forEach(([x0, x1, z0, z1]) => {
+        const nx = Math.ceil((x1 - x0) / 16), nz = Math.ceil((z1 - z0) / 16);
+        for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+          const a = x0 + (x1 - x0) * i / nx, b = x0 + (x1 - x0) * (i + 1) / nx, c = z0 + (z1 - z0) * j / nz, d = z0 + (z1 - z0) * (j + 1) / nz;
+          B.blocks.push([m.toW(a, c), m.toW(b, c), m.toW(b, d), m.toW(a, d)]);
+        }
+      });
+    });
     let plantCrops = () => {};
     /* Огород с культурой: гряды вдоль запада—востока с шагом рядов культуры; растения — ниже, у вас под ногами (plantCrops). */
     const CROP3 = {peas: {row: 0.9, step: 0.45}, potato: {row: 0.7, step: 0.35}, cabbage: {row: 0.6, step: 0.5}, tomato: {row: 0.8, step: 0.5}, cucumber: {row: 1, step: 0.45},
@@ -5252,15 +5505,64 @@ if (!window.L) {
     };
     /* где стоят ноги: земля, настил, а в воде — дно, но не глубже 0,35 м под водой (вброд) */
     const deckAt = (x, z) => {
+      for (const m of placed) {                                  /* настилы пристаней над прудом модели (pool.open, на Y0 + deck) */
+        const pl = m.M.pool;
+        if (!pl || pl.deck === undefined || !pl.open) continue;
+        const dx = x - m.c[0], dz = z - m.c[1], lx = dx * m.u[0] + dz * m.u[1], lz = -dx * m.u[1] + dz * m.u[0];
+        if (pl.open.some(r => lx >= r[0] && lx <= r[1] && lz >= r[2] && lz <= r[3])) return m.Y0 + pl.deck;
+      }
       const lv = levelAt(x, z);
       return Math.max(G(x, z), deckY(x, z), isNaN(lv) ? -Infinity : lv - 0.35);
     };
 
+    /* Каменные пруды моделей (pool): в AR заливки и ленты участков в них не заходят — там вода модели (луг a208 у Головина
+       заходит в пруд); вне пруда участок и его границы — как были. */
+    const wetPools = placed.filter(m => m.M.pool).map(m => ({m, b: m.M.pool.box}));
+    const toLocal = (m, p) => { const dx = p[0] - m.c[0], dz = p[1] - m.c[1]; return [dx * m.u[0] + dz * m.u[1], -dx * m.u[1] + dz * m.u[0]]; };
+    const halfClip = (poly, f) => {                                /* часть многоугольника, где f ≥ 0 */
+      const out = [];
+      poly.forEach((p, i) => {
+        const q = poly[(i + 1) % poly.length], a = f(p), b = f(q);
+        if (a >= 0) out.push(p);
+        if ((a >= 0) !== (b >= 0)) { const t = a / (a - b); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+      });
+      return out;
+    };
+    const minusPools = ring => wetPools.reduce((pieces, {m, b}) => pieces.flatMap(r => {   /* → куски кольца вне прудов */
+      const edges = [q => q[0] - b[0], q => b[1] - q[0], q => q[1] - b[2], q => b[3] - q[1]];
+      let rest = r.map(p => toLocal(m, p));
+      if (edges.some(f => rest.every(q => f(q) <= 0))) return [r];
+      const out = [];
+      edges.forEach(f => {
+        if (rest.length < 3) return;
+        const piece = halfClip(rest, q => -f(q));
+        if (piece.length >= 3) out.push(piece.map(q => m.toW(q[0], q[1])));
+        rest = halfClip(rest, f);
+      });
+      return out;
+    }), [ring]);
+    const segOutside = (p, q) => wetPools.reduce((parts, {m, b}) => parts.flatMap(([a, c]) => {   /* → части отрезка вне прудов */
+      const A = toLocal(m, a), C = toLocal(m, c), dx = C[0] - A[0], dz = C[1] - A[1];
+      let t0 = 0, t1 = 1;
+      const lb = (pp, qq) => { if (pp === 0) return qq >= 0; const r = qq / pp; if (pp < 0) { if (r > t1) return false; t0 = Math.max(t0, r); } else { if (r < t0) return false; t1 = Math.min(t1, r); } return true; };
+      if (!(lb(-dx, A[0] - b[0]) && lb(dx, b[1] - A[0]) && lb(-dz, A[1] - b[2]) && lb(dz, b[3] - A[1]) && t0 < t1)) return [[a, c]];
+      const at = t => [a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t], out = [];
+      if (t0 > 1e-6) out.push([a, at(t0)]);
+      if (t1 < 1 - 1e-6) out.push([at(t1), c]);
+      return out;
+    }), [[p, q]]);
     areas.forEach((a, i) => {
       if (!AR && a.f.k !== 'o' && a.f.k !== 'w') return;      /* остальное уже нарисовано на земле */
       if (TER && !inSquare(a.rings[0])) return;
-      const f = a.f, shape = new T.Shape(a.rings[0].map(p => new T.Vector2(p[0], -p[1])));
-      shape.holes = a.rings.slice(1).concat(a.cut).map(h => new T.Path(h.map(p => new T.Vector2(p[0], -p[1]))));
+      const f = a.f, holes = a.rings.slice(1).concat(a.cut), cutRings = AR && f.k !== 'w' && wetPools.length ? minusPools(a.rings[0]) : null;
+      const pieces = cutRings || [a.rings[0]];                     /* участок заходит в пруд модели: заливка — кусками вне пруда */
+      pieces.forEach(r => {
+        const shape = new T.Shape(r.map(p => new T.Vector2(p[0], -p[1])));
+        shape.holes = holes.filter(h => pieces.length === 1 || inPoly(r, h[0][0], h[0][1])).map(h => new T.Path(h.map(p => new T.Vector2(p[0], -p[1]))));
+        drawArea(f, i, shape);
+      });
+    });
+    function drawArea(f, i, shape) {
       const m = f.k === 'w' ? water : AR ? mat({color: KINDS[f.k] ? KINDS[f.k].color : '#8a8070', transparent: true, opacity: 0.3, depthWrite: false, side: T.DoubleSide}, null, T.MeshBasicMaterial)
         : f.k === 'o' && f.crop ? cropBeds(f.crop)
         : mat({color: GROUND3[f.k] || STREET3, depthWrite: false}, f.k === 'o' ? tex.beds : 'vglplm'.includes(f.k) ? tex.grass : tex.ground);
@@ -5268,7 +5570,7 @@ if (!window.L) {
       const mesh = flat(f.k === 'w' ? g0 : drape(g0, BIRD ? 4 : 2.5, 0.03), f.k === 'w' ? m : onTop(m), f.k === 'w' && !AR ? -1500 : -1900 + i, GROUND_CLS[f.k] || 'earth');
       mesh.userData.layer = f.k === 'w' ? 'water' : 'ground';
       if (f.k === 'w' && !AR) mesh.position.y = TER ? TER.hyd.wa[f.id] : -0.32;   /* вода — ниже берега: с рельефом — на своём уровне */
-    });
+    }
     /* AR: границы участков — ленты высотой полметра цветом вида участка. Лежащая на земле линия издали не видна,
        а стоящая лента видна с любого места. */
     if (AR) {
@@ -5276,12 +5578,11 @@ if (!window.L) {
       areas.forEach(a => {
         if (boxDist(a.rings[0]) > NEAR + 150) return;
         c.set(KINDS[a.f.k] ? KINDS[a.f.k].color : '#5a5349');
-        a.rings.concat(a.cut).forEach(ring => ring.forEach((p, i) => {
-          const q = ring[(i + 1) % ring.length];
+        a.rings.concat(a.cut).forEach(ring => ring.forEach((p0, i) => segOutside(p0, ring[(i + 1) % ring.length]).forEach(([p, q]) => {
           if (Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.05) return;
           pos.push(p[0], 0, p[1], q[0], 0, q[1], q[0], h, q[1], p[0], 0, p[1], q[0], h, q[1], p[0], h, p[1]);
           for (let k = 0; k < 6; k++) col.push(c.r, c.g, c.b);
-        }));
+        })));
       });
       const g = geo(new T.BufferGeometry());
       g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
@@ -5460,7 +5761,6 @@ if (!window.L) {
       }
     };
     /* участок, середина которого внутри здания-модели, — это само здание на плане: условных домов в нём нет */
-    const hidden = new Set(placed.flatMap(m => m.M.hide || []));  /* hide — участки разметки, которые модель заменяет (южный корпус 1739 года) */
     const underModel = a => hidden.has(a.f.id) || (placed.length > 0 && onModel(...a.rings[0].reduce((s, p, i, r) => [s[0] + p[0] / r.length, s[1] + p[1] / r.length], [0, 0]), 0));
     areas.filter(a => a.f.k === 'b' && boxDist(a.rings[0]) < NEAR && !underModel(a))
       .forEach(a => placeAlong(a, {w: [8, 12], d: [5, 10], gap: [0.5, 2], set: 0.3, fl: [1, 1, 2], clear: 0}));
@@ -6555,8 +6855,14 @@ if (!window.L) {
       sun.shadow.camera.updateProjectionMatrix();
     };
     follow(0, 0);
-    /* под ногами: самый маленький участок, в который попадает точка; '' — улица или пустырь */
+    /* под ногами: самый маленький участок, в который попадает точка; '' — улица или пустырь. На земле модели с grounds — её земля
+       ('e'), на настиле пристани её пруда — пристань ('q'): разметка под моделью тут ни при чём */
     const groundAt = (x, z) => {
+      for (const m of placed) {
+        if (!m.M.grounds || !inModel(m, x, z, 0)) continue;
+        const dx = x - m.c[0], dz = z - m.c[1], lx = dx * m.u[0] + dz * m.u[1], lz = -dx * m.u[1] + dz * m.u[0], pl = m.M.pool;
+        return pl && pl.open && pl.open.some(r => lx >= r[0] && lx <= r[1] && lz >= r[2] && lz <= r[3]) ? 'q' : 'e';
+      }
       let best = null, size = Infinity;
       areas.forEach(a => {
         if (!insideArea(a, x, z)) return;
@@ -6754,8 +7060,9 @@ if (!window.L) {
       const late = want.filter(M => !modelReady(M));
       if (late.length && !modelWarned) {
         modelWarned = true;
-        v3.reliefNote = (v3.reliefNote ? v3.reliefNote + '<br><br>' : '') + late.map(M => M.n).join(' и ') +
-          (late.length > 1 ? ' в 3D пока не загрузились' : ' в 3D пока не загрузился') + ' — откройте 3D ещё раз чуть позже.';
+        const names = late.map(M => M.n), list = names.length > 1 ? names.slice(0, -1).join(', ') + ' и ' + names[names.length - 1] : names[0];
+        v3.reliefNote = (v3.reliefNote ? v3.reliefNote + '<br><br>' : '') +
+          (late.length > 1 ? list + ' в 3D пока не загрузились' : 'Модель «' + list + '» в 3D пока не загрузилась') + ' — откройте 3D ещё раз чуть позже.';
       }
       setTimeout(() => { if (v3.view === view && !v3.ctx) start3D(T, view, opts); }, 30);    /* сначала показать «Строю макет…» */
     }).catch(() => {
@@ -6787,6 +7094,10 @@ if (!window.L) {
     renderer.toneMapping = T.ACESFilmicToneMapping;         /* как у фотоаппарата: мягкие света и тени */
     renderer.toneMappingExposure = 1.05;
     const {scene, disposables, follow, sunSpan, stats, feats, groundAt, areaAt, toLL, fromLL, plant, blocks, deckAt, roadAt, groundY, onBridge, courtAt} = build3D(T, view, opts);
+    /* здания-модели в сцене — гипотезы: ссылки на «Подробнее» в их карточках (карточка откроется поверх 3D) */
+    const mPlaces = [...new Set(scene.userData.models.map(M => M.place).filter(Boolean))];
+    $('#v3dModels').innerHTML = mPlaces.length ? ' Здания-реконструкции — гипотезы, подробнее: ' + mPlaces.map(id =>
+      '<button type="button" class="lnk" data-v3="more" data-place="' + id + '">' + MODELS.find(M => M.place === id).n + '</button>').join(', ') + '.' : '';
     if (opts && opts.aim) view.az = aimAz(feats);           /* попали сюда с карты — смотреть туда, где рядом больше домов */
     if (!v3.env) {                                           /* отражения неба: окружение снимается с неба один раз */
       const pm = new T.PMREMGenerator(renderer), es = new T.Scene();
@@ -7380,7 +7691,8 @@ if (!window.L) {
   const STREAM_EN = {chechera: 'the Chechora stream', kukuy: 'the Kukuy brook', chernogryazka: 'the Chernogryazka stream'};
   const WATER_EN = {yauza: 'the Yauza river', channel: 'a river channel', pond: 'a pond'};
   const GROUND_EN = {'': 'an unpaved dirt street', v: 'the edge of a homestead yard', g: 'an orchard', p: 'a formal garden', l: 'a meadow',
-    o: 'a vegetable garden', m: 'marshy ground', b: 'a courtyard', h: 'a courtyard', c: 'a churchyard', t: 'a trampled market square', d: 'the planks of a wooden landing stage', k: 'a trampled parade ground between wooden barracks', w: 'the water\'s edge'};
+    o: 'a vegetable garden', m: 'marshy ground', b: 'a courtyard', h: 'a courtyard', c: 'a churchyard', t: 'a trampled market square', d: 'the planks of a wooden landing stage', k: 'a trampled parade ground between wooden barracks', w: 'the water\'s edge',
+    e: 'the grassy grounds of the estate', q: 'a stone landing stage on the estate\'s pond'};   /* e, q — на земле здания-модели (grounds) */
   const COMPASS_EN = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 
   /* Тип дома по-английски: «a log izba with a plank roof and carved window frames» */
@@ -8861,6 +9173,8 @@ if (!window.L) {
     const a = b.dataset.v3, view = v3.view;
     if (a === 'close') {
       close3D();
+    } else if (a === 'more') {
+      openPlace(b.dataset.place, true);
     } else if (a === 'remember') {
       rememberView();
     } else if (a === 'kit') {
@@ -10131,10 +10445,7 @@ if (!window.L) {
     else if (act === 'esave') saveEditsFile();
     else if (act === 'eshare') navigator.share({title: 'Разметка плана 1739 года', text: editsText(edits)}).catch(() => {});
     else if (act === 'ereset') resetEdits(b);
-    else if (act === 'place3d') {                                     /* место со своим видом в 3D (дворец — со двора) */
-      const p = PLACES.find(x => x.id === b.dataset.place), M = p && p.v3 && MODELS.find(m => m.id === p.v3.model);
-      if (M) { const v = modelView(M, p.v3.at[0], p.v3.at[1]); closeSheet(); open3D({id: 'tap', n: p.name, p: v.p, az: v.az, pt: p.v3.pt || 0}); }
-    }
+    else if (act === 'place3d') openPlace3D(b.dataset.place);          /* место со своим видом в 3D (дворец — со двора) */
   });
   $('#sheetClose').addEventListener('click', closeSheet);
   $('#btnList').addEventListener('click', openList);
@@ -10152,6 +10463,7 @@ if (!window.L) {
     if (pick3D.on) setPick3D(false);
     else if (!kit.el.hidden) closeKit();
     else if (v3.view && !ai.el.hidden) closeAi();
+    else if (v3.view && sheet.classList.contains('open') && sheet.classList.contains('over3d')) closeSheet();
     else if (v3.view) close3D();
     else if (sheet.classList.contains('open')) closeSheet();
     else if (cal.on) stopCalib();
