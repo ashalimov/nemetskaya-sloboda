@@ -220,11 +220,19 @@ for (u, v), text in AREA_NOTES:
         rs = [np.array(r, np.float32).reshape(-1, 2) / 2 for r in f[1:]]
         if cv2.pointPolygonTest(rs[0], (u, v), False) > 0 and not any(cv2.pointPolygonTest(r, (u, v), False) > 0 for r in rs[1:]):
             notes['a%d' % i] = text
-notes.update({k: v for k, v in old.get('notes', {}).items() if any(str(f[0]) == k for f in keep)})
+others = {str(x[0]) for key in ('s', 'br', 'rv') for x in old.get(key, [])}      # streets, bridges and stream parts are hand-made: their notes stay
+notes.update({k: v for k, v in old.get('notes', {}).items() if k in others or any(str(f[0]) == k for f in keep)})
 if notes: out['notes'] = notes
 houses = {k: v for k, v in old.get('houses', {}).items() if any(str(f[0]) == k for f in keep)}   # hand-drawn houses keep their kind
 if houses: out['houses'] = houses
 if old.get('vp'): out['vp'] = old['vp']                                                        # viewpoints are hand-made too
+for k in ('br', 'rv', 'types', 'gone'):                                                          # so are bridges, streams and house types
+    if old.get(k): out[k] = old[k]
+hand = lambda i: not str(i).startswith('a')                                                      # automatic areas get new numbers: their choices go
+if [i for i in old.get('own', []) if hand(i)]: out['own'] = [i for i in old['own'] if hand(i)]
+for k in ('mix', 'crop', 'trade', 'faith', 'grove', 'fish'):
+    kept = {i: v for i, v in old.get(k, {}).items() if hand(i)}
+    if kept: out[k] = kept
 json.dump(out, open(sys.argv[2], 'w', encoding='utf-8'), separators=(',', ':'), ensure_ascii=False)
 raw = open(sys.argv[2], 'rb').read()
 print('features', len(feats), 'vertices', nverts, 'size', len(raw), 'gzip', len(gzip.compress(raw)))

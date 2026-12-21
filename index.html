@@ -464,7 +464,18 @@ const SRC = {
   petw: ['«Путь Петра Великого»: Лефортовский дворец', 'https://petersway.org/monuments/russia/moscow/lefort_palace_and_monument_to_peter_i_and_franz_lefort_in_lefortovo_1999/'],
   ahs: ['Ancient History Sites: Lefortovo Palace', 'https://www.ancient-history-sites.com/?p=122321'],
   gike25: ['Акт ГИКЭ «Дворец Петра Первого на Яузе», 2025', 'https://www.mos.ru/upload/documents/files/5057/Akt_Baymanovskaya_2_ya_121225.pdf'],
-  rivers: ['Список подземных рек Москвы','https://znanierussia.ru/articles/%D0%A1%D0%BF%D0%B8%D1%81%D0%BE%D0%BA_%D0%BF%D0%BE%D0%B4%D0%B7%D0%B5%D0%BC%D0%BD%D1%8B%D1%85_%D1%80%D0%B5%D0%BA_%D0%9C%D0%BE%D1%81%D0%BA%D0%B2%D1%8B']
+  rivers: ['Список подземных рек Москвы','https://znanierussia.ru/articles/%D0%A1%D0%BF%D0%B8%D1%81%D0%BE%D0%BA_%D0%BF%D0%BE%D0%B4%D0%B7%D0%B5%D0%BC%D0%BD%D1%8B%D1%85_%D1%80%D0%B5%D0%BA_%D0%9C%D0%BE%D1%81%D0%BA%D0%B2%D1%8B'],
+  /* обоснования реконструкции: Яузский (Сыромятнический) пруд около 1710 года */
+  nest: ['Ф. Я. Нестерук, «Водное строительство Москвы», 1950: рис. 14 и с. 270', 'https://tehne.com/library/nesteruk-f-ya-vodnoe-stroitelstvo-moskvy-moskva-1950'],
+  nasy: ['Ю. Насимович, «Реки, озёра и пруды Москвы»: Яуза', 'https://temnyjles.narod.ru/Reki3-34.htm'],
+  nasch: ['Ю. Насимович, «Реки, озёра и пруды Москвы»: Черногрязка', 'https://temnyjles.narod.ru/Reki3-37.htm'],
+  juel: ['Юст Юль, записки датского посланника, 21 февраля 1710 года, с. 73', 'https://www.vostlit.info/Texts/rus11/Jul_3/text2.htm'],
+  roman: ['С. К. Романюк, «Гороховое поле»', 'https://testan.narod.ru/moscow/book/sela/mosslob20_2.html'],
+  razum: ['Историко-культурная экспертиза усадьбы А. К. Разумовского, с. 7', 'https://www.mos.ru/upload/documents/files/7563/AktPGTYsadbaAKRazymovskogo.pdf#page=7'],
+  imosk: ['«История Москвы», т. I, с. 401: пороховые мельницы', 'https://ru.djvu.online/file/n7ayZZnkT2mau'],
+  kovr: ['В. А. Ковригина, «Государевы пороховые мельницы на р. Яузе и их арендаторы», с. 295–297', 'https://www.reenactor.ru/ARH/PDF/Kovrigina_00.pdf'],
+  plan1768: ['План восточной части Москвы, 1760–1768, на Викискладе', 'https://commons.wikimedia.org/wiki/File:Map_of_Moscow_East_(Taganka),_1768.jpg'],
+  gidro: ['mos.ru: как устроен Сыромятнический гидроузел', 'https://www.mos.ru/news/item/123623073/']
 };
 
 /* Обоснования 3D-моделей лежат в репозитории (docs/): Markdown удобнее читать на GitHub. */
@@ -592,7 +603,41 @@ const PLACES = [
    peter: 'Это уже послепетровское время. Каменный мост построили в 1781–1799 годах по проекту архитектора С.\u00a0Яковлева (по другим данным — уже в 1777 году) на месте прежнего деревянного Солдатского моста. Это первый каменный мост через Яузу.',
    after: 'Дворцовым мост называли, потому что он соединял Екатерининский дворец на левом берегу с Лефортовским и Слободским на правом. У него было пять арок на четырёх мощных быках, а перила — чугунные перекладины между широкими каменными тумбами; таким его и написал Аполлинарий Васнецов. В 1940 году мост реконструировали по проекту инженера В.\u00a0А.\u00a0Пащенко и архитекторов К.\u00a0Т.\u00a0Топуридзе и И.\u00a0В.\u00a0Ткаченко и назвали Лефортовским: он стал длиннее, 67,7\u00a0м, и почти вдвое шире, 23,3\u00a0м. Это самый старый действующий мост через Яузу; по нему ездят машины и трамваи.',
    plan: 'На плане дорога из слободы переходит Яузу как раз здесь. В разметке на этом месте бревенчатый мост — каким деревянный мост мог быть в 1739 году. Чтобы увидеть каменный, как на картине: «Править разметку», нажать на мост, выбрать «Каменный» и 5 арок.',
-   src: ['lefwiki', 'lefenc', 'lefold', 'mosty', 'vasn']}
+   src: ['lefwiki', 'lefenc', 'lefold', 'mosty', 'vasn']},
+  {id: 'yauzapond', n: 13, name: 'Яузский (Сыромятнический) пруд', ll: [55.758747, 37.669184], status: 'lost', zoom: 16,
+   years: 'реконструкция около 1710 года', addr: 'у Сыромятнической набережной и набережной Академика Туполева',
+   v3: {p: [859, 956], az: 300, pt: 0},                         /* 3D: с воды ниже переправы — на мельничные колёса и мост */
+   /* что на карте относится к пруду: у них в подсказке — «Подробнее» */
+   parts: ['umxuxjx8yu51g', 'bmxuxof7lfh8f', 'bzavod1', 'bzavod2', 'umill', 'umillA', 'umillB', 'umillizba', 'umillshed', 'smillgate',
+     'ubakhart', 'ubakhouse', 'ubakizba', 'ubakbarn1', 'ubakbarn2', 'ubakorchard', 'ubakbirch', 'ubakpier', 'bbakwalk'],
+   peter: 'В XVIII веке у нынешней Сыромятнической набережной Яуза разливалась большим прудом: здесь сходились её воды, Чечёра и Черногрязка. Пруд называют и Сыромятническим — по соседней Сыромятной слободе. На правом берегу стоял Бахартов двор, в начале XVIII века — владение Гавриила Ивановича Головкина. В феврале 1710 года датский посланник Юст Юль описал деревянное подворье на небольшом холме: у дома росли плодовые деревья и берёзы, на лугу косили сено, а в прудах и садках держали рыбу. У Сыромятной слободы работала водяная пороховая мельница: вода вращала колёса, а они приводили в движение деревянные механизмы.',
+   after: 'Пруда больше нет. Яуза течёт здесь в гранитных набережных — Сыромятнической и Академика Туполева, а поперёк реки стоит Сыромятнический гидроузел конца 1930-х годов в духе сталинского ампира. Чечёра и Черногрязка убраны в коллекторы; с 1938 года их общее устье — чуть ниже плотины гидроузла.',
+   plan: 'У Мичурина здесь широкий плёс слева от проточной Яузы и переправа у выхода из пруда; от переправы вдоль русла идёт полоса, а в пруду — ломаная линия. В разметке это бревенчатый мост, земляная дамба и дощатые мостки на сваях: их заново провели по плану. Мельничный двор и Бахартов двор с садом, берёзами и причалом — предположения. Реконструкция около 1710 года по более позднему плану. Место плотины и мельницы предположительно.',
+   tap: 'Большой пруд на Яузе у устьев Чечёры и Черногрязки. Рядом — Бахартов двор Головкина и пороховая мельница.',
+   /* «Подробнее»: судьба и обоснование реконструкции (полностью — docs/yauza-pond) */
+   more: {
+     sum: 'Подробнее: судьба и как сделана реконструкция',
+     fate: [
+       ['1689', 'По историко-культурной экспертизе усадьбы Разумовского, бывшее владение купца Давида Бахарта переходит к Г.\u00a0И.\u00a0Головкину. Это не усадьба Фёдора Головина в Лефортове (место 7).'],
+       ['21 февраля 1710', 'Юст Юль описывает «Бахарахтово» подворье: сад, сенокос, рощу и рыбное хозяйство. Где стоял каждый садок, он не пишет.'],
+       ['1711', 'Арендатор Нижней пороховой мельницы жалуется, что арендатор Верхней задерживает воду плотиной. Это свидетельство о яузских запрудах, но не о месте затвора на плане.'],
+       ['1719', 'В описи Верхней мельницы — два деревянных амбара, в каждом по водяному колесу. По ней сделаны мельничные амбары в 3D.'],
+       ['22 сентября 1722', 'Верхняя пороховая мельница взрывается; по исследованию В.\u00a0А.\u00a0Ковригиной, её не восстановили.'],
+       ['1730-е', 'В усадьбе Головкиных разбивают регулярный парк, для каскада прудов используют запруды на Яузе и Чечёре. Парка и домовой церкви 1733 года в 3D нет: сцена — около 1710 года.'],
+       ['1739 и 1760-е', 'У Мичурина видны три линии сооружений. На плане 1760-х годов — большой разлив и поперечная перемычка, а внутренней ломаной нет. Когда сооружения изменились, неизвестно.'],
+       ['конец 1930-х', 'Строят Сыромятнический гидроузел; с 1938 года Чечёра и Черногрязка впадают в Яузу общим коллектором чуть ниже его плотины.']],
+     how: [
+       '<b>Три линии плана.</b> Фрагмент плана Мичурина совмещён с подложкой по берегам и переправе. Линия 1 — узкая полоса с поперечными чёрточками через русло, такая же штриховка у Москворецкого моста: это переправа, в 3D — бревенчатый мост. Линия 2 идёт от левого конца переправы вверх вдоль русла и наверху коротко загибается к линии 3: в 3D — невысокая земляная дамба с тропой по гребню, основное течение она не перегораживает. Линия 3 — ломаная, оба её конца у одного берега, посередине короткий отрезок: в 3D — дощатые мостки на сваях, под ними проходит вода.',
+       '<b>Что поправлено.</b> Раньше верх дамбы шёл по диагонали ломаной, а конец мостков — по загибу дамбы. Теперь дамба кончается у мостков, а мостки ведут от берега до берега.',
+       '<b>Мельничный двор</b> — у правого по течению берега, чуть ниже переправы: два амбара у воды, у каждого за задней стеной водяное колесо; в глубине — изба и сарай, ограда, проезд от переправы. Это вариант по аналогии с описью Верхней мельницы 1719 года, а не найденная на плане мельница. Лотка, подводящего воду к колёсам, и плотины на месте моста в 3D пока нет.',
+       '<b>Бахартов двор</b> — на возвышении у северного края пруда: двухэтажные хоромы, людская изба, сараи, сад, берёзовая роща и мостки к причалу с двумя садками для рыбы. Где стояли причал и садки, сколько было лодок, — художественное допущение.',
+       'Гранита, бетона и шлюза в сцене нет. Пруд, мост, дамба и мостки — по плану 1739 года, а он на 29 лет позже сцены.'],
+     docs: [['Обоснование реконструкции и источники', GH + 'docs/yauza-pond/README.md'],
+       ['Фрагмент плана Мичурина с разбором линий 1–3', 'docs/yauza-pond/Yauza-1739.jpg'],
+       ['Разметка сайта на плане после правки', 'docs/yauza-pond/razmetka-1739.jpg'],
+       ['Тот же участок на плане 1760-х годов', 'docs/yauza-pond/yauza-1760s.jpg']],
+     src: ['nest', 'nasy', 'nasch', 'juel', 'roman', 'razum', 'imosk', 'kovr', 'commons', 'plan1768']},
+   src: ['nest', 'nasy', 'juel', 'kovr', 'gidro', 'tupolev', 'ruchg']}
 ];
 
 const PLAN_PAGE = SRC.commons[1];
@@ -836,7 +881,7 @@ const KIND_CODES = ['v', 'o', 'g', 'p', 'l', 'h', 'b', 'c', 't', 'd', 'k', 'w', 
 /* Дом (вид 'h'): тип, этажей, крыша и откуда известно. Тип — встроенный или свой из конструктора домов (id вида t…);
    крыша «по типу» берётся из типа, остальные значения её заменяют. d — свой вид дома из конструктора (все свойства, как у типа):
    с ним дом от типа больше не зависит, тип остаётся как «на основе чего». */
-const HOUSE = {t: ['izba', 'euro', 'artel', 'brick', 'stone', 'barn', 'kazarma'], fl: [1, 2, 3], rf: ['type', 'gable', 'hip', 'half', 'mansard'], src: ['plan', 'doc', 'guess']};
+const HOUSE = {t: ['izba', 'euro', 'artel', 'brick', 'stone', 'barn', 'kazarma', 'mill'], fl: [1, 2, 3], rf: ['type', 'gable', 'hip', 'half', 'mansard'], src: ['plan', 'doc', 'guess']};
 const typeIdOk = id => typeof id === 'string' && (HOUSE.t.includes(id) || /^t[a-z0-9]{3,20}$/.test(id));
 const houseDefaults = () => ({t: 'izba', fl: 1, rf: 'type', src: 'guess'});
 function cleanHouse(h) {
@@ -852,6 +897,7 @@ const cleanMix = m => Array.isArray(m) ? [...new Set(m.filter(typeIdOk))].slice(
    Мост — два конца в пикселях плана: каменный (арок столько, сколько сказано; 0 — по длине моста), бревенчатый на срубах,
    деревянный перекидной — горбом над водой, настил — ровные доски низко над ручьём. */
 const ROADS = ['earth', 'stone', 'planks'], CROPS = ['peas', 'potato', 'cabbage', 'tomato', 'cucumber', 'herbs'], BRIDGES = ['stone', 'log', 'hump', 'planks', 'dam'];
+const GROVES = ['birch'];                                        /* роща из одной породы: берёзовая */
 const ARCHES_MAX = 7;
 /* у настила и плотины точек — от двух до BRIDGE_PTS (идут с изгибами), у остальных мостов — два конца */
 const BRIDGE_PTS = 60, BRIDGE_BENDY = ['planks', 'dam'];
@@ -889,7 +935,8 @@ const KIT = {
   decor: ['none', 'quoins'],
   fl: ['1', '1-2', '2', '2-3', '3'],
   garden: ['none', 'flowers'],                                  /* палисадник перед фасадом: заборчик с калиткой, дорожка, цветы */
-  sign: ['none', 'any'].concat(TRADES)                          /* вывеска мастера: any — по ремеслу квартала, иначе — какая выпадет */
+  sign: ['none', 'any'].concat(TRADES),                         /* вывеска мастера: any — по ремеслу квартала, иначе — какая выпадет */
+  wheel: ['none', 'back']                                       /* водяное колесо (мельница): за задней стеной, против входа, низом в воде */
 };
 const KIT_NUM = {fh: [2.2, 4.2, 0.1], base: [0, 1.4, 0.05], pitch: [15, 60, 1], eave: [0.1, 1.2, 0.05], win: [0, 1.6, 0.05], step: [1.4, 4.5, 0.1],
   w: [3, 52, 0.5], d: [3, 16, 0.5], vary: [0, 1, 0.05]};
@@ -909,7 +956,7 @@ function cleanType(o, base) {
 }
 const KIT_BASE = {n: 'Дом', walls: 'logs', corner: 'round', roof: 'gable', cover: 'planks', wshape: 'rect', trims: 'simple', shutters: 'none', door: 'single', entry: 'one',
   porch: 'steps', chimney: 'some', decor: 'none', fl: '1', garden: 'none', sign: 'none', fh: 2.7, base: 0.35, pitch: 40, eave: 0.5, win: 0.85, step: 2.2, w: 7, d: 6, vary: 0.25,
-  wc: '#8b6b47', bc: '#8a8378', rc: '#75695a', fc: '#efe6d2', tc: '#efe6d2', sc: '#4f6b5a', dc: '#5b4532', xc: '#3f3126', use: []};
+  wc: '#8b6b47', bc: '#8a8378', rc: '#75695a', fc: '#efe6d2', tc: '#efe6d2', sc: '#4f6b5a', dc: '#5b4532', xc: '#3f3126', wheel: 'none', use: []};
 /* Встроенные типы: с вашей картинки — изба, дом в европейском духе, кирпичный дом, сарай; и каменные палаты. Их можно переделать.
    Дом мастера — по описанию слободы в книге о Петре: фахверк, черепица, до двух этажей, палисадник с цветами и калиткой, железная вывеска. */
 const BUILTIN_TYPES = {};
@@ -930,7 +977,11 @@ const BUILTIN_TYPES = {};
  /* Солдатская казарма — по указу 1738 года: одноэтажный деревянный корпус в 12 саженей (25,6 м), глубиной в 4 сажени; покои на 10 человек
     по 3 сажени вдоль корпуса, у каждого — печь, у каждых двух — сени с дверью; пол на 2 фута над землёй (указ 1740 года). */
  ['kazarma', {n: 'Солдатская казарма', walls: 'logs', corner: 'round', trims: 'none', entry: 'rooms', chimney: 'all', fh: 3, base: 0.6, pitch: 34, eave: 0.55,
-   win: 0.8, step: 2.1, w: 25.5, d: 8.5, vary: 0.15, wc: '#7d6243', bc: '#8a8378', rc: '#75695a', tc: '#9c7f5a', dc: '#5b4532'}]
+   win: 0.8, step: 2.1, w: 25.5, d: 8.5, vary: 0.15, wc: '#7d6243', bc: '#8a8378', rc: '#75695a', tc: '#9c7f5a', dc: '#5b4532'}],
+ /* Мельничный амбар — по описи Верхней пороховой мельницы на Яузе 1719 года: деревянный амбар, в каждом по водяному колесу
+    (В. А. Ковригина). Бревенчатый, под тёсом, без окон, с воротами; колесо — за задней стеной, в воде. Условно не ставится. */
+ ['mill', {n: 'Мельничный амбар', walls: 'logs', corner: 'round', trims: 'none', door: 'gate', porch: 'none', chimney: 'none', fh: 3.3, base: 0.3,
+   pitch: 36, eave: 0.55, win: 0, step: 3, w: 9, d: 6, vary: 0.25, wc: '#6f5640', bc: '#7d766b', rc: '#706756', wheel: 'back'}]
 ].forEach(([id, t]) => { BUILTIN_TYPES[id] = cleanType(t, KIT_BASE); });
 const sameType = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 /* Азимут взгляда: градусы от севера по часовой стрелке. */
@@ -964,21 +1015,29 @@ function parseLayerFile(d) {
   const trades = d.trade && typeof d.trade === 'object' && !Array.isArray(d.trade) ? d.trade : {};
   /* faith — какой веры церковь: {id: вера}; православной нет в списке */
   const faiths = d.faith && typeof d.faith === 'object' && !Array.isArray(d.faith) ? d.faith : {};
+  /* own — дворы, где все дома нарисованы вручную: условных домов в них нет, ограда есть; grove — какие деревья растут в роще
+     (участок «Сад или роща»): {id: 'birch'}; fish — садки для рыбы у причала: {id: сколько, до 4} */
+  const own = new Set(Array.isArray(d.own) ? d.own.map(String) : []);
+  const groves = d.grove && typeof d.grove === 'object' && !Array.isArray(d.grove) ? d.grove : {};
+  const fishes = d.fish && typeof d.fish === 'object' && !Array.isArray(d.fish) ? d.fish : {};
   const areas = (d.f || []).filter(f => KIND_CODES.includes(f[1])).map(f => {
     const rings = f.slice(2).map(r => Float64Array.from(r, x => x / q)), id = String(f[0]), mix = cleanMix(mixes[id]);
     return {id, k: f[1], rings, box: ringBox(rings[0]), note: typeof notes[id] === 'string' ? notes[id] : '', proj: proj.has(id),
       h: f[1] === 'h' ? cleanHouse(houses[id]) : null, mix: mix.length ? mix : null, crop: cleanCrop(crops[id]) || null, trade: cleanTrade(trades[id]) || null,
-      faith: f[1] === 'c' ? cleanFaith(faiths[id]) || null : null};
+      faith: f[1] === 'c' ? cleanFaith(faiths[id]) || null : null, own: f[1] === 'v' && own.has(id), grove: f[1] === 'g' && GROVES.includes(groves[id]) ? groves[id] : null,
+      fish: f[1] === 'd' ? Math.max(0, Math.min(4, Math.round(Number(fishes[id]) || 0))) : 0};
   });
   /* улицы: [id, название, точки, дорога — нет у земли] */
-  const streets = (d.s || []).map(s => ({id: String(s[0]), n: String(s[1] || ''), pts: Float64Array.from(s[2], x => x / q), r: cleanRoad(s[3])}));
+  const streets = (d.s || []).map(s => ({id: String(s[0]), n: String(s[1] || ''), pts: Float64Array.from(s[2], x => x / q), r: cleanRoad(s[3]),
+    note: typeof notes[String(s[0])] === 'string' ? notes[String(s[0])] : ''}));
   /* речки и ручьи: [id, река ('' — ручей без названия), точки, ширина в 3D, 1 — примерный участок]; откуда взят — в notes */
   const streams = (Array.isArray(d.rv) ? d.rv : []).filter(r => Array.isArray(r) && Array.isArray(r[2]) && okRing(r[2].map(x => x / q), 2))
     .map(r => { const id = String(r[0]), pl = cleanRiver(r[1]);
       return {id, pl, pts: Float64Array.from(r[2], x => x / q), w: cleanStreamW(r[3], pl), dash: r[4] === 1, note: typeof notes[id] === 'string' ? notes[id] : ''}; });
   /* мосты: [id, вид, [x1, y1, x2, y2, …], арок — только у каменного, если задано]; точек больше двух — только у настила */
   const bridges = (Array.isArray(d.br) ? d.br : []).filter(b => Array.isArray(b) && Array.isArray(b[2]) && bridgePtsOk(BRIDGES.includes(b[1]) ? b[1] : 'log', b[2].map(x => x / q)))
-    .map(b => { const t = BRIDGES.includes(b[1]) ? b[1] : 'log'; return {id: String(b[0]), t, p: b[2].map(x => x / q), n: cleanArches(t, b[3])}; });
+    .map(b => { const t = BRIDGES.includes(b[1]) ? b[1] : 'log', id = String(b[0]);
+      return {id, t, p: b[2].map(x => x / q), n: cleanArches(t, b[3]), note: typeof notes[id] === 'string' ? notes[id] : ''}; });
   const views = (Array.isArray(d.vp) ? d.vp : []).filter(v => Array.isArray(v) && Array.isArray(v[2]) && okRing(v[2].map(x => x / q), 1))
     .map(v => ({id: String(v[0]), n: String(v[1] || ''), p: [v[2][0] / q, v[2][1] / q], az: normAz(v[3]), pt: cleanPt(v[4])}));
   /* types — свои и переделанные типы домов из конструктора: {id: тип} */
@@ -2001,7 +2060,7 @@ if (!window.L) {
   sheet.inert = true;
 
   /* «Подробнее»: судьба места и обоснование его 3D-модели — свёрнуто; открыто, если пришли за ним (из подсказки на карте или из 3D). */
-  const moreHtml = (m, open) => '<details class="more"' + (open ? ' open' : '') + '><summary>Подробнее: судьба и как сделана 3D-модель</summary>' +
+  const moreHtml = (m, open) => '<details class="more"' + (open ? ' open' : '') + '><summary>' + (m.sum || 'Подробнее: судьба и как сделана 3D-модель') + '</summary>' +
     (m.fate ? '<h3>Судьба</h3><ul class="time">' + m.fate.map(([y, t]) => '<li><b>' + y + '</b><span>' + t + '</span></li>').join('') + '</ul>' : '') +
     (m.how ? '<h3>Почему в 3D так</h3>' + m.how.map(t => '<p>' + t + '</p>').join('') : '') +
     (m.docs ? '<h3>Документы</h3><ul class="docs">' + m.docs.map(([t, u]) => '<li><a href="' + u + '" target="_blank" rel="noopener">' + t + '</a></li>').join('') + '</ul>' : '') +
@@ -2105,7 +2164,8 @@ if (!window.L) {
   /* этажей у дома, поставленного по типу «как есть»: у типа может быть «1–2» — берём больше, как на превью */
   const tplFloors = S => ({1: 1, '1-2': 2, 2: 2, '2-3': 3, 3: 3})[S.fl] || 1;
   const mixText = ids => ids.map(id => typeOf(id).n).join(', ');
-  const typeText = (S, rf) => WALLS_RU[S.walls] + ', ' + ROOF_RU[rf && rf !== 'type' ? rf : S.roof] + ' крыша, крытая ' + COVER_RU[S.cover];
+  const typeText = (S, rf) => WALLS_RU[S.walls] + ', ' + ROOF_RU[rf && rf !== 'type' ? rf : S.roof] + ' крыша, крытая ' + COVER_RU[S.cover] +
+    (S.wheel === 'back' ? ', за задней стеной — водяное колесо' : '');
   const HOUSE_SRC = {plan: 'Нарисован по плану 1739 года', doc: 'По письменному или изобразительному источнику', guess: 'Предположение: так могло быть'};
   const floorsText = n => n + ' ' + (n === 1 ? 'этаж' : 'этажа');
   const COMPASS = ['север', 'северо-восток', 'восток', 'юго-восток', 'юг', 'юго-запад', 'запад', 'северо-запад'];
@@ -2410,8 +2470,11 @@ if (!window.L) {
       const c = vw || br || md ? null : streamAt(ll), s = vw || br || md || c ? null : streetAt(ll);
       const f = vw || br || md || c || s ? null : areaAt(x, y);
       let html;
+      /* часть места из списка (мост, дамба, участок, дом, улица): ссылка на его карточку с «Подробнее» */
+      const part = o => { const pl = o && PLACES.find(x => x.parts && x.parts.includes(o.id)); return pl ? ' <button type="button" class="lnk" data-place="' + pl.id + '" data-more="1">Подробнее</button>' : ''; };
       if (br) {
-        html = '<b>' + bridgeName(br) + '</b> <span class="m">· ' + Math.round(bridgeLen(br)) + ' м</span><small>' + (br.t === 'dam' ? 'Поставлена' : 'Поставлен') + ' вручную</small>';
+        html = '<b>' + bridgeName(br) + '</b> <span class="m">· ' + Math.round(bridgeLen(br)) + ' м</span>' + (br.note ? '<br>' + esc(br.note) : '') + part(br) +
+          '<small>' + (br.t === 'dam' ? 'Поставлена' : 'Поставлен') + ' вручную</small>';
       } else if (vw) {
         html = '<b>Точка обзора' + (vw.n ? ' «' + esc(vw.n) + '»' : '') + '</b> <span class="m">· смотрит на ' + compass(vw.az) + '</span>' +
           '<br><button type="button" class="lnk" data-view="' + esc(vw.id) + '">Посмотреть в 3D</button>' +
@@ -2419,7 +2482,7 @@ if (!window.L) {
       } else if (f && f.k === 'h') {
         html = '<b>' + (f.h.d ? 'Свой дом' : esc(typeOf(f.h.t).n)) + '</b> <span class="m">· ' + (f.h.d ? 'на основе «' + esc(typeOf(f.h.t).n) + '» · ' : '') +
           floorsText(f.h.fl) + ' · ' + fmtArea(areaOf(f)) + '</span>' +
-          '<br>' + typeText(f.h.d || typeOf(f.h.t), f.h.rf) + '.<small>' + HOUSE_SRC[f.h.src] + '</small>';
+          '<br>' + typeText(f.h.d || typeOf(f.h.t), f.h.rf) + '.' + (f.note ? '<br>' + esc(f.note) : '') + part(f) + '<small>' + HOUSE_SRC[f.h.src] + '</small>';
       } else if (md) {                                               /* здание-модель: что это и где прочитать о нём подробнее */
         const pl = PLACES.find(x => x.id === md.place), under = areaAt(x, y);
         html = '<b>' + md.n + '</b> <span class="m">· в 3D</span><br>' + md.tap +
@@ -2431,9 +2494,10 @@ if (!window.L) {
         html = '<b>' + pl.name + '</b>' + (c.dash ? ' <span class="m">· примерный участок</span>' : '') + '<br>' + pl.tap +
           ' <button type="button" class="lnk" data-place="' + pl.id + '">Подробнее</button><small>' + esc(c.note || 'Русло поправлено вручную') + '</small>';
       } else if (c) {
-        html = '<b>Ручей</b> <span class="m">· ' + (c.dash ? 'примерно, ' : '') + 'в 3D русло ' + c.w + ' м</span><small>' + esc(c.note || 'Проведён вручную') + '</small>';
+        html = '<b>Ручей</b> <span class="m">· ' + (c.dash ? 'примерно, ' : '') + 'в 3D русло ' + c.w + ' м</span>' + part(c) + '<small>' + esc(c.note || 'Проведён вручную') + '</small>';
       } else if (s) {
-        html = '<b>' + (s.n ? 'Улица «' + esc(s.n) + '»' : 'Улица') + '</b> <span class="m">· ' + ROAD_RU[s.r || 'earth'] + '</span><small>Проведена по плану 1739 года вручную</small>';
+        html = '<b>' + (s.n ? 'Улица «' + esc(s.n) + '»' : 'Улица') + '</b> <span class="m">· ' + ROAD_RU[s.r || 'earth'] + '</span>' + part(s) +
+          '<small>' + esc(s.note || 'Проведена по плану 1739 года вручную') + '</small>';
       } else if (f) {
         const mine = f.id[0] !== 'a';
         /* Площадь — только там, где участок явно один: соседние дворы на плане местами не разделены. */
@@ -2442,7 +2506,8 @@ if (!window.L) {
         html = '<b>' + KINDS[f.k].name + '</b>' + (f.proj ? ' <span class="m">· по проекту</span>' : area ? ' <span class="m">· около ' + fmtArea(area) + '</span>' : '') +
           '<br>' + KINDS[f.k].text + (f.mix && f.mix.some(id => kitTypes()[id]) ? '<br>В 3D здесь: ' + esc(mixText(f.mix.filter(id => kitTypes()[id]))) + '.' : '') +
           (f.k === 'o' && f.crop ? '<br>Растёт: ' + CROP_RU[f.crop] + '.' : '') + (f.trade ? '<br>Квартал ' + TRADE_GEN[f.trade] + '.' : '') +
-          (f.k === 'c' ? '<br>В 3D: ' + FAITH_RU[f.faith || ''].toLowerCase() + '.' : '') +
+          (f.k === 'c' ? '<br>В 3D: ' + FAITH_RU[f.faith || ''].toLowerCase() + '.' : '') + (f.grove === 'birch' ? '<br>В 3D здесь берёзы.' : '') +
+          (f.k === 'd' && f.fish ? '<br>В 3D у причала садки для рыбы.' : '') + part(f) +
           '<small>' + esc(f.note || (f.proj ? PROJ_NOTE[f.k] || PROJ_NOTE.b : mine ? 'Размечено по плану 1739 года вручную' : 'По раскраске плана 1739 года')) + '</small>';
       } else if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) {
         html = '<b>Здесь разметки пока нет</b><small>Слой «Что было» охватывает Немецкую и Басманную слободы и Лефортово.</small>';
@@ -2563,8 +2628,8 @@ if (!window.L) {
   /* Посмотреть место в 3D с его точки (v3 в PLACES): дворец — со двора, усадьба — из сухого двора. */
   function openPlace3D(id) {
     const p = PLACES.find(x => x.id === id), M = p && p.v3 && MODELS.find(m => m.id === p.v3.model);
-    if (!M) return;
-    const v = modelView(M, p.v3.at[0], p.v3.at[1]);
+    if (!M && !(p && p.v3 && p.v3.p)) return;
+    const v = M ? modelView(M, p.v3.at[0], p.v3.at[1]) : {p: p.v3.p, az: p.v3.az};   /* без модели — точка плана и азимут */
     closeSheet();
     open3D({id: 'tap', n: p.name, p: v.p, az: v.az, pt: p.v3.pt || 0});
   }
@@ -4208,6 +4273,48 @@ if (!window.L) {
       }
     }
 
+    /* водяное колесо мельницы — за задней стеной (против входа), плоскостью вдоль стены: вода течёт вдоль неё.
+       Ось уходит в стену, снаружи — на стойку; нижние лопасти — на 0,35 м в воде (o.water — уровень воды у колеса от низа дома;
+       нет воды — колесо как над руслом). Деревянное, у воды почти чёрное. */
+    if (!ghost && S.wheel === 'back' && edges.length === 4) {
+      const e = edges[2], R = Math.max(1.3, Math.min(2.1, e.len / 2 - 0.4)), wd = 0.9, oc = 0.3 + wd / 2;
+      const wl = Number.isFinite(o.water) ? o.water : -0.32, yc = wl + R - 0.35, c0 = [(e.p[0] + e.q[0]) / 2, (e.p[1] + e.q[1]) / 2];
+      const at = (u, d, y) => [c0[0] + e.t[0] * u + e.n[0] * d, y, c0[1] + e.t[1] * u + e.n[1] * d];   /* u — вдоль стены, d — от стены */
+      const rad = (r, a, d) => at(r * Math.cos(a), d, yc + r * Math.sin(a));
+      const wet = lin('#3b3026'), wood = lin('#5a4836');
+      const bar = (A, Bp, hw, tint) => {                   /* брус квадратного сечения между двумя точками */
+        const D = [Bp[0] - A[0], Bp[1] - A[1], Bp[2] - A[2]], l = Math.hypot(D[0], D[1], D[2]);
+        if (l < 1e-3) return;
+        const d = D.map(v => v / l), up = Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+        let V = [d[1] * up[2] - d[2] * up[1], d[2] * up[0] - d[0] * up[2], d[0] * up[1] - d[1] * up[0]];
+        const vl = Math.hypot(V[0], V[1], V[2]);
+        V = V.map(v => v / vl);
+        const U = [V[1] * d[2] - V[2] * d[1], V[2] * d[0] - V[0] * d[2], V[0] * d[1] - V[1] * d[0]];
+        const C = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [0, 1, 2].map(j => (U[j] * a + V[j] * b) * hw));
+        const add = (P, c) => [P[0] + c[0], P[1] + c[1], P[2] + c[2]];
+        for (let i = 0; i < 4; i++) quad('wood', add(A, C[i]), add(A, C[(i + 1) % 4]), add(Bp, C[(i + 1) % 4]), add(Bp, C[i]), [0, 0], [hw * 2, 0], [hw * 2, l], [0, l], tint);
+      };
+      const N = 16, ri = R - 0.3, ro = R - 0.12;
+      for (const s of [oc - wd / 2, oc + wd / 2]) {
+        for (let i = 0; i < N; i++) {                      /* обод: кольцо из 16 косяков, с толщиной */
+          const a0 = i / N * 2 * Math.PI, a1 = (i + 1) / N * 2 * Math.PI;
+          for (const ds of [-0.045, 0.045]) quad('wood', rad(ri, a0, s + ds), rad(ro, a0, s + ds), rad(ro, a1, s + ds), rad(ri, a1, s + ds), [0, 0], [0.2, 0], [0.2, 0.8], [0, 0.8], wet);
+          quad('wood', rad(ro, a0, s - 0.045), rad(ro, a1, s - 0.045), rad(ro, a1, s + 0.045), rad(ro, a0, s + 0.045), [0, 0], [0.8, 0], [0.8, 0.1], [0, 0.1], wet);
+        }
+        for (let i = 0; i < 8; i++) {                      /* спицы */
+          const a = (i + 0.5) / 8 * 2 * Math.PI;
+          bar(rad(0.16, a, s), rad(ri + 0.05, a, s), 0.045, wood);
+        }
+      }
+      for (let i = 0; i < N; i++) {                        /* лопасти — доски поперёк, от обода наружу */
+        const a = (i + 0.5) / N * 2 * Math.PI, d0 = oc - wd / 2 - 0.06, d1 = oc + wd / 2 + 0.06;
+        quad('wall:planks', rad(ri - 0.05, a, d0), rad(R, a, d0), rad(R, a, d1), rad(ri - 0.05, a, d1), [0, ri], [0, R], [wd, R], [wd, ri], i % 3 ? wet : dark(wet, 0.85));
+      }
+      bar(at(0, -0.1, yc), at(0, oc + wd / 2 + 0.55, yc), 0.11, wood);                                  /* вал: из стены — на стойку */
+      bar(at(0, oc + wd / 2 + 0.4, Math.min(wl, yc - R) - 0.8), at(0, oc + wd / 2 + 0.4, yc + 0.22), 0.13, wet);
+      bar(at(0, -0.02, Math.min(wl, yc - R) - 0.6), at(0, -0.02, yc - 0.2), 0.1, wet);                 /* у стены — свая под вал */
+    }
+
     /* ---- крыша ---- */
     let top = H;
     const ridgeBox = (A, Bp, y) => {
@@ -4717,6 +4824,21 @@ if (!window.L) {
           const v = 120 + r() * 110;
           g.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')';
           g.fillRect(r() * w, r() * h, 1 + r() * 3, 6 + r() * 26);
+        }
+      }, true),
+      /* береста: белая, поперёк — тёмные чёрточки-чечевички, у комля (низ картинки — v = 0) — тёмные трещины */
+      birch: mk(64, 128, (g, w, h) => {
+        const r = rng('birch');
+        g.fillStyle = '#e9e6dd';
+        g.fillRect(0, 0, w, h);
+        for (let i = 0; i < 90; i++) {
+          const v = 25 + r() * 50;
+          g.fillStyle = 'rgba(' + v + ',' + (v - 4) + ',' + (v - 8) + ',' + (0.55 + r() * 0.4) + ')';
+          g.fillRect(r() * w - 6, r() * h, 4 + r() * 16, 1 + r() * 2.5);
+        }
+        for (let i = 0; i < 26; i++) {
+          g.fillStyle = 'rgba(40,36,32,' + (0.5 + r() * 0.4) + ')';
+          g.fillRect(r() * w, h - 22 + r() * 22, 2 + r() * 5, 4 + r() * 18);
         }
       }, true)
     };
@@ -5650,7 +5772,8 @@ if (!window.L) {
       ring.forEach(p => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); });
       const long = Math.max(x1 - x0, z1 - z0), short = Math.min(x1 - x0, z1 - z0) || 1;
       const water = long > 1500 ? 'yauza' : long / short > 3 ? 'channel' : 'pond';
-      sample(ring, 60).concat(inPoly(ring, c[0], c[1]) ? [c] : []).forEach(p => feats.push({t: k, x: p[0], z: p[1], w: k === 'w' ? water : '', crop: k === 'o' ? a.f.crop || '' : ''}));
+      const t = a.f.grove === 'birch' ? 'birch' : k;                /* берёзовая роща — не яблоневый сад */
+      sample(ring, 60).concat(inPoly(ring, c[0], c[1]) ? [c] : []).forEach(p => feats.push({t, x: p[0], z: p[1], w: k === 'w' ? water : '', crop: k === 'o' ? a.f.crop || '' : ''}));
     });
 
     /* типы домов: встроенные, из файла и ваши; условные дома берут типы по их месту (в слободе, вне её, во дворах) */
@@ -5693,7 +5816,13 @@ if (!window.L) {
           gardenCuts.push([m, [m[0] + n[0] * (depth + 0.3), m[1] + n[1] * (depth + 0.3)], l / 2 + 0.45]);
         }
       }
-      kitHouse(B, ring, S, Object.assign({floors: h.fl, roof: h.rf, k: kr(), trade: (par && par.trade) || '', garden}, seat(ring)));
+      const st = seat(ring);
+      if (S.wheel === 'back' && ring.length === 4) {                 /* мельница: уровень воды у колеса (за третьей стороной) — от низа дома */
+        const [, , p2, p3] = ring, m = [(p2[0] + p3[0]) / 2, (p2[1] + p3[1]) / 2], l = Math.hypot(m[0] - c[0], m[1] - c[1]) || 1;
+        const w = [m[0] + (m[0] - c[0]) / l * 0.75, m[1] + (m[1] - c[1]) / l * 0.75], lv = levelAt(w[0], w[1]);
+        st.water = !TER ? -0.32 : (Number.isFinite(lv) ? lv : G(w[0], w[1]) - 0.4) - st.lift;
+      }
+      kitHouse(B, ring, S, Object.assign({floors: h.fl, roof: h.rf, k: kr(), trade: (par && par.trade) || '', garden}, st));
       B.setLift(0);
       if (garden) garden.flowers.forEach(q => gardenBeds.push({f: {k: 'o', crop: 'flowers'}, rings: [q], cut: []}));
       feats.push(h.d ? {t: 'own:' + a.f.id, S, x: c[0], z: c[1]} : {t: id, x: c[0], z: c[1]});
@@ -5764,7 +5893,7 @@ if (!window.L) {
     const underModel = a => hidden.has(a.f.id) || (placed.length > 0 && onModel(...a.rings[0].reduce((s, p, i, r) => [s[0] + p[0] / r.length, s[1] + p[1] / r.length], [0, 0]), 0));
     areas.filter(a => a.f.k === 'b' && boxDist(a.rings[0]) < NEAR && !underModel(a))
       .forEach(a => placeAlong(a, {w: [8, 12], d: [5, 10], gap: [0.5, 2], set: 0.3, fl: [1, 1, 2], clear: 0}));
-    areas.filter(a => a.f.k === 'v' && boxDist(a.rings[0]) < NEAR && !underModel(a))
+    areas.filter(a => a.f.k === 'v' && !a.f.own && boxDist(a.rings[0]) < NEAR && !underModel(a))      /* own — во дворе только нарисованные дома */
       .forEach(a => placeAlong(a, {w: [7, 11], d: [6, 8], gap: [14, 28], set: 3, fl: [1, 1, 2], barns: true, clear: 12, vary: true}));
 
     /* Церкви — по вере (выбор у участка «Церковь» в разметке), алтарём на восток (+x). Маленький контур — это само здание: строим его,
@@ -6176,6 +6305,29 @@ if (!window.L) {
             } else s += 1.5;
           }
         });
+        /* садки для рыбы (fish в разметке): плетёные клети в воде перед причалом, между лодками, — рама из жердей на кольях */
+        if (a.f.fish && shoreEdges.length) {
+          const rf = rng('fish' + a.f.id), cages = [], spots = [];
+          shoreEdges.forEach(({p, u, out, l}) => {
+            for (let s = 1.6; s < l - 1.6; s += 1.5) for (const d of [2.6, 4.4, 6.4]) spots.push([p[0] + u[0] * s + out[0] * d, p[1] + u[1] * s + out[1] * d, u, rf()]);
+          });
+          spots.sort((s1, s2) => s1[3] - s2[3]);
+          for (const [x, z, u] of spots) {
+            if (cages.length >= a.f.fish) break;
+            const hl = 1.3, hw = 0.85, n = [-u[1], u[0]], cs = [[-hl, -hw], [hl, -hw], [hl, hw], [-hl, hw]].map(([ds, dd]) => [x + u[0] * ds + n[0] * dd, z + u[1] * ds + n[1] * dd]);
+            if (Math.hypot(x, z) > NEAR - 10 || !cs.concat([[x, z]]).every(([qx, qz]) => isWater(qx, qz) && !insideArea(a, qx, qz))) continue;
+            if (boats.some(b => Math.hypot(b[0] - x, b[1] - z) < b[2] / 2 + 2) || cages.some(q => Math.hypot(q[0] - x, q[1] - z) < 3.4)) continue;
+            const lv = levelAt(x, z), w0 = !TER ? -0.32 : isNaN(lv) ? Y - 0.6 : lv;
+            B.setTint(lin(pickOf(rf, ['#6b5a40', '#5f5038', '#74603f'])));
+            cs.forEach((q, i) => side('picket', q, cs[(i + 1) % 4], w0 - 0.35, w0 + 0.32));                     /* плетень стенок */
+            B.setTint(lin('#4a3b2b'));
+            cs.forEach((q, i) => { const q2 = cs[(i + 1) % 4], m = [(q[0] + q2[0]) / 2, (q[1] + q2[1]) / 2], l = Math.hypot(q2[0] - q[0], q2[1] - q[1]);
+              box('wood', m, [(q2[0] - q[0]) / l, (q2[1] - q[1]) / l], l / 2 + 0.08, 0.06, w0 + 0.3, w0 + 0.4); });        /* жерди рамы */
+            cs.forEach(q => post(q, 0.06, w0 - 1, w0 + 0.75, 'wood'));                                             /* колья */
+            cages.push([x, z]);
+            feats.push({t: 'fish', x, z});
+          }
+        }
         /* груз: бочки, мешки, ящики — не у самой воды и не на краю */
         const want = Math.min(36, Math.max(2, Math.round(Math.abs(sq) / 28))), placed = [];
         for (let i = 0, tries = 0; i < want && tries < want * 14; tries++) {
@@ -6219,8 +6371,8 @@ if (!window.L) {
       }
     };
     const SOW = {g: [6, 0.9, [1.8, 2.8], 1.5, 'fruit'], p: [4.5, 0.97, [2.2, 3], 0.4, 'formal'], l: [28, 0.25, [1.8, 3.4], 20, 'broad'],
-      v: [14, 0.35, [1.6, 2.4], 8, 'fruit'], m: [18, 0.3, [1.2, 2.2], 10, 'willow']};
-    areas.forEach(a => { const o = SOW[a.f.k]; if (o && boxDist(a.rings[0]) < NEAR) sow(a, ...o); });
+      v: [14, 0.35, [1.6, 2.4], 8, 'fruit'], m: [18, 0.3, [1.2, 2.2], 10, 'willow'], birch: [4.2, 0.8, [1.3, 2.3], 3.6, 'birch']};
+    areas.forEach(a => { const o = SOW[a.f.grove || a.f.k]; if (o && boxDist(a.rings[0]) < NEAR) sow(a, ...o); });   /* роща (grove) — своей породы */
 
     /* заборы по границам дворов и огородов; где забор пересекает улица или подход к мосту (9 м от его концов) — проём */
     const cuts = roads.flatMap(r => r.pts.slice(1).map((q, i) => [r.pts[i], q, r.w / 2 + 0.3]))
@@ -6546,7 +6698,8 @@ if (!window.L) {
       fruit: {th: [1.0, 1.5], cr: [1.9, 2.8], sq: 0.82, n: 34, card: [1.2, 1.7], tint: [1, 1, 0.92]},
       formal: {th: [1.6, 2.1], cr: [1.6, 2.1], sq: 0.95, n: 34, card: [0.9, 1.25], tint: [0.9, 1, 0.92]},
       broad: {th: [2.4, 3.4], cr: [3.2, 4.6], sq: 0.8, n: 64, card: [1.6, 2.3], tint: [0.95, 1, 0.9]},
-      willow: {th: [1.8, 2.6], cr: [2.6, 3.6], sq: 0.62, n: 62, card: [1.2, 1.6], tint: [0.9, 0.98, 0.86], strands: 40}
+      willow: {th: [1.8, 2.6], cr: [2.6, 3.6], sq: 0.62, n: 62, card: [1.2, 1.6], tint: [0.9, 0.98, 0.86], strands: 40},
+      birch: {th: [3.4, 4.6], cr: [1.5, 2.1], sq: 1.45, n: 40, card: [0.75, 1.05], tint: [1.06, 1.1, 0.8], white: true}   /* берёза: высокий белый ствол, узкая светлая крона */
     };
     const inst = (g, m, count, cls, shadow) => {
       const im = new T.InstancedMesh(geo(g), m, Math.max(1, count));
@@ -6571,13 +6724,13 @@ if (!window.L) {
       return g;
     };
     if (trees.length) {
-      const leaves = [], strands = [], trunks = [], twigs = [];
+      const leaves = [], strands = [], trunks = [], twigs = [], whites = [];
       trees.forEach(([x, z, size, k, sp]) => {
         const S = SPEC[sp] || SPEC.fruit, r = rng('tree' + Math.round(x * 10) + ',' + Math.round(z * 10)), lerp = (a, t) => a[0] + (a[1] - a[0]) * t;
         const th = lerp(S.th, r()), R = lerp(S.cr, r()) * (0.8 + size / 9), lean = sp === 'willow' ? 0.1 + r() * 0.2 : r() * 0.06, la = r() * Math.PI * 2;
         const gy = G(x, z), top = [x + Math.sin(lean) * Math.cos(la) * th, gy + th * Math.cos(lean), z + Math.sin(lean) * Math.sin(la) * th];
         const cy = top[1] + R * S.sq * 0.62, far = Math.hypot(x, z), n = Math.round(S.n * (far > 300 ? 0.35 : far > 190 ? 0.55 : 1));
-        trunks.push([x, z, top, 0.5 + R / 8, gy]);
+        (S.white ? whites : trunks).push([x, z, top, S.white ? 0.42 + R / 10 : 0.5 + R / 8, gy]);
         for (let b = 0; b < 3; b++) {
           const a = la + b * 2.1 + r() * 0.8, e = 0.6 + r() * 0.35, len = R * (sp === 'broad' ? 0.5 : 0.38) * (0.8 + r() * 0.4);
           twigs.push([top, [top[0] + Math.cos(a) * Math.cos(e) * len, top[1] + Math.sin(e) * len, top[2] + Math.sin(a) * Math.cos(e) * len], 0.3 + R / 14]);
@@ -6599,16 +6752,25 @@ if (!window.L) {
       });
       const barkM = mat({color: '#7a6552', roughness: 1}, null);
       barkM.map = fol.bark;
-      const tr = inst(new T.CylinderGeometry(0.11, 0.2, 1, 7).translate(0, 0.5, 0), barkM, trunks.length, 'tree', true);
-      trunks.forEach(([x, z, top, w, gy], i) => {
-        dir.set(top[0] - x, top[1] - gy, top[2] - z);
-        const len = dir.length();
-        dummy.position.set(x, gy - 0.2, z);
-        dummy.quaternion.setFromUnitVectors(up, dir.normalize());
-        dummy.scale.set(w, len + 0.6, w);
-        dummy.updateMatrix();
-        tr.setMatrixAt(i, dummy.matrix);
-      });
+      const trunkMesh = (list, m) => {
+        const tr = inst(new T.CylinderGeometry(0.11, 0.2, 1, 7).translate(0, 0.5, 0), m, list.length, 'tree', true);
+        list.forEach(([x, z, top, w, gy], i) => {
+          dir.set(top[0] - x, top[1] - gy, top[2] - z);
+          const len = dir.length();
+          dummy.position.set(x, gy - 0.2, z);
+          dummy.quaternion.setFromUnitVectors(up, dir.normalize());
+          dummy.scale.set(w, len + 0.6, w);
+          dummy.updateMatrix();
+          tr.setMatrixAt(i, dummy.matrix);
+        });
+        return tr;
+      };
+      trunkMesh(trunks, barkM);
+      if (whites.length) {                                   /* берёзы — белая кора с чёрными чечевичками */
+        const birchM = mat({color: '#ffffff', roughness: 0.9}, null);
+        birchM.map = fol.birch;
+        trunkMesh(whites, birchM).name = 'Birch trunks';
+      }
       const tw = inst(new T.CylinderGeometry(0.05, 0.09, 1, 5).translate(0, 0.5, 0), barkM, twigs.length, 'tree', true);
       twigs.forEach(([a, b, w], i) => {
         dir.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
@@ -7096,8 +7258,12 @@ if (!window.L) {
     const {scene, disposables, follow, sunSpan, stats, feats, groundAt, areaAt, toLL, fromLL, plant, blocks, deckAt, roadAt, groundY, onBridge, courtAt} = build3D(T, view, opts);
     /* здания-модели в сцене — гипотезы: ссылки на «Подробнее» в их карточках (карточка откроется поверх 3D) */
     const mPlaces = [...new Set(scene.userData.models.map(M => M.place).filter(Boolean))];
-    $('#v3dModels').innerHTML = mPlaces.length ? ' Здания-реконструкции — гипотезы, подробнее: ' + mPlaces.map(id =>
-      '<button type="button" class="lnk" data-v3="more" data-place="' + id + '">' + MODELS.find(M => M.place === id).n + '</button>').join(', ') + '.' : '';
+    /* и места, реконструированные разметкой (parts), если их точка ближе ~600 м (сверху — ~1,2 км) */
+    const rPlaces = PLACES.filter(p => p.parts && p.more && !mPlaces.includes(p.id) && view.p && (q => q && Math.hypot(q[0] - view.p[0], q[1] - view.p[1]) <
+      (BIRD ? 400 : 200))(warp.toPlan(p.ll[0], p.ll[1])));
+    const links = mPlaces.map(id => [id, MODELS.find(M => M.place === id).n]).concat(rPlaces.map(p => [p.id, p.name]));
+    $('#v3dModels').innerHTML = links.length ? ' Реконструкции — гипотезы, подробнее: ' + links.map(([id, n]) =>
+      '<button type="button" class="lnk" data-v3="more" data-place="' + id + '">' + n + '</button>').join(', ') + '.' : '';
     if (opts && opts.aim) view.az = aimAz(feats);           /* попали сюда с карты — смотреть туда, где рядом больше домов */
     if (!v3.env) {                                           /* отражения неба: окружение снимается с неба один раз */
       const pm = new T.PMREMGenerator(renderer), es = new T.Scene();
@@ -7708,8 +7874,8 @@ if (!window.L) {
   };
   /* loose — у условных домов поселений цвета, крыши и ставни у каждого свои: о них — без подробностей */
   function typeEn(S, many, loose) {
-    const barn = S.door === 'gate' && !(S.win > 0), rooms = S.entry === 'rooms' && !barn, izba = S.walls === 'logs' && S.fl === '1' && !barn && !rooms;
-    const noun = barn ? 'barn' : rooms ? 'soldiers\' barracks' : izba ? 'izba' : 'house', two = S.fl === '2' || S.fl === '2-3' || S.fl === '3', col = hex => loose ? '' : colorEn(hex) + ' ';
+    const mill = S.wheel === 'back', barn = S.door === 'gate' && !(S.win > 0), rooms = S.entry === 'rooms' && !barn, izba = S.walls === 'logs' && S.fl === '1' && !barn && !rooms;
+    const noun = mill ? 'watermill' : barn ? 'barn' : rooms ? 'soldiers\' barracks' : izba ? 'izba' : 'house', two = S.fl === '2' || S.fl === '2-3' || S.fl === '3', col = hex => loose ? '' : colorEn(hex) + ' ';
     const walls = {logs: 'log', board: col(S.wc) + 'clapboarded', planks: 'plank', brick: col(S.wc) + 'brick', plaster: col(S.wc) + 'plastered',
       timber: 'half-timbered'}[S.walls];
     const roof = (loose ? '' : {gable: '', hip: 'hipped ', half: 'half-hipped ', mansard: 'mansard '}[S.roof]) +
@@ -7717,7 +7883,8 @@ if (!window.L) {
     const extra = [S.win > 0 && S.trims === 'carved' && !loose ? 'carved window frames' : '', S.win > 0 && S.shutters === 'open' && !loose ? colorEn(S.sc) + ' shutters' : '',
       S.garden === 'flowers' ? (many ? 'small fenced flower gardens' : 'a small fenced flower garden') + ' in front' : '',
       S.sign && S.sign !== 'none' ? (many ? 'iron craft signs' : 'an iron craft sign') + ' by the door' : '',
-      rooms ? 'a row of chimneys and an entrance porch every two rooms' : ''].filter(Boolean);
+      rooms ? 'a row of chimneys and an entrance porch every two rooms' : '',
+      mill ? (many ? 'big wooden water wheels' : 'a big wooden water wheel') + ' at the back, dipping into the water' : ''].filter(Boolean);
     const head = (rooms ? 'long ' : '') + (two ? 'two-storey ' : rooms ? 'one-storey ' : '') + walls + ' ' + noun + (many && !rooms ? 's' : '');
     return (many ? '' : /^[aeiou]/.test(head) ? 'an ' : 'a ') + head + ' with ' + (many ? '' : 'a ') + roof + (extra.length ? ' and ' + extra.join(' and ') : '');
   }
@@ -7767,15 +7934,17 @@ if (!window.L) {
       if ((seen('house', 0.002) || seen('water', 0.002)) && n.pier !== undefined) {
         add(n.pier, 'a timber landing stage on wooden piles at the water\'s edge, with mooring posts, wooden rowing boats tied up alongside and barrels, sacks and crates on its planks' + far(n.pier));
       }
+      if (seen('water', 0.002) && n.fish !== undefined) add(n.fish, 'square wicker fish cages on stakes in the water' + far(n.fish));
       if (seen('water', 0.002)) {
         if (n.stream !== undefined) add(n.stream, names[side].stream + far(n.stream));
         else if (n.w !== undefined) add(n.w, names[side].water + far(n.w));
       }
+      if (seen('tree', 0.01) && n.birch !== undefined) add(n.birch, 'a small grove of slender white birches' + far(n.birch));
       if (seen('tree', 0.01)) {
         if (n.g !== undefined) add(n.g, 'an orchard of apple trees in rows' + far(n.g));
         else if (n.p !== undefined) add(n.p, 'a formal garden with rows of trimmed trees' + far(n.p));
         else if (n.stream !== undefined || n.w !== undefined) add(Math.min(n.stream ?? 1e9, n.w ?? 1e9), 'willows along the bank');
-        else add(undefined, 'scattered trees');
+        else if (n.birch === undefined) add(undefined, 'scattered trees');
       }
       if (seen('field', 0.01)) add(n.o, 'vegetable gardens with beds' + (names[side].crops ? ': ' + list([...names[side].crops].map(c => CROP_EN[c])) : ''));
       if (seen('bridge', 0.003) && n.bridge !== undefined) add(n.bridge, names[side].bridge + far(n.bridge));
@@ -8495,7 +8664,8 @@ if (!window.L) {
       {k: 'door', chips: {single: 'Дверь', double: 'Двустворчатая', gate: 'Ворота'}},
       {k: 'entry', chips: {one: 'Один вход', rooms: 'Покои в ряд'}, label: 'Входы («Покои в ряд» — как в казарме: длинный дом делится на покои по 6,4 м, у каждых двух — сени с дверью, над каждым — печная труба)'},
       {k: 'dc', color: 'paint', label: 'Цвет двери'},
-      {k: 'porch', chips: {none: 'Только ступени', steps: 'Крыльцо', roofed: 'Крыльцо с навесом'}, label: 'Крыльцо (если есть цоколь)'}
+      {k: 'porch', chips: {none: 'Только ступени', steps: 'Крыльцо', roofed: 'Крыльцо с навесом'}, label: 'Крыльцо (если есть цоколь)'},
+      {k: 'wheel', chips: {none: 'Нет', back: 'За задней стеной'}, label: 'Водяное колесо (мельница): за стеной напротив входа, низом в воде'}
     ]],
     ['Палисадник и вывеска', [
       {k: 'garden', chips: {none: 'Нет', flowers: 'С цветами'}, label: 'Палисадник перед фасадом: заборчик с калиткой и фонарём, дорожка к двери, цветы'},
@@ -8516,7 +8686,7 @@ if (!window.L) {
   const KIT_WHAT = {walls: 'материал стен', wc: 'цвет стен', corner: 'углы', xc: 'цвет балок', decor: 'углы и карниз', fl: 'этажи', fh: 'высота этажа',
     base: 'цоколь', bc: 'цвет цоколя', vary: 'разброс цвета', roof: 'форма крыши', cover: 'кровля', rc: 'цвет кровли', pitch: 'уклон крыши', eave: 'свес',
     chimney: 'печная труба', win: 'размер окон', step: 'шаг окон', wshape: 'форма окон', fc: 'цвет рам', trims: 'наличники', tc: 'цвет наличников',
-    shutters: 'ставни', sc: 'цвет ставен', door: 'дверь', entry: 'входы', dc: 'цвет двери', porch: 'крыльцо', garden: 'палисадник', sign: 'вывеска', use: 'где ставить условно', n: 'название',
+    shutters: 'ставни', sc: 'цвет ставен', door: 'дверь', entry: 'входы', dc: 'цвет двери', porch: 'крыльцо', wheel: 'водяное колесо', garden: 'палисадник', sign: 'вывеска', use: 'где ставить условно', n: 'название',
     w: 'ширина на превью', d: 'глубина на превью'};
   const kitTypes = () => (merged && merged.types) || BUILTIN_TYPES;
   const kitBase = id => (fileLayer && fileLayer.types && fileLayer.types[id]) || BUILTIN_TYPES[id] || null;

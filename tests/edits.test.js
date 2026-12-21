@@ -128,7 +128,12 @@ test('«Запомнить вид»: a viewpoint may look up or down; the tilt s
 
 test('house types: built-ins are complete; bad values fall back; your types and changes survive copying, merging and baking', () => {
   const ids = Object.keys(L.BUILTIN_TYPES);
-  assert.deepStrictEqual(ids, ['izba', 'euro', 'artel', 'brick', 'stone', 'barn', 'kazarma']);
+  assert.deepStrictEqual(ids, ['izba', 'euro', 'artel', 'brick', 'stone', 'barn', 'kazarma', 'mill']);
+  // the mill barn: a water wheel at the back, a gate, no windows or chimney; it is never put up conditionally
+  assert.deepStrictEqual(ids.filter(id => L.BUILTIN_TYPES[id].wheel !== 'none'), ['mill']);
+  const mill = L.BUILTIN_TYPES.mill;
+  assert(mill.wheel === 'back' && mill.door === 'gate' && mill.win === 0 && mill.chimney === 'none' && mill.use.length === 0);
+  assert.strictEqual(L.cleanType({...mill, wheel: 'front'}, mill).wheel, 'back');      // unknown → the type's own
   for (const id of ids) {
     const t = L.BUILTIN_TYPES[id];
     assert.deepStrictEqual(L.cleanType(t, t), t, id + ' is already clean');
@@ -479,6 +484,34 @@ test('streams: every line of the file parses; river parts with notes and approxi
   // убрать свои ручьи из файла — остаются только прежние участки русла
   const e2 = L.cleanEdits({layer1739edits: 1, del: ['rb1', 'rk1', 'rb2', 'rb3']}, file2);
   assert.deepStrictEqual(applyEdits(JSON.parse(JSON.stringify(baked)), e2).rv.map(r => r[0]), ['rch1', 'rku2']);
+});
+
+test('the Yauza pond: own yards, a birch grove, fish cages, notes on bridges and streets; baking keeps them and drops those of deleted things', () => {
+  const pond = id => file.areas.find(a => a.id === id);
+  assert(pond('umill').own && pond('ubakhart').own && !file.areas.some(a => a.own && a.k !== 'v'), 'yards with drawn houses only');
+  assert.strictEqual(pond('ubakbirch').grove, 'birch');
+  assert.strictEqual(pond('ubakorchard').grove, null);
+  assert.strictEqual(pond('ubakpier').fish, 2);
+  assert(['umillA', 'umillB'].every(id => pond(id).h.t === 'mill' && pond(id).h.src === 'guess'), 'two mill barns, as in the inventory of 1719');
+  assert(file.bridges.find(b => b.id === 'bzavod1').note.startsWith('Линия 2'));
+  assert(file.streets.find(s => s.id === 'smillgate').note.length > 0);
+  // the dam ends where the walkway bends, the walkway runs from shore to shore, the crossing stays as it was
+  const br = id => file.bridges.find(b => b.id === id).p;
+  assert.deepStrictEqual(br('bzavod1').slice(-2), [944.5, 828.5]);
+  assert(br('bzavod2').join().includes('944.5,828.5'), 'the dam meets a vertex of the walkway');
+  assert.deepStrictEqual([br('bzavod2').slice(0, 2), br('bzavod2').slice(-2)], [[818.5, 815], [950, 821.5]]);
+  assert.deepStrictEqual(br('bmxuxof7lfh8f'), [833, 939, 887, 952]);
+  // merging keeps them; edits from a browser do not carry them
+  const m = L.mergeLayer(file, L.cleanEdits({layer1739edits: 1, mix: {umill: ['izba']}}, file));
+  assert(m.areas.find(a => a.id === 'umill').own && m.areas.find(a => a.id === 'ubakbirch').grove === 'birch');
+  // baking: deleting the pier, the walkway and the gate track takes away their fish cages and notes; the rest stays
+  const baked = applyEdits(JSON.parse(JSON.stringify(raw)), L.cleanEdits({layer1739edits: 1, del: ['ubakpier', 'bbakwalk', 'smillgate', 'umill']}, file));
+  assert(!('fish' in baked) && !('bbakwalk' in baked.notes) && !('smillgate' in baked.notes) && !('umill' in baked.notes));
+  assert.deepStrictEqual(baked.own, ['ubakhart']);
+  assert.deepStrictEqual(baked.grove, {ubakbirch: 'birch'});
+  assert(baked.notes.bzavod1 && baked.notes.bmxuxof7lfh8f, 'notes of bridges stay');
+  const kept = applyEdits(JSON.parse(JSON.stringify(raw)), L.noEdits());
+  assert.deepStrictEqual([kept.own, kept.grove, kept.fish, Object.keys(kept.notes).length], [raw.own, raw.grove, raw.fish, Object.keys(raw.notes).length]);
 });
 
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');

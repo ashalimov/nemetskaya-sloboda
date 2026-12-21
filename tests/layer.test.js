@@ -69,9 +69,10 @@ test('projected parts (Sytin): listed areas exist; the Basmannye rows and yard-g
   }
 });
 
-test('notes point to existing areas or stream parts', () => {
+test('notes point to existing areas, stream parts, bridges or streets', () => {
   for (const [id, t] of Object.entries(d.notes || {})) {
-    assert(d.f.some(f => String(f[0]) === id) || (d.rv || []).some(r => r[0] === id), 'note for a missing area ' + id);
+    assert(d.f.some(f => String(f[0]) === id) || (d.rv || []).some(r => r[0] === id) || (d.br || []).some(b => b[0] === id) || (d.s || []).some(s => s[0] === id),
+      'note for a missing area ' + id);
     assert(typeof t === 'string' && t.length > 0 && t.length < 200, 'bad note for ' + id);
   }
 });
