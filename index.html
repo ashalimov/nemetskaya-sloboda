@@ -159,6 +159,9 @@ body.whatopen .key1739{visibility:hidden}
 /* на телефоне легенда в два столбца: в один она закрывала полкарты */
 @media (max-width:899px){.key1739{grid-template-columns:auto auto;gap:4px 10px;padding:9px 10px;max-width:calc(100vw - 20px);font-size:12px}.key1739 b{grid-column:1/-1}.key1739 span{gap:6px}}
 body.editing .place{pointer-events:none!important}
+/* обводят мышью: точный курсор вместо руки (пока карту тащат — рука) */
+body.tracing:not(.leaflet-dragging) #map,body.tracing:not(.leaflet-dragging) #map *{cursor:crosshair}
+body.tracing .toast.show{pointer-events:none}   /* щелчок сквозь сообщение: под ним тоже карта */
 body.editing .place .pin{opacity:.55}
 @media (max-width:899px){body.editing .leaflet-bottom{bottom:calc(env(safe-area-inset-bottom,0px) + 78px + var(--dk,0px) + var(--calibH,170px))}}
 .kinds{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
@@ -10494,7 +10497,7 @@ if (!window.L) {
     }
   });
 
-  /* «Править разметку»: участки обводятся по точкам крестиком, улицы проводятся линией.
+  /* «Править разметку»: участки обводятся по точкам — на компьютере щелчками мыши, на телефоне крестиком, — улицы проводятся линией.
      Всё хранится в браузере; кнопкой «Скопировать» правки отдаются текстом. */
   const editPanel = $('#edit'), editKinds = $('#editKinds'), editHouse = $('#editHouse'), editMix = $('#editMix'), editOpts = $('#editOpts'), editEra = $('#editEra'), editText = $('#editText'), editName = $('#editName'), editBtns = $('#editBtns');
   const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -10535,7 +10538,33 @@ if (!window.L) {
     ed.aimY = Math.round((top + bottom) / 2);
     cross.style.top = ed.aimY + 'px';
   }
-  const aimLatLng = () => map.containerPointToLatLng([map.getSize().x / 2, ed.aimY]);
+  /* На компьютере точки ставят мышью: щелчок — точка под курсором, крестик и кнопка «Точка» не нужны. Пальцем — как раньше: карту двигают под
+     крестик. ed.mouse — сейчас работают мышью (видно по самим нажатиям: на ноутбуке с сенсорным экраном это меняется на ходу), ed.at — где
+     курсор на карте (null — ушёл с неё). */
+  const anyMouse = matchMedia('(any-pointer: fine)'), mapEl = map.getContainer();
+  Object.assign(ed, {mouse: matchMedia('(hover: hover) and (pointer: fine)').matches, at: null});
+  const useMouse = on => {
+    if (ed.mouse === on) return;
+    Object.assign(ed, {mouse: on, at: null});
+    if (ed.on) { drawPreview(); renderEdit(); }
+  };
+  document.addEventListener('pointerdown', e => useMouse(e.pointerType === 'mouse' && anyMouse.matches), true);
+  mapEl.addEventListener('pointermove', e => {
+    if (!ed.on || e.pointerType !== 'mouse' || !anyMouse.matches) return;
+    useMouse(true);
+    ed.at = map.mouseEventToContainerPoint(e);
+    queueRubber();
+  });
+  mapEl.addEventListener('pointerleave', () => { ed.at = null; if (ed.on) queueRubber(); });
+  const aimPoint = () => ed.mouse ? ed.at : L.point(map.getSize().x / 2, ed.aimY);
+  const aimLatLng = () => { const p = aimPoint(); return p && map.containerPointToLatLng(p); };
+  /* пока обводят мышью, двойной щелчок заканчивает фигуру, а не приближает карту (возвращается с задержкой: щелчок мог быть половиной двойного) */
+  function setTracing(on) {
+    document.body.classList.toggle('tracing', on);
+    clearTimeout(ed.dblTimer);
+    if (on) map.doubleClickZoom.disable();
+    else ed.dblTimer = setTimeout(() => map.doubleClickZoom.enable(), 500);
+  }
 
   function renderEdit() {
     const m = ed.mode, n = ed.pts.length / 2, sa = m === 'sel' && ed.sel && ed.sel.area, ss = m === 'sel' && ed.sel && ed.sel.street;
@@ -10592,7 +10621,18 @@ if (!window.L) {
     if (ss && document.activeElement !== editName) editName.value = ss.n;
     const btn = (act, label, cls, off) => '<button class="btn ' + (cls || 'quiet') + '" type="button" data-ed="' + act + '"' + (off ? ' disabled' : '') + '>' + label + '</button>';
     const count = editsCount(edits);
-    if (drawing()) {
+    if (drawing() && ed.mouse) {
+      const many = m === 'area' || m === 'street' || m === 'stream' || (m === 'bridge' && BRIDGE_BENDY.includes(ed.bridge)), end = 'Закончить — двойной щелчок на последней точке или Enter.';
+      editText.innerHTML = (m === 'view' ? (n ? '<b>Куда смотрит человек?</b> Щёлкните в сторону взгляда.' : '<b>Точка обзора.</b> Щёлкните там, где стоит человек.')
+        : m === 'house' ? '<b>Дом, точек: ' + n + ' из 3.</b> Щёлкните два угла вдоль фасада, потом отведите курсор на глубину дома и щёлкните ещё раз.'
+        : m === 'area' ? '<b>Участок, точек: ' + n + '.</b> Щёлкайте по углам по порядку. Чтобы замкнуть, щёлкните по первой точке или дважды — по последнему углу.'
+        : m === 'bridge' ? (many ? '<b>' + (ed.bridge === 'dam' ? 'Плотина' : 'Настил') + ', точек: ' + n + '.</b> Щёлкайте от берега до берега, на каждом изгибе. ' + end
+          : '<b>Мост, точек: ' + n + ' из 2.</b> Щёлкните на двух берегах — там, где мост начинается и кончается.')
+        : m === 'stream' ? '<b>Ручей, точек: ' + n + '.</b> Щёлкайте по середине русла, на каждом изгибе. Начните или кончите на другой воде: в 3D она сольётся. ' + end
+        : '<b>Улица, точек: ' + n + '.</b> Щёлкайте по середине улицы, на каждом изгибе. ' + end) +
+        '<small>Карту двигайте, зажав кнопку мыши, приближайте колёсиком. Backspace — убрать точку, Esc — отмена.</small>';
+      editBtns.innerHTML = (many ? btn('finish', 'Готово', 'primary', n < (m === 'area' ? 3 : 2)) : '') + btn('back', 'Убрать точку', '', !n) + btn('cancel', n ? 'Отмена' : 'Закрыть');
+    } else if (drawing()) {
       editText.innerHTML = m === 'view'
         ? (n ? '<b>Куда смотрит человек?</b> Наведите крестик в сторону взгляда и нажмите «Точка».'
           : '<b>Точка обзора.</b> Наведите крестик туда, где стоит человек, и нажмите «Точка».')
@@ -10617,7 +10657,7 @@ if (!window.L) {
       editText.innerHTML = '<b>' + (sh.multi ? (sh.dam ? 'Плотина' : 'Настил') : {house: 'Дом', bridge: 'Мост', street: 'Улица', area: 'Участок', stream: 'Русло'}[sh.kind]) + ': двигаем точки.</b><small>' +
         (sh.kind === 'house' ? 'Тяните угол — дом станет шире, уже, длиннее, но останется прямоугольным. Квадратик в середине двигает весь дом.'
           : sh.kind === 'bridge' && !sh.multi ? 'Тяните концы моста. Квадратик в середине двигает весь мост.'
-            : 'Тяните точки пальцем. Кружок на середине стороны — новая точка. Нажмите точку — её можно удалить.' +
+            : 'Тяните точки ' + (ed.mouse ? 'мышью' : 'пальцем') + '. Кружок на середине стороны — новая точка. Нажмите точку — её можно удалить.' +
               (n > 40 ? ' Видны точки только на экране: остальные появятся, когда сдвинете карту.' : '')) + '</small>';
       editBtns.innerHTML = (sh.kind === 'area' || sh.kind === 'street' || sh.kind === 'stream' || sh.multi ? btn('delpt', 'Удалить точку', '', !(sh.vi >= 0 && n > min)) : '') +
         (ed.shapeIds.length ? btn('undo', 'Отменить') : '') + btn('shapedone', 'Готово', 'primary');
@@ -10651,8 +10691,9 @@ if (!window.L) {
         (ed.undo.length ? btn('undo', 'Отменить') : '') + btn('done', 'Готово') +
         '<span class="break"></span>' + btn('auto', edits.hideAuto ? 'Вернуть автоматическую разметку' : 'Убрать автоматическую разметку');
     }
-    cross.hidden = m === 'shape';                               /* точки тянут пальцем — крестик не нужен */
+    cross.hidden = m === 'shape' || ed.mouse;                   /* точки тянут пальцем или ставят мышью — крестик не нужен */
     document.body.classList.toggle('shaping', m === 'shape');
+    setTracing(ed.mouse && drawing());
     fitPanel(editPanel);
     placeAim();
     drawRubber();
@@ -10668,7 +10709,7 @@ if (!window.L) {
       Object.assign(ed, {on: true, mode: 'idle', pts: [], sel: null, undo: []});
       map.closePopup(whatPopup);
       document.body.classList.add('editing');
-      cross.hidden = editPanel.hidden = false;
+      editPanel.hidden = false;
       if (!layerGroup) drawLayer();
       layerGroup.addTo(map);
       ed.preview.addTo(map);
@@ -10684,39 +10725,53 @@ if (!window.L) {
     ed.handles.remove();
     Object.assign(ed, {on: false, mode: 'idle', pts: [], sel: null});
     document.body.classList.remove('editing', 'shaping');
+    setTracing(false);
     cross.hidden = editPanel.hidden = true;
     cross.style.top = '';
     ed.preview.clearLayers();
     ed.preview.remove();
-    ed.rubber = ed.snapMark = null;
+    ed.rubber = ed.snapMark = ed.fill = null;
     setHighlight(null);
     if (!layerOn && layerGroup) layerGroup.remove();
   }
 
+  /* то, что обводят или двигают сейчас, — поверх разметки: под её заливкой линии едва видны */
+  const edPane = map.createPane('edit1739');
+  edPane.style.zIndex = 470;
+  edPane.style.pointerEvents = 'none';
+  const over = o => Object.assign({pane: 'edit1739', interactive: false}, o);
+  /* цвет обводки мышью — как в «Двигать точки»: виден и на жёлтом, и на зелёном, и рядом с чёрными линиями плана */
+  const TRACE = '#c2410c';
   function drawPreview() {
     ed.preview.clearLayers();
-    ed.rubber = ed.snapMark = null;
+    ed.rubber = ed.snapMark = ed.fill = null;
     if (!ed.on || !drawing()) return;
     const ll = ringLatLngs(ed.pts), col = ed.mode === 'area' ? KINDS[ed.kind].color : ed.mode === 'house' ? KINDS.h.color : ed.mode === 'view' ? '#1d1a16'
       : ed.mode === 'bridge' ? BRIDGE_2D[ed.bridge] : ed.mode === 'stream' ? KINDS.w.color : (ROAD_2D[ed.road] || ROAD_2D.earth)[0];
     if (ed.mode === 'view' && ll.length) {
-      viewMarks([ed.pts[0], ed.pts[1]], 0, {}).slice(1, 2).forEach(x => x.addTo(ed.preview));
+      viewMarks([ed.pts[0], ed.pts[1]], 0, over({})).slice(1, 2).forEach(x => x.addTo(ed.preview));
+    } else if (ed.mode === 'area' && ed.mouse) {                 /* мышью: сплошная линия — что уже обведено, заливка — до курсора */
+      ed.fill = L.polygon([], over({stroke: false, fillColor: col, fillOpacity: 0.35})).addTo(ed.preview);
+      L.polyline(ll, over({color: '#fff', weight: 6, opacity: 0.75})).addTo(ed.preview);
+      L.polyline(ll, over({color: TRACE, weight: 3})).addTo(ed.preview);
     } else if (ed.mode === 'area' && ll.length >= 3) {
-      L.polygon(ll, {color: col, weight: 2, dashArray: '6 5', fillColor: col, fillOpacity: 0.25, interactive: false}).addTo(ed.preview);
+      L.polygon(ll, over({color: col, weight: 2, dashArray: '6 5', fillColor: col, fillOpacity: 0.25})).addTo(ed.preview);
     } else if (ll.length >= 2) {
       const sm = ed.mode === 'stream';
-      L.polyline(ll, {color: col, weight: ed.mode === 'street' ? 5 : sm ? 4 : 2, dashArray: ed.mode === 'street' || (sm && !ed.dash) ? null : sm ? '8 9' : '6 5', interactive: false}).addTo(ed.preview);
+      L.polyline(ll, over({color: col, weight: ed.mode === 'street' ? 5 : sm ? 4 : 2, dashArray: ed.mode === 'street' || (sm && !ed.dash) ? null : sm ? '8 9' : '6 5'})).addTo(ed.preview);
     }
-    ll.forEach((p, i) => L.circleMarker(p, {radius: i ? 4 : 6, color: '#fff', weight: 2, fillColor: col, fillOpacity: 1, interactive: false}).addTo(ed.preview));
-    ed.rubber = L.polyline([], {color: col, weight: 2, dashArray: '2 6', interactive: false}).addTo(ed.preview);
-    ed.snapMark = L.circleMarker([0, 0], {radius: 11, color: '#2e7d32', weight: 3, fill: false, interactive: false});
+    const dot = ed.mouse ? TRACE : col;
+    ll.forEach((p, i) => L.circleMarker(p, over({radius: i ? 4 : 6, color: '#fff', weight: 2, fillColor: dot, fillOpacity: 1})).addTo(ed.preview));
+    ed.rubber = L.polyline([], over(ed.mouse ? {color: TRACE, weight: 2.5, dashArray: '7 5'} : {color: col, weight: 2, dashArray: '2 6'})).addTo(ed.preview);
+    ed.snapMark = L.circleMarker([0, 0], over({radius: 11, color: '#2e7d32', weight: 3, fill: false}));
     drawRubber();
   }
 
-  /* Крестик притягивается к ближайшей вашей точке (до 14 пикселей), а при обводке — к первой точке участка. */
+  /* Крестик притягивается к ближайшей вашей точке (до 14 пикселей; курсор мыши точнее — до 10), а при обводке — к первой точке участка. */
   function snapTarget() {
-    const aim = L.point(map.getSize().x / 2, ed.aimY);
-    let best = null, bd = 14;
+    const aim = aimPoint();
+    if (!aim) return null;
+    let best = null, bd = ed.mouse ? 10 : 14;
     const test = (u, v, ll, first) => {
       const d = map.latLngToContainerPoint(ll).distanceTo(aim);
       if (d < bd) { bd = d; best = {u, v, ll, first}; }
@@ -10727,17 +10782,20 @@ if (!window.L) {
   }
 
   let rubberQueued = false;
-  map.on('move', () => {
+  function queueRubber() {
     if (!ed.on || !drawing() || rubberQueued) return;
     rubberQueued = true;
     requestAnimationFrame(() => { rubberQueued = false; drawRubber(); });
-  });
+  }
+  map.on('move', queueRubber);
 
   function drawRubber() {
     if (!ed.on || !drawing() || !ed.rubber) return;
     const t = snapTarget(), n = ed.pts.length, aim = t ? t.ll : aimLatLng();
     if (t) ed.snapMark.setLatLng(t.ll).addTo(ed.preview);
     else ed.snapMark.remove();
+    if (ed.fill) ed.fill.setLatLngs(ringLatLngs(ed.pts).concat(aim && !(t && t.first) ? [aim] : []));
+    if (!aim) { ed.rubber.setLatLngs([]); return; }        /* курсор ушёл с карты */
     if (ed.mode === 'house' && n === 4) {                  /* дом: прямоугольник до крестика */
       const uv = t ? [t.u, t.v] : warp.toPlan(aim.lat, aim.lng), r = uv && houseRect(ed.pts.concat(uv));
       ed.rubber.setLatLngs(r ? ringLatLngs(r.concat(r.slice(0, 2))) : []);
@@ -10746,14 +10804,19 @@ if (!window.L) {
       for (let a = az - VIEW_FOV / 2; a <= az + VIEW_FOV / 2 + 0.01; a += 5) fan.push(offsetLatLng(p, a, VIEW_LEN));
       ed.rubber.setLatLngs(fan.concat([p]));
     } else {
-      ed.rubber.setLatLngs(n ? [warp.toMap(ed.pts[n - 2], ed.pts[n - 1]), aim] : []);
+      /* мышью участок виден сразу целиком: от последней точки к курсору и от него — к первой */
+      const back = ed.mouse && ed.mode === 'area' && n >= 4 && !(t && t.first) ? [warp.toMap(ed.pts[0], ed.pts[1])] : [];
+      ed.rubber.setLatLngs(n ? [warp.toMap(ed.pts[n - 2], ed.pts[n - 1]), aim, ...back] : []);
     }
   }
 
   function addPoint() {
+    if (!aimPoint()) return;
     if (map.getZoom() < 15) { toast('Приблизьте карту — так точка встанет точнее.', 3000); return; }
-    const t = snapTarget();
+    const t = snapTarget(), n = ed.pts.length;
     if (t && t.first) { finishShape(); return; }
+    /* второй раз туда же мышью — это та же точка (или начало двойного щелчка на последней) */
+    if (ed.mouse && n && map.latLngToContainerPoint(warp.toMap(ed.pts[n - 2], ed.pts[n - 1])).distanceTo(t ? map.latLngToContainerPoint(t.ll) : aimPoint()) < 4) return;
     let u, v;
     if (t) {
       u = t.u;
@@ -10792,7 +10855,7 @@ if (!window.L) {
     const a = warp.toMap(ed.pts[0], ed.pts[1]), b = warp.toMap(ed.pts[2], ed.pts[3]);
     if (L.latLng(a).distanceTo(b) < 2) {
       ed.pts.length = 2;
-      toast('Направление не понять: отведите крестик подальше от человечка.', 4000);
+      toast('Направление не понять: ' + (ed.mouse ? 'щёлкните' : 'отведите крестик') + ' подальше от человечка.', 4000);
     } else {
       pushUndo();
       const id = newId('v');
@@ -10843,8 +10906,21 @@ if (!window.L) {
     }
   }
 
-  function editTap(ll) {
-    if (drawing()) return;
+  function dropPoint() {
+    ed.pts.length = Math.max(0, ed.pts.length - 2);
+    drawPreview();
+    renderEdit();
+  }
+
+  function editTap(e) {
+    const ll = e.latlng;
+    if (drawing()) {                                            /* мышью — точка под курсором; второй щелчок двойного — уже не точка */
+      if (ed.mouse && !(e.originalEvent && e.originalEvent.detail > 1)) {
+        ed.at = e.containerPoint;
+        addPoint();
+      }
+      return;
+    }
     if (ed.mode === 'shape') {                                  /* мимо точек — снять выделение с точки */
       if (ed.shape && ed.shape.vi >= 0) {
         ed.shape.vi = -1;
@@ -10861,6 +10937,8 @@ if (!window.L) {
     renderEdit();
     $('#editScroll').scrollTop = 0;
   }
+
+  map.on('dblclick', () => { if (ed.on && ed.mouse && drawing()) finishShape(); });   /* двойной щелчок мышью — фигура закончена */
 
   /* После правки объекты пересобираются, поэтому выделение ищется заново по номеру. */
   function reselect(want) {
@@ -10954,8 +11032,8 @@ if (!window.L) {
     if (!ed.on || ed.mode !== 'shape' || !sh) return;
     const P = sh.pts, n = P.length / 2, all = [];
     for (let i = 0; i < n; i++) all.push(L.latLng(warp.toMap(P[2 * i], P[2 * i + 1])));
-    const live = (sh.closed ? L.polygon : L.polyline)(all, {color: '#c2410c', weight: 3, dashArray: '7 5', fill: sh.closed, fillOpacity: 0.08, interactive: false}).addTo(ed.handles);
-    const ring = L.circleMarker([0, 0], {radius: 13, color: '#2e7d32', weight: 3, fill: false, interactive: false});
+    const live = (sh.closed ? L.polygon : L.polyline)(all, over({color: TRACE, weight: 3, dashArray: '7 5', fill: sh.closed, fillOpacity: 0.08})).addTo(ed.handles);
+    const ring = L.circleMarker([0, 0], over({radius: 13, color: '#2e7d32', weight: 3, fill: false}));
     const showLive = res => {
       if (!res) return;
       const lls = [];
@@ -11498,14 +11576,12 @@ if (!window.L) {
       renderEdit();
       if (a === 'area' && !store('snapTip')) {
         store('snapTip', '1');
-        toast('Рядом с уже поставленной точкой крестик притягивается к ней — так у соседних участков получается общая граница.', 7000);
+        toast('Рядом с уже поставленной точкой ' + (ed.mouse ? 'курсор' : 'крестик') + ' притягивается к ней — так у соседних участков получается общая граница.', 7000);
       }
     } else if (a === 'point') {
       addPoint();
     } else if (a === 'back') {
-      ed.pts.length = Math.max(0, ed.pts.length - 2);
-      drawPreview();
-      renderEdit();
+      dropPoint();
     } else if (a === 'finish') {
       finishShape();
     } else if (a === 'cancel' && ed.pts.length) {
@@ -11795,7 +11871,7 @@ if (!window.L) {
       setPick3D(false);
       drop3D(e.latlng);
     } else if (sheet.classList.contains('open')) closeSheet();
-    else if (ed.on) editTap(e.latlng);
+    else if (ed.on) editTap(e);
     else if (!cal.on && planReady) whatWasHere(e.latlng);
   });
   document.addEventListener('keydown', e => {
@@ -11809,8 +11885,26 @@ if (!window.L) {
     else if (cal.on) stopCalib();
     else if (ed.on && ed.pts.length) { ed.pts = []; drawPreview(); renderEdit(); }
     else if (ed.on && ed.mode === 'shape') endShape();
+    else if (ed.on && ed.mode !== 'idle') { reselect(null); drawPreview(); }     /* сначала — к выбору, что делать, потом — из редактора */
     else if (ed.on) stopEdit();
     else map.closePopup();
+  });
+  /* Клавиши редактора: Enter — закончить фигуру, Backspace или Delete — убрать точку, Ctrl+Z (⌘Z) — отменить последнее. */
+  document.addEventListener('keydown', e => {
+    if (!ed.on || v3.view || !kit.el.hidden || sheet.classList.contains('open') || e.target.closest('input, textarea')) return;
+    const undo = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyZ', del = e.key === 'Backspace' || e.key === 'Delete';
+    if (drawing() && ed.pts.length && (undo || del)) dropPoint();
+    else if (drawing() && ed.pts.length && e.key === 'Enter' && !e.target.closest('button')) finishShape();
+    else if (undo && ed.mode === 'shape' && ed.shapeIds.length) undoShape();
+    else if (undo && ed.mode !== 'shape' && ed.undo.length) {
+      const m = ed.mode;
+      undoEdit();
+      if (m !== 'sel') Object.assign(ed, {mode: m});               /* обводили — обводим дальше */
+      drawPreview();
+      renderEdit();
+    } else if (del && ed.mode === 'shape' && ed.shape.vi >= 0) deletePoint();
+    else return;
+    e.preventDefault();
   });
   window.addEventListener('resize', () => {
     if (cal.on) fitPanel();
