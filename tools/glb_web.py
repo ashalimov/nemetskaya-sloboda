@@ -4,10 +4,13 @@ Textures larger than MAX px (default 1024) are scaled down and saved again as JP
 chroma subsampling); geometry, materials and the rest stay as they are. The result is gzipped: the site unpacks .glb.gz itself,
 so a phone downloads about half as much (floats of the geometry pack well, JPEG does not).
 
-Usage: python3 tools/glb_web.py source.glb models/name.glb.gz [MAX] [--share models/main.glb.gz]
---share: pictures that are byte for byte the same as in that (already web) file are left out and marked extras.same = "length:FNV-1a";
-the site takes them from that file, so it must be the model's main building (MODELS: with). For the wings of the Lefort Palace:
+Usage: python3 tools/glb_web.py source.glb models/name.glb.gz [MAX] [--share models/main.glb.gz]...
+--share (may be repeated): pictures that are byte for byte the same as in that (already web) file are left out and marked
+extras.same = "length:FNV-1a"; the site takes them from that file, so it must be loaded before the model: it is the model's main
+building (MODELS: with), the file named in its tex, or a file that one needs itself. For the wings of the Lefort Palace:
 python3 tools/glb_web.py lefort-wings.glb models/lefort-wings.glb.gz --share models/lefort-main.glb.gz
+For the Annenhof palaces (tex: 'golovin', and the Golovin estate needs the Lefort Palace, so both files are there):
+python3 tools/glb_web.py annenhof-summer.glb models/annenhof-summer.glb.gz --share models/lefort-main.glb.gz --share models/golovin-usadba.glb.gz
 Needs Pillow."""
 import gzip
 import io
@@ -107,9 +110,9 @@ def web_copy(src, max_px=1024, share=frozenset()):
 if __name__ == '__main__':
     args = sys.argv[1:]
     share = frozenset()
-    if '--share' in args:
+    while '--share' in args:
         i = args.index('--share')
-        share = frozenset(images_of(args[i + 1]))
+        share |= images_of(args[i + 1])
         del args[i:i + 2]
     if len(args) < 2:
         raise SystemExit(__doc__)
