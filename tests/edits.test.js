@@ -495,12 +495,12 @@ test('the Yauza pond: own yards, a birch grove, fish cages, notes on bridges and
   assert(['umillA', 'umillB'].every(id => pond(id).h.t === 'mill' && pond(id).h.src === 'guess'), 'two mill barns, as in the inventory of 1719');
   assert(file.bridges.find(b => b.id === 'bzavod1').note.startsWith('Линия 2'));
   assert(file.streets.find(s => s.id === 'smillgate').note.length > 0);
-  // the dam ends where the walkway bends, the walkway runs from shore to shore, the crossing stays as it was
+  // the dam ends where the walkway bends, the walkway runs from shore to shore, the crossing is where the site's owner drew it
   const br = id => file.bridges.find(b => b.id === id).p;
   assert.deepStrictEqual(br('bzavod1').slice(-2), [944.5, 828.5]);
   assert(br('bzavod2').join().includes('944.5,828.5'), 'the dam meets a vertex of the walkway');
   assert.deepStrictEqual([br('bzavod2').slice(0, 2), br('bzavod2').slice(-2)], [[818.5, 815], [950, 821.5]]);
-  assert.deepStrictEqual(br('bmxuxof7lfh8f'), [833, 939, 887, 952]);
+  assert.deepStrictEqual(br('bmxyywc2vkes5'), [833, 939, 887.5, 949.5]);
   // merging keeps them; edits from a browser do not carry them
   const m = L.mergeLayer(file, L.cleanEdits({layer1739edits: 1, mix: {umill: ['izba']}}, file));
   assert(m.areas.find(a => a.id === 'umill').own && m.areas.find(a => a.id === 'ubakbirch').grove === 'birch');
@@ -509,7 +509,7 @@ test('the Yauza pond: own yards, a birch grove, fish cages, notes on bridges and
   assert(!('fish' in baked) && !('bbakwalk' in baked.notes) && !('smillgate' in baked.notes) && !('umill' in baked.notes));
   assert.deepStrictEqual(baked.own, ['ubakhart']);
   assert.deepStrictEqual(baked.grove, {ubakbirch: 'birch'});
-  assert(baked.notes.bzavod1 && baked.notes.bmxuxof7lfh8f, 'notes of bridges stay');
+  assert(baked.notes.bzavod1 && baked.notes.bmxyywc2vkes5, 'notes of bridges stay');
   const kept = applyEdits(JSON.parse(JSON.stringify(raw)), L.noEdits());
   assert.deepStrictEqual([kept.own, kept.grove, kept.fish, Object.keys(kept.notes).length], [raw.own, raw.grove, raw.fish, Object.keys(raw.notes).length]);
 });
@@ -561,9 +561,26 @@ test('two quarters outlined in a browser before the markup knew about time are i
   assert.deepStrictEqual(old.add.map(a => a.id), ['uother', 'ukind']);            // a part of the quarter and another kind stay
   assert.deepStrictEqual(old.mix, {uother: ['izba']});
   assert.deepStrictEqual(L.cleanEdits({...old, add: mine}, file).add.map(a => a.id), mine.map(a => a.id));      // saved once by the new page: from now on nothing is dropped
-  const q = file.areas.find(a => a.id === 'ukvsever');
+  const q = file.areas.find(a => a.id === 'umxx9379g6y07');
   assert.strictEqual(q.era, 'peter');
-  assert.deepStrictEqual(L.cleanEdits({layer1739edits: 1, add: mine.slice(0, 1), del: ['ukvsever']}, file).add.map(a => a.id), ['umine1']);   // the file's one is deleted — yours stays
+  assert.deepStrictEqual(L.cleanEdits({layer1739edits: 1, add: mine.slice(0, 1), del: ['umxx9379g6y07']}, file).add.map(a => a.id), ['umine1']);   // the file's one is deleted — yours stays
+});
+
+test('the markup sent on 22 December 2026 is in the file as it was drawn, and the browser it came from has nothing of its own left', () => {
+  const sent = JSON.parse('{"layer1739edits":1,"hideAuto":false,"del":["umxp8xpf3x8sk","bmxuxof7lfh8f","a98","a97","a94","a104"],"add":[{"id":"umxx8x8fid7ln","k":"v","rs":[[1149.1,711.9,1153.5,715.6,1175.5,708.7,1191,714,1192,704.5,1191,692,1191.5,680.5,1187.5,674,1191,667.5,1192.5,661,1191,656,1188,651.5,1188,648.5,1190,645.5,1189.5,623,1195,616.5,1186.9,615.4,1172.7,615.5,1149.7,614.4,1148.6,619,1148.5,627.7,1148.4,635.4,1147.2,640.2,1146.6,647.5,1145.4,655.8,1146.4,664,1147.7,685.5,1146.8,698,1147.5,706.8]]},{"id":"umxx906422csz","k":"v","rs":[[1054.5,569.5,1060.5,601.5,1101.5,608.5,1143.1,587.1,1141.9,563.2,1097,589.5]]},{"id":"umxx9379g6y07","k":"v","rs":[[1195.7,610.6,1197,604,1204,594.5,1209,582,1214.5,573.5,1216,564,1200,564.4,1185.6,565.4,1169.2,564.1,1154.4,563.3,1153,582.1,1152.7,593.2,1150.8,607.2]]},{"id":"umxyyxs4inbfw","k":"v","rs":[[893.6,939.4,890.3,948.4,900.7,953.6,902.1,961.4,1004.4,1007.7,1015.1,969.1]]},{"id":"umxyyz3su52eg","k":"v","rs":[[1031.7,959.1,1162.1,969,1110.8,1024.8,1017.8,1004.4]]},{"id":"umxyz015e7jum","k":"v","rs":[[1032.4,1013.6,1028,1023.8,935.8,992.5,930.9,1007.3,1066.6,1070.1,1106.2,1030.7]]},{"id":"umxyz1hge0wne","k":"v","rs":[[1059.9,1075.5,929.1,1013.5,921.1,1031.2,933.4,1035.3,911.7,1097.2,998.5,1125,1034.7,1086.3,1047.4,1092.7]]},{"id":"umxyz626rlam6","k":"w","rs":[[869,1129,882,1116.5,895.1,1126.9,910.2,1132.8,923.8,1133.4,941.7,1133.4,955.5,1137.4,965,1132.8,983.3,1130.8,991.3,1134.6,1004.5,1125.1,1011.3,1124.6,1018.8,1118.9,1026.6,1117.6,1032.5,1124.5,1041,1116.9,1051.1,1111.5,1054.8,1117.7,1075.7,1117.4,1081.6,1121.2,1086.4,1128.7,1102.4,1128.7,1114.6,1130.5,1121.5,1135.8,1129.9,1135.7,1132.5,1138,1141.4,1140.2,1148.4,1146.3,1145.8,1147.8,1138.4,1145.4,1128.2,1148.1,1125.4,1151.7,1108.6,1151.1,1100.2,1144.1,1094.6,1144.9,1085.9,1149.1,1079.1,1149.3,1076,1146.7,1071.4,1149.4,1061,1145.1,1054.1,1148.3,1044.6,1143.4,1036.6,1148.3,1026.7,1144.6,1009.5,1144.4,1002.5,1137.5,990.5,1137.4,983.7,1143.5,983.1,1150.6,971.1,1156.3,955.5,1155.9,946.5,1160.2,932.8,1160.1,914.6,1156.6,893.4,1147.6,887,1148.4,879.8,1141.5,878.7,1136.4]]},{"id":"umxyz7ivqpi06","k":"v","rs":[[1144.6,888.1,1143.4,948.9,1245.9,942.8,1241.7,881.3]]}],"st":[],"vp":[],"types":{},"mix":{"umxyyxs4inbfw":["izba"],"umxyyz3su52eg":["izba"],"umxyz015e7jum":["izba"],"umxyz1hge0wne":["izba"],"umxyz7ivqpi06":["izba"]},"crop":{},"trade":{},"faith":{},"br":[{"id":"bmxyywc2vkes5","t":"log","p":[833,939,887.6,949.7]}],"rv":[]}');
+  const at = id => file.areas.find(a => a.id === id), half = x => Math.round(x * 2) / 2;
+  for (const a of sent.add) {
+    const f = at(a.id);
+    assert(f && f.k === a.k, a.id + ' is in the file');
+    assert.deepStrictEqual([...f.rings[0]], a.rs[0].map(half), a.id + ' has its corners');
+    assert.deepStrictEqual(f.mix || [], sent.mix[a.id] || [], a.id + ' has its houses');
+  }
+  assert(sent.del.every(id => !at(id) && !file.bridges.some(b => b.id === id)), 'what was deleted is not there');
+  assert.deepStrictEqual(file.bridges.find(b => b.id === sent.br[0].id).p, sent.br[0].p.map(half));
+  /* the two quarters under the Slobodskoy Palace stood there at Peter's time only; the rest is there at any time */
+  assert.deepStrictEqual(sent.add.filter(a => at(a.id).era).map(a => [a.id, at(a.id).era]), [['umxx8x8fid7ln', 'peter'], ['umxx9379g6y07', 'peter']]);
+  /* as sent (by the page that knew nothing about time) and as the new page has saved it since */
+  for (const e of [sent, {...sent, era: {}}, {...sent, add: sent.add.slice(1), era: {}}]) assert.strictEqual(L.editsCount(L.cleanEdits(e, file)), 0);
 });
 
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');

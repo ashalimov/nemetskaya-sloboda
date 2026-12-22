@@ -86,6 +86,16 @@ test('hydrology: the Yauza area, the river falls into it, the brook into the riv
   }
 });
 
+test('a bay: water drawn right up to the Yauza stands at its level, and so does what is drawn up to the bay; a pond that only touches it with a corner does not', () => {
+  const bay = {id: 'Z', ring: [[20.4, -300], [300, -320], [320, -250], [19.7, -260]]}, next = {id: 'Z2', ring: [[300, -319], [500, -330], [500, -240], [320.5, -251]]};
+  const corner = {id: 'C', ring: [[20, 400], [90, 380], [90, 420]]};
+  const h = K.terrHydrology(ax, streams, [next, bay, corner, pond, yauza], reg);
+  assert.deepStrictEqual([h.wa.Z, h.wa.Z2], [h.wa.Y, h.wa.Y]);
+  assert(h.yauza.Z && h.yauza.Z2 && !h.yauza.C && !h.yauza.P);
+  assert(Math.abs(h.wa.C - h.wa.Y) > 0.1, 'a pond by itself has its own level');
+  assert.deepStrictEqual([h.wa.P, h.st], [hyd.wa.P, hyd.st], 'the other levels are the same');
+});
+
 const half = 600, cell = 2, ras = K.terrRaster(ax, streams, waters, hyd, half, cell, [0, 0]);
 test('raster: water cells are under the water, the bank right by it is above, the land rises away from the river', () => {
   let wet = 0;
@@ -249,6 +259,19 @@ for (const O of [[943, 600], [1380, 180]]) {
     assert(seen > 50, 'streams in the scene');
   });
 }
+
+test('real layer: the ponds of the Zolotoy Rozhok at its mouth are at the level of the Yauza — no step of water where they meet', () => {
+  const [lat0, lon0] = warp.toMap(880, 1120), kx = 111320 * Math.cos(lat0 * Math.PI / 180), kz = 110574;
+  const P = (u, v) => { const q = warp.toMap(u, v); return [(q[1] - lon0) * kx, -(q[0] - lat0) * kz]; };
+  const ringXZ = r => { const o = []; for (let i = 0; i < r.length; i += 2) o.push(P(r[i], r[i + 1])); return o; };
+  const pts = ringXZ(K.YAUZA_AXIS), wa = merged.areas.filter(a => a.k === 'w').map(a => ({id: a.id, ring: ringXZ(a.rings[0]), holes: a.rings.slice(1).map(ringXZ)}));
+  /* on the made-up plateau and on a ground that rises from the Yauza by 22 m */
+  for (const base of [null, (x, z) => 2 + 22 * (1 - Math.exp(-K.tLine(pts, x, z).d / 260))]) {
+    const axR = K.terrAxis(pts, base), h = K.terrHydrology(axR, [], wa, (x, z) => K.terrRegional(axR, x, z)[0]);
+    assert.strictEqual(h.wa.umxyz626rlam6, h.wa.umxuxx6df13q2);
+    assert(wa.filter(a => h.yauza[a.id]).length < 7, 'the ponds of Lefortovo and of the sloboda keep their own levels');
+  }
+});
 
 /* ---- real heights (SRTM tiles) */
 test('terrDown: never rises, keeps the sum, leaves a falling row alone, pools a rise with its neighbours', () => {
