@@ -120,6 +120,11 @@ test('the Palace bridge: wooden at Peter\'s time, stone with five arches later, 
   assert.deepStrictEqual(w[2], s[2]);
 });
 
+test('the little bridge on the road between the two ponds of the Zolotoy Rozhok: both ends ashore, the middle over the water', () => {
+  const q = d.q || 2, [x1, y1, x2, y2] = d.br.find(b => b[0] === 'brozhok')[2].map(v => v / q);
+  assert.deepStrictEqual([kindAt(x1, y1), kindAt((x1 + x2) / 2, (y1 + y2) / 2), kindAt(x2, y2)], [null, 'w', null]);
+});
+
 test('known places read as expected', () => {
   const cases = [
     [1080.5, 455.5, 'v', 'дворы в центре слободы'],
