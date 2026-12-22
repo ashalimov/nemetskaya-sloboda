@@ -1,10 +1,12 @@
 """Web copy of a 3D model (.glb, glTF 2.0) for the site's 3D view.
 
 Textures larger than MAX px (default 1024) are scaled down and saved again as JPEG (colour — quality 84, normal maps — 85 without
-chroma subsampling); geometry, materials and the rest stay as they are. The result is gzipped: the site unpacks .glb.gz itself,
+chroma subsampling); geometry, materials and the rest stay as they are. In pictures with transparency (leaves) the colour under the
+transparent pixels, usually white, is taken from the leaves around: the small copies a graphics card makes for the distance would
+mix that white in, and far trees would turn pale. The result is gzipped: the site unpacks .glb.gz itself,
 so a phone downloads about half as much (floats of the geometry pack well, JPEG does not).
 
-Usage: python3 tools/glb_web.py source.glb models/name.glb.gz [MAX] [--share models/main.glb.gz]... [--nodes a,b | --without a,b]
+Usage: python3 tools/glb_web.py source.glb models/name.glb.gz [MAX] [--share models/main.glb.gz]... [--nodes a,b | --without a,b] [--pack]
 --share (may be repeated): pictures that are byte for byte the same as in that (already web) file are left out and marked
 extras.same = "length:FNV-1a"; the site takes them from that file, so it must be loaded before the model: it is the model's main
 building (MODELS: with), the file named in its tex, or a file that one needs itself. For the wings of the Lefort Palace:
@@ -12,10 +14,13 @@ python3 tools/glb_web.py lefort-wings.glb models/lefort-wings.glb.gz --share mod
 For the Annenhof palaces (tex: 'golovin', and the Golovin estate needs the Lefort Palace, so both files are there):
 python3 tools/glb_web.py annenhof-summer.glb models/annenhof-summer.glb.gz --share models/lefort-main.glb.gz --share models/golovin-usadba.glb.gz
 --nodes / --without: take only these top nodes of the scene, or all but these, with just the meshes, materials and pictures they
-need. So one file becomes two: the chambers of place 2 are always loaded, the yard after the novel only when it is asked for:
+need. The chambers of place 2 came in one file with their first yard and stand here without it; Bidloo's garden stands without the
+river, which the site draws from the markup:
 python3 tools/glb_web.py anna-mons.glb models/anna-mons.glb.gz --share models/lefort-main.glb.gz --nodes house_walls,house_roof,house_porch,house_back_steps
-python3 tools/glb_web.py anna-mons.glb models/mons-yard.glb.gz --share models/lefort-main.glb.gz --without house_walls,house_roof,house_porch,house_back_steps
-Needs Pillow."""
+--pack: a fifth off a file full of leaves and fences. Normals and tangents become signed bytes (KHR_mesh_quantization: to half a
+degree), coordinates are rounded to a millimetre (1/1024 m, still floats). Nothing changes to the eye:
+python3 tools/glb_web.py bidloo.glb models/bidloo.glb.gz --share models/lefort-main.glb.gz --without river_context --pack
+Needs Pillow; pictures with transparency and --pack need NumPy."""
 import gzip
 import io
 import json
@@ -46,6 +51,24 @@ def images_of(path):
             v = J['bufferViews'][im['bufferView']]
             out.add(fnv(binc[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']]))
     return out
+
+
+def bleed(im):
+    """The same picture with the colour of the opaque pixels spread under the transparent ones; the transparency itself is untouched."""
+    import numpy as np
+    a = np.asarray(im.convert('RGBA')).astype(np.float64)
+    w = (a[..., 3] >= 250).astype(np.float64)
+    steps, c = [], np.dstack([a[..., :3] * w[..., None], w])     # colour times weight, weight; every step is half the size
+    while min(c.shape[:2]) > 1:
+        steps.append(c)
+        h, k = c.shape[0] // 2 * 2, c.shape[1] // 2 * 2
+        c = c[:h:2, :k:2] + c[1:h:2, :k:2] + c[:h:2, 1:k:2] + c[1:h:2, 1:k:2]
+    fill = c[..., :3] / np.maximum(c[..., 3:], 1e-9)
+    for c in reversed(steps):                                   # back up: where there is no colour of its own, that of the smaller copy
+        h, k = c.shape[:2]
+        up = np.asarray(Image.fromarray(np.clip(fill, 0, 255).astype(np.uint8)).resize((k, h), Image.BILINEAR)).astype(np.float64)
+        fill = np.where(c[..., 3:] > 0, c[..., :3] / np.maximum(c[..., 3:], 1e-9), up)
+    return Image.fromarray(np.dstack([np.clip(fill, 0, 255), a[..., 3]]).round().astype(np.uint8), 'RGBA')
 
 
 def prune(J, names, without):
@@ -133,7 +156,41 @@ def prune(J, names, without):
             v['_drop'] = True
 
 
-def web_copy(src, max_px=1024, share=frozenset(), nodes=None, without=False):
+def pack(J, binc):
+    """Normals and tangents as signed bytes, coordinates rounded to 1/1024 m. Returns {buffer view: its new bytes}."""
+    import numpy as np
+    count = {}
+    for a in J['accessors']:
+        count[a['bufferView']] = count.get(a['bufferView'], 0) + 1
+    out = {}
+    for m in J['meshes']:
+        for pr in m['primitives']:
+            for name, k in (('POSITION', 3), ('NORMAL', 3), ('TANGENT', 4)):
+                a = J['accessors'][pr['attributes'][name]] if name in pr['attributes'] else None
+                if not a or a['bufferView'] in out or a['componentType'] != 5126:
+                    continue
+                v = J['bufferViews'][a['bufferView']]
+                if count[a['bufferView']] > 1 or v.get('byteStride') or a.get('byteOffset'):
+                    raise SystemExit('--pack: every attribute must have a buffer view of its own')
+                r = np.frombuffer(binc, '<f4', count=a['count'] * k, offset=v.get('byteOffset', 0)).reshape(-1, k)
+                if name == 'POSITION':
+                    r = (np.round(r * 1024) / 1024).astype('<f4')
+                    a['min'], a['max'] = [float(x) for x in r.min(0)], [float(x) for x in r.max(0)]
+                    out[a['bufferView']] = r.tobytes()
+                    continue
+                q = np.zeros((len(r), 4), np.int8)               # a vertex attribute takes a multiple of four bytes
+                q[:, :k] = np.round(np.clip(r, -1, 1) * 127)
+                a.update(componentType=5120, normalized=True)
+                a.pop('min', None)
+                a.pop('max', None)
+                v['byteStride'] = 4
+                out[a['bufferView']] = q.tobytes()
+    for key in ('extensionsUsed', 'extensionsRequired'):
+        J[key] = sorted(set(J.get(key, [])) | {'KHR_mesh_quantization'})
+    return out
+
+
+def web_copy(src, max_px=1024, share=frozenset(), nodes=None, without=False, packed=False):
     b = open(src, 'rb').read()
     if b[:4] != b'glTF' or struct.unpack_from('<I', b, 4)[0] != 2:
         raise SystemExit(src + ': not a glTF 2.0 binary (.glb)')
@@ -145,13 +202,14 @@ def web_copy(src, max_px=1024, share=frozenset(), nodes=None, without=False):
     if nodes:
         prune(J, nodes, without)
     views = J.get('bufferViews', [])
+    small = pack(J, binc) if packed else {}
     images = {im['bufferView']: k for k, im in enumerate(J.get('images', [])) if 'bufferView' in im}
     normal = {J['textures'][m['normalTexture']['index']]['source'] for m in J.get('materials', []) if 'normalTexture' in m}
     chunks, off = [], 0
     for i, v in enumerate(views):
         if v.get('_drop'):
             continue
-        data = binc[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']]
+        data = small.get(i) or binc[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']]
         if i in images:
             k = images[i]
             im = Image.open(io.BytesIO(data))
@@ -164,6 +222,12 @@ def web_copy(src, max_px=1024, share=frozenset(), nodes=None, without=False):
                 data = out.getvalue()
                 J['images'][k]['mimeType'] = 'image/jpeg'
                 print(f"  image {k} {J['images'][k].get('name', '')}: {w}×{h} → {im.size[0]}×{im.size[1]}, {len(data):,} B")
+            elif im.mode == 'RGBA':
+                out = io.BytesIO()
+                bleed(im).save(out, 'PNG', optimize=True)
+                data = out.getvalue()
+                J['images'][k]['mimeType'] = 'image/png'
+                print(f"  image {k} {J['images'][k].get('name', '')}: colour under the transparent pixels filled, {len(data):,} B")
             key = fnv(data)
             if key in share:                                   # the same picture is in the main building's file: leave it out
                 J['images'][k].pop('bufferView')
@@ -213,9 +277,12 @@ if __name__ == '__main__':
             i = args.index(opt)
             nodes, without = args[i + 1].split(','), opt == '--without'
             del args[i:i + 2]
+    packed = '--pack' in args
+    if packed:
+        args.remove('--pack')
     if len(args) < 2:
         raise SystemExit(__doc__)
-    glb = web_copy(args[0], int(args[2]) if len(args) > 2 else 1024, share, nodes, without)
+    glb = web_copy(args[0], int(args[2]) if len(args) > 2 else 1024, share, nodes, without, packed)
     dst = args[1]
     data = gzip.compress(glb, 9, mtime=0) if dst.endswith('.gz') else glb
     open(dst, 'wb').write(data)
