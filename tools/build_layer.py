@@ -230,7 +230,7 @@ for k in ('br', 'rv', 'types', 'gone'):                                         
     if old.get(k): out[k] = old[k]
 hand = lambda i: not str(i).startswith('a')                                                      # automatic areas get new numbers: their choices go
 if [i for i in old.get('own', []) if hand(i)]: out['own'] = [i for i in old['own'] if hand(i)]
-for k in ('mix', 'crop', 'trade', 'faith', 'grove', 'fish'):
+for k in ('mix', 'crop', 'trade', 'faith', 'grove', 'fish', 'era'):
     kept = {i: v for i, v in old.get(k, {}).items() if hand(i)}
     if kept: out[k] = kept
 json.dump(out, open(sys.argv[2], 'w', encoding='utf-8'), separators=(',', ':'), ensure_ascii=False)

@@ -96,6 +96,30 @@ test('the rivers of the cards have their lines: Чечёра, Кукуй, Чер
   ['chechera', 'kukuy', 'chernogryazka'].forEach(pl => assert(rv.some(r => r[1] === pl), 'no line for ' + pl));
 });
 
+// era: 'peter' — only at Peter's time, 'later' — appeared after him; no mark — all the time
+const seen = (id, era) => { const v = (d.era || {})[id]; return !v || v === (era === 'all' ? 'later' : 'peter'); };
+test('the two times: marks are known and point to existing things; the Slobodskoy Palace has its garden, and the quarters under it are of Peter\'s time only', () => {
+  const ids = new Set([...d.f, ...(d.s || []), ...(d.br || []), ...(d.rv || [])].map(x => String(x[0])));
+  for (const [id, v] of Object.entries(d.era || {})) assert(ids.has(id) && ['peter', 'later'].includes(v), 'bad time mark ' + id + ': ' + v);
+  const at = (x, y, era) => { const f = [...d.f].reverse().find(f => seen(String(f[0]), era) && f.slice(2).reduce((n, r) => n + inRing(r, x, y), 0) % 2 === 1); return f ? f[1] : null; };
+  const cases = [
+    [1175, 585, 'v', 'p', 'северный квартал — сад'],
+    [1185, 625, 'v', 'p', 'край южного квартала — сад'],
+    [1155, 600, 'v', 'l', 'дворы у улицы — луг перед дворцом'],
+    [1192, 601, 'v', 'l', 'дворы у Яузы — просвет в саду'],
+    [1170, 611.5, null, 'p', 'проезд к Яузе — сад'],
+    [1170, 690, 'v', 'v', 'южная часть квартала остаётся'],
+    [1130, 620, 'v', 'v', 'квартал через улицу — всё время'],
+  ];
+  for (const [x, y, p, a, what] of cases) assert.deepStrictEqual([at(x, y, 'peter'), at(x, y, 'all')], [p, a], what);
+});
+
+test('the Palace bridge: wooden at Peter\'s time, stone with five arches later, on the same two ends', () => {
+  const w = d.br.find(b => b[0] === 'bdvorcovy'), s = d.br.find(b => b[0] === 'bdvorcovy18');
+  assert.deepStrictEqual([w[1], d.era.bdvorcovy, s[1], s[3], d.era.bdvorcovy18], ['log', 'peter', 'stone', 5, 'later']);
+  assert.deepStrictEqual(w[2], s[2]);
+});
+
 test('known places read as expected', () => {
   const cases = [
     [1080.5, 455.5, 'v', 'дворы в центре слободы'],

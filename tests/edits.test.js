@@ -514,5 +514,57 @@ test('the Yauza pond: own yards, a birch grove, fish cages, notes on bridges and
   assert.deepStrictEqual([kept.own, kept.grove, kept.fish, Object.keys(kept.notes).length], [raw.own, raw.grove, raw.fish, Object.keys(raw.notes).length]);
 });
 
+test('when it was: Peter\'s time only, later only or all the time — for areas, houses, streets, bridges and streams; survives cleaning, merging and baking', () => {
+  const plain = file.areas.find(a => a.k === 'v' && !a.era && a.id[0] === 'u'), st = file.streets[0], rv = file.streams[0], timed = file.areas.find(a => a.era === 'peter');
+  assert(plain && st && rv && timed, 'the layer has what the test needs');
+  const e = L.cleanEdits({layer1739edits: 1, add: [{id: 'uera1', k: 'g', rs: [square(900, 650, 20)]}, {id: 'uera2', k: 'h', rs: [square(960, 650, 4)], h: {t: 'izba', fl: 1}}],
+    st: [{id: 'sera', n: '', p: [900, 600, 930, 600]}], br: [{id: 'bera', t: 'log', p: [910, 610, 920, 612]}], rv: [{id: 'rera', pl: '', p: [900, 700, 930, 705], w: 2}],
+    era: {uera1: 'later', uera2: 'peter', sera: 'later', bera: 'peter', rera: 'later', [plain.id]: 'peter', [st.id]: 'peter', [rv.id]: 'later', [timed.id]: '', nosuch: 'peter', uera9: 'never'}}, file);
+  assert.deepStrictEqual(e.era, {uera1: 'later', uera2: 'peter', sera: 'later', bera: 'peter', rera: 'later', [plain.id]: 'peter', [st.id]: 'peter', [rv.id]: 'later', [timed.id]: ''});
+  assert.strictEqual(L.editsCount(e), 5 + 9);
+  assert.deepStrictEqual(L.cleanEdits({layer1739edits: 1, era: {[timed.id]: 'peter', [plain.id]: 'someday'}}, file).era, {});       // as in the file, or nonsense — no edit
+  assert.deepStrictEqual(L.cleanEdits(L.parseEditsText(L.editsText(e)), file), e);
+  const has = (m, id) => [m.areas, m.streets, m.bridges, m.streams].some(list => list.some(x => x.id === id));
+  const P = L.mergeLayer(file, e, 'peter'), A = L.mergeLayer(file, e, 'all'), both = L.mergeLayer(file, e);
+  for (const [id, when] of Object.entries(e.era)) {
+    assert(has(both, id), id + ' is there when no time is chosen');
+    assert.strictEqual(has(P, id), when !== 'later', id + ' at Peter\'s time');
+    assert.strictEqual(has(A, id), when !== 'peter', id + ' in the whole century');
+  }
+  const baked = applyEdits(JSON.parse(JSON.stringify(raw)), e), file2 = L.parseLayerFile(baked);
+  assert.strictEqual(baked.era.uera1, 'later');
+  assert(!(timed.id in baked.era), '«всё время» over the file clears the mark');
+  assert.strictEqual(L.editsCount(L.cleanEdits(e, file2)), 0);                    // all of it is in the file now
+  for (const [id, when] of Object.entries(e.era)) assert.strictEqual(has(L.mergeLayer(file2, L.noEdits(), 'peter'), id), when !== 'later', id + ' baked');
+  const gone = applyEdits(JSON.parse(JSON.stringify(baked)), {del: ['uera1', 'sera', 'bera', 'rera']});
+  assert(!['uera1', 'sera', 'bera', 'rera'].some(id => id in gone.era), 'deleted things take their time with them');
+  assert.strictEqual(applyEdits({q: 2, f: [], era: {ux: 'peter'}}, {}).era, undefined);
+});
+
+test('the two times do not cut holes in each other; what is left of a Peter-time area is not «new»', () => {
+  const big = {id: 'uq1', k: 'v', rs: [square(100, 100, 60)]}, rest = {id: 'uq2', k: 'v', rs: [square(105, 125, 30)]}, garden = {id: 'uq3', k: 'p', rs: [square(105, 102, 18)]};
+  const e = L.cleanEdits({layer1739edits: 1, add: [big, rest, garden], era: {uq1: 'peter', uq2: 'later', uq3: 'later'}}, file);
+  const P = L.mergeLayer(file, e, 'peter').areas, A = L.mergeLayer(file, e, 'all').areas, at = (m, id) => m.find(a => a.id === id);
+  assert.deepStrictEqual(at(P, 'uq1').cut, []);
+  assert(!at(P, 'uq2') && !at(P, 'uq3') && !at(A, 'uq1'));
+  assert.strictEqual(at(A, 'uq2').kept, true, 'the same kind on the place of the old one: what is left of it');
+  assert(!at(A, 'uq3').kept, 'another kind is new');
+});
+
+test('two quarters outlined in a browser before the markup knew about time are in the file now: the copies go away once', () => {
+  /* the user's own outlines at the Slobodskoy Palace, read off the photo of his screen of 22 December 2026 */
+  const mine = [{id: 'umine1', k: 'v', rs: [[1153.3, 563.7, 1215.9, 563.8, 1214.9, 573.4, 1204.9, 594, 1197.1, 604.2, 1196.1, 610.6, 1150.8, 607.1]]},
+    {id: 'umine2', k: 'v', rs: [[1149.5, 614.6, 1195.3, 616.8, 1189.9, 622.9, 1190.4, 644.7, 1188.3, 648.7, 1188.5, 651.2, 1191.7, 657, 1192.9, 660.7, 1192.1, 665.9, 1188.1, 674, 1191.7, 680.3,
+      1191.2, 690.4, 1192.2, 704, 1191, 714.1, 1149, 711.8, 1146.5, 646.5]]},
+    {id: 'uother', k: 'v', rs: [[1153, 563, 1180, 563, 1180, 580, 1153, 580]]}, {id: 'ukind', k: 'g', rs: [[1153, 563.5, 1216, 564, 1197, 604, 1196, 610.5, 1151, 607]]}];
+  const old = L.cleanEdits({layer1739edits: 1, add: mine, mix: {umine1: ['izba'], uother: ['izba']}}, file);
+  assert.deepStrictEqual(old.add.map(a => a.id), ['uother', 'ukind']);            // a part of the quarter and another kind stay
+  assert.deepStrictEqual(old.mix, {uother: ['izba']});
+  assert.deepStrictEqual(L.cleanEdits({...old, add: mine}, file).add.map(a => a.id), mine.map(a => a.id));      // saved once by the new page: from now on nothing is dropped
+  const q = file.areas.find(a => a.id === 'ukvsever');
+  assert.strictEqual(q.era, 'peter');
+  assert.deepStrictEqual(L.cleanEdits({layer1739edits: 1, add: mine.slice(0, 1), del: ['ukvsever']}, file).add.map(a => a.id), ['umine1']);   // the file's one is deleted — yours stays
+});
+
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
 process.exit(failures ? 1 : 0);
