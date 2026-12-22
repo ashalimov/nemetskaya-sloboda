@@ -86,7 +86,27 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--brick);back
 .pin.name{background:#fff;color:#8f2c23;border-color:#8f2c23}
 .pin.approx{border-style:dashed}
 .legend .pin{width:24px;height:24px;font-size:12px;box-shadow:none}
-.toast{position:fixed;z-index:1200;left:50%;top:calc(env(safe-area-inset-top,0px) + 76px);transform:translateX(-50%);width:min(92vw,460px);padding:12px 14px;border-radius:12px;background:var(--ink);color:var(--paper);font-size:15px;box-shadow:var(--shade);opacity:0;pointer-events:none;transition:opacity .2s}
+/* бегунок времени: «При Петре» — «Весь XVIII век»; на карте — под заголовком, в 3D — под строкой сверху; подсказки — ниже него */
+body{--era-h:50px}
+body.calibrating,body.editing,body:has(.v3d.ar){--era-h:0px}
+.top,.v3d-bar{flex-wrap:wrap;pointer-events:none}
+.top>*,.v3d-bar>*{pointer-events:auto}
+.top>.era-row,.v3d-bar>.era-row{flex:0 0 100%;display:flex;pointer-events:none}
+.era{--at:0;position:relative;display:grid;grid-template-columns:1fr 1fr;padding:3px;border-radius:999px;background:var(--paper);color:var(--ink);box-shadow:var(--shade);pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none}
+.era::before{content:'';position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:999px;background:var(--brick);transform:translateX(calc(var(--at) * 100%));transition:transform .22s ease,background-color .22s ease}
+.era.all::before{background:var(--later)}
+.era.drag::before{transition:none}
+.era button{position:relative;min-height:38px;padding:0 14px;border:0;border-radius:999px;background:none;color:inherit;font:700 14px/1 "PT Sans",system-ui,sans-serif;white-space:nowrap;cursor:pointer;transition:color .22s ease}
+.era button[aria-checked=true]{color:#fff}
+.era button:focus-visible{outline:3px solid var(--yauza);outline-offset:1px}
+.v3d .era{background:rgba(255,251,233,.92);color:#1d1a16}
+body.calibrating .top .era-row,body.editing .top .era-row,.v3d.ar .era-row{display:none}
+/* построенное после Петра на карте: контуры дворцов тем же цветом, что и их точки; появляются вместе с ними */
+.later1739{stroke:var(--later);fill:var(--later)}
+.place .pin.later{animation:pin-in .25s ease-out}
+@keyframes pin-in{from{transform:scale(.4);opacity:0}}
+.list.off .pin{opacity:.5}
+.toast{position:fixed;z-index:1200;left:50%;top:calc(env(safe-area-inset-top,0px) + 76px + var(--era-h));transform:translateX(-50%);width:min(92vw,460px);padding:12px 14px;border-radius:12px;background:var(--ink);color:var(--paper);font-size:15px;box-shadow:var(--shade);opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.show{opacity:1;pointer-events:auto}
 .toast a{color:inherit}
 .leaflet-bottom{bottom:calc(env(safe-area-inset-bottom,0px) + 70px + var(--dk,0px))}
@@ -154,7 +174,7 @@ body.editing .place .pin{opacity:.55}
 .ar-seg button{min-height:38px;padding:0 14px;border:0;border-radius:11px;background:none;color:var(--ink);font:700 14px/1 "PT Sans",system-ui,sans-serif;cursor:pointer}
 .ar-seg button[aria-pressed=true]{background:var(--brick);color:#fff}
 .v3d canvas.drag{cursor:grabbing}
-body.v3dopen .toast{z-index:1600;top:calc(env(safe-area-inset-top,0px) + 84px)}
+body.v3dopen .toast{z-index:1600;top:calc(env(safe-area-inset-top,0px) + 84px + var(--era-h))}
 .v3d-bar{position:absolute;top:calc(env(safe-area-inset-top,0px) + 10px);left:10px;right:10px;display:flex;gap:8px;align-items:flex-start}
 .v3d-title{flex:1;min-width:0;padding:7px 12px;border-radius:14px;background:rgba(255,251,233,.9);color:#1d1a16;font:700 15px/1.25 "PT Sans",system-ui,sans-serif}
 .v3d-title b,.v3d-title span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -204,6 +224,8 @@ body.v3dopen .toast{z-index:1600;top:calc(env(safe-area-inset-top,0px) + 84px)}
 .v3d-note{margin:0;padding:6px 10px;border-radius:10px;background:rgba(255,251,233,.85);color:#3b352d;font:12px/1.3 "PT Sans",system-ui,sans-serif}
 .v3d-note .lnk{padding:3px 0;border:0;background:none;color:var(--yauza);font:inherit;text-decoration:underline;cursor:pointer}
 .v3d-note .nw{white-space:nowrap}
+.v3d-fold{display:none}
+@media (max-width:699px),(max-height:480px){.v3d-fold{display:inline}.v3d:not(.names) .v3d-fold+.v3d-names{display:none}}
 .v3d-acts .btn[hidden]{display:none}
 .v3d-load{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;padding:10px 16px;border-radius:12px;background:rgba(29,26,22,.85);color:#fff;font:15px "PT Sans",system-ui,sans-serif}
 .v3d-load[hidden]{display:none}
@@ -276,12 +298,14 @@ body.kitopen .toast.show{pointer-events:none}  /* подсказки конст�
 @media (min-width:900px){
   .top,.dock{left:16px;right:auto;width:520px}
   .dock{bottom:16px}
-  .sheet{left:auto;right:16px;bottom:16px;width:420px;border-radius:20px;max-height:calc(100vh - 32px)}
+  .sheet{left:auto;right:16px;bottom:16px;width:420px;border-radius:20px;max-height:calc(100vh - 32px);transform:translateY(calc(100% + 60px))}
 }
 @media (max-width:420px){.title h1{font-size:17px}.title p{display:none}.btn{padding:0 12px}}
 /* телефон: ползунок «сегодня — 1739» — над кнопками во всю ширину, кнопки — вторым рядом; всё, что стоит над нижней панелью, — выше на этот ряд */
 @media (max-width:520px){:root{--dk:52px}.dock{flex-wrap:wrap;row-gap:8px}.dock .fade{flex:1 1 100%;min-height:44px}.dock>.btn{flex:1 1 auto}}
-@media (prefers-reduced-motion:reduce){.sheet,.toast{transition:none}}
+/* телефон лёжа: подсказки — справа от бегунка, а не под ним */
+@media (max-height:480px){body{--era-h:0px}.toast{left:auto;right:10px;transform:none;width:min(calc(100vw - 292px),460px)}}
+@media (prefers-reduced-motion:reduce){.sheet,.toast,.era::before,.era button{transition:none}.place .pin.later{animation:none}}
 </style>
 </head>
 <body>
@@ -294,6 +318,7 @@ body.kitopen .toast.show{pointer-events:none}  /* подсказки конст�
   </div>
   <button class="btn" id="btnList" type="button">Места</button>
   <button class="btn" id="btnAbout" type="button" aria-label="О карте">?</button>
+  <div class="era-row"><div class="era" role="radiogroup" aria-label="Какое время показывать"><button type="button" role="radio" data-era="peter" aria-checked="true" title="Без построек, которые появились после Петра">При Петре</button><button type="button" role="radio" data-era="all" aria-checked="false" title="И построенное позже: Анненгофы, Слободской дворец, каменный Дворцовый мост">Весь XVIII век</button></div></div>
 </header>
 
 <div class="dock">
@@ -341,6 +366,7 @@ body.kitopen .toast.show{pointer-events:none}  /* подсказки конст�
   <div class="v3d-bar">
     <div class="v3d-title"><b id="v3dTitle">Точка обзора</b><span id="v3dDir"></span></div>
     <button class="btn primary" type="button" data-v3="close">Закрыть</button>
+    <div class="era-row"><div class="era" role="radiogroup" aria-label="Какое время показывать"><button type="button" role="radio" data-era="peter" aria-checked="true" title="Без построек, которые появились после Петра">При Петре</button><button type="button" role="radio" data-era="all" aria-checked="false" title="И построенное позже: Анненгофы, Слободской дворец, каменный Дворцовый мост">Весь XVIII век</button></div></div>
   </div>
   <div class="v3d-walk"><button class="btn" type="button" data-v3="fwd" aria-label="Шаг вперёд">▲</button><button class="btn" type="button" data-v3="back" aria-label="Шаг назад">▼</button></div>
   <div class="v3d-bird" role="group" aria-label="Вид сверху">
@@ -515,7 +541,13 @@ const SRC = {
   hrono: ['Хронос: Анна Иоанновна', 'http://www.hrono.info/biograf/bio_a/anna_ioann.php'],
   sytl: ['П. В. Сытин, «Лефортово»', 'https://www.respectme.ru/blog/613'],
   sokol: ['И. А. Соколов, въезд Елизаветы Петровны в Москву, фрагмент на Викискладе', 'https://commons.wikimedia.org/wiki/File:Sokolov_Lefortovo.jpg'],
-  gikel: ['Историко-культурная экспертиза по Лефортову, с. 10–11', 'https://www.mos.ru/upload/documents/files/7597/AktGIKELefortovosprilojeniyamivsepodpisi%281%29.pdf#page=10']
+  gikel: ['Историко-культурная экспертиза по Лефортову, с. 10–11', 'https://www.mos.ru/upload/documents/files/7597/AktGIKELefortovosprilojeniyamivsepodpisi%281%29.pdf#page=10'],
+  slpyak: ['А.\u00a0Н.\u00a0Яковлев. Кваренги и Казаков: неизвестные проекты Слободского дворца, 2024, с. 414–436', 'https://publ.actual-art.org/aptha/en/article/view/11087'],
+  slpalb: ['А.\u00a0Н.\u00a0Яковлев. Альбомы «Казённых строений» М.\u00a0Ф.\u00a0Казакова, 2024, с. 204–249', 'https://artstudies.sias.ru/upload/iblock/f53/9n80pe05xjao43021avevy9ctpzvlg94/isk_2024_1_204.pdf'],
+  slpkult: ['Слободской дворец и его ограда: история памятника', 'https://mosculture.ru/object/ograda-byvshego-slobodskogo-dvortsa-xviii-xix-vv/'],
+  slpdom: ['«Узнай Москву»: Слободской дворец', 'https://um.mos.ru/houses/slobodskoy_dvorets'],
+  slpwiki: ['Слободской дворец, Википедия', 'https://ru.wikipedia.org/wiki/%D0%A1%D0%BB%D0%BE%D0%B1%D0%BE%D0%B4%D1%81%D0%BA%D0%BE%D0%B9_%D0%B4%D0%B2%D0%BE%D1%80%D0%B5%D1%86'],
+  vim3: ['Л.\u00a0Н.\u00a0Толстой. «Война и мир», т. 3, ч. 1, гл. XXII', 'https://ru.wikisource.org/wiki/%D0%92%D0%BE%D0%B9%D0%BD%D0%B0_%D0%B8_%D0%BC%D0%B8%D1%80_(%D0%A2%D0%BE%D0%BB%D1%81%D1%82%D0%BE%D0%B9)/%D0%A2%D0%BE%D0%BC_3']
 };
 
 /* Обоснования 3D-моделей лежат в репозитории (docs/): Markdown удобнее читать на GitHub. */
@@ -526,6 +558,8 @@ const ref = (k, t) => '<a href="' + SRC[k][1] + '" target="_blank" rel="noopener
 const SC = (f, p, t) => '<a href="docs/reformat/' + f + '.pdf#page=' + p + '" target="_blank" rel="noopener">' + t + '</a>';
 const DAL = (n, t) => SC('Dalton-1865-118-121', n - 116, t), BER = (n, t) => SC('Bergholz-1722-198-199', n - 195, t);
 const FE = (n, t) => '<a href="docs/petr-pavel/Fechner-1876-I-397-400.pdf#page=' + (n - 396) + '" target="_blank" rel="noopener">' + t + '</a>';
+/* Пыляев, «Старая Москва», 1891: в файле титул и с. 351–355 */
+const PYL = (n, t) => '<a href="docs/slobodskoy/Pylyaev-1891-351-355.pdf#page=' + (n - 349) + '" target="_blank" rel="noopener">' + t + '</a>';
 
 const STATUS = {kept: 'сохранилось', lost: 'утрачено', later: 'после Петра', name: 'осталось название'};
 
@@ -622,11 +656,71 @@ const PLACES = [
    peter: 'Улица, которая дольше всех хранила имя слободы. К концу XVII века слобода была настоящим европейским городком: прямые улицы, сады, аллея вдоль реки, домики с цветниками.',
    after: 'Немецкой улица называлась до 1918 года. У метро — мозаика «Немецкая слобода» (это стилизация, а не реконструкция) и майоликовое панно Сергея Андрияки с Анной Монс.',
    src: ['wiki', 'm24', 'mons']},
-  {id: 'sloboda', n: 6, name: 'Слободской дворец (МГТУ им. Баумана)', ll: [55.76592, 37.68482], status: 'later',
-   years: 'с 1749', addr: '2-я Бауманская ул., 5',
-   peter: 'Это уже послепетровское время: дворец начал строить граф Бестужев-Рюмин в 1749 году, но пожить в нём не успел — попал в опалу.',
-   after: 'После пожара 1812 года дворец перестроил Доменико Жилярди. С 1830 года здание принадлежало Воспитательному дому, в 1868-м здесь открылось техническое училище — будущий МГТУ имени Баумана.',
-   src: ['m24']},
+  {id: 'sloboda', n: 6, name: 'Слободской дворец (МГТУ им. Баумана)', ll: [55.766038, 37.684543], status: 'later',
+   years: 'усадьба — 1749, дворец — 1797', addr: '2-я Бауманская ул., 5, стр. 1',
+   v3: {model: 'slobodskoy-palace', at: [76, -13], pt: 8, btn: 'Посмотреть в 3D · 1797 год', title: 'Слободской дворец', top: 'Сверху',   /* 3D: с плаца, на портик */
+     bird: {wide: {p: [1166, 601], d: 285, tilt: 0.95, az: 1.97}, tall: {p: [1174, 617], d: 335, tilt: 0.75, az: 0.95}}},
+   pic: {src: 'img/slobodskoy-1800.jpg', full: 'docs/slobodskoy/vakhromeev-1800.jpg', w: 1000, h: 632,
+     alt: 'Акварель: за лугом длинный светло-жёлтый дворец с белым портиком и флагом над крышей, по лугу гуляют люди',
+     cap: '«Вид Слободского дворца в Москве с западной стороны», акварель Вахромеева, 1800. Слева за галереей видны купол и шпиль дворцовой церкви.'},
+   when: ['Усадьбу на этом месте канцлер Алексей Бестужев-Рюмин начал строить в 1749 году, через 24 года после смерти Петра. Царским дворцом она стала ещё почти через полвека: Павел I купил дом у Александра Безбородко и велел расширить его к своей ' + ref('slpalb', 'коронации 5 апреля 1797 года') + '.',
+     'В 3D дворец такой, каким был весной 1797 года. Сегодня на его месте главный корпус Бауманского университета, перестроенный после пожара 1812 года.'],
+   peter: 'Дворца не было. Рядом, выше по Яузе, стоял дворец Лефорта, а чьи дворы были на этом месте, неизвестно. Михаил Пыляев пересказывал предание, будто в здешнем саду ' + PYL(355, 'росли деревья, посаженные самим Петром') +
+     ', и была дерновая скамейка, на которой он любил отдыхать. Но записал он это в 1891 году.',
+   after: 'В 1787 году Екатерина II подарила усадьбу Безбородко, и Матвей Казаков перестроил дом по проекту Джакомо Кваренги. При Павле к нему прибавили длинные галереи и церковь. В июле 1812 года Александр I встречался здесь с московскими дворянами и купцами, а в сентябре дворец сгорел. ' +
+     'В 1827–1832 годах Доменико Жилярди перестроил уцелевшие стены для ремесленной школы, из которой вырос Бауманский университет. От XVIII века остались ' + ref('slpkult', 'ротонда со стороны Яузы и часть отделки внутри') + '.',
+   plan: 'Дворца на плане ещё нет. На его месте жёлтый участок с точками: так на плане показаны застроенные дворы. Поэтому модель поставлена не по плану, а по сегодняшнему зданию. Улицы и дома вокруг неё в 3D — по плану 1739 года, к 1797 году всё это уже изменилось.',
+   /* «Подробнее»: судьба, Павел I, как выглядел, 1812 год и обоснование 3D (полностью — docs/slobodskoy) */
+   more: {
+     sum: 'Подробнее: судьба, Павел I, 1812 год и как сделана 3D-модель',
+     fate: [
+       ['1749', 'Бестужев-Рюмин начинает усадьбу: ' + ref('slpkult', 'главный дом, два флигеля и большой парк к Яузе') + '. Стройкой ведает Пётр Гейден.'],
+       ['1758', 'Канцлер в опале, усадьбу забирают в казну. В 1762 году её возвращают.'],
+       ['1766', 'Екатерина II дарит усадьбу Алексею Орлову. По другим данным, в 1767 году.'],
+       ['1787', '3 июля Екатерина дарит дом ' + PYL(353, 'Александру Безбородко') + '.'],
+       ['1788–1793', ref('slpyak', 'Казаков перестраивает дом') + ' по проекту Кваренги. Иногда пишут, что работы шли до 1794 года.'],
+       ['1796–1797', 'Дом покупает Павел I. Казаков готовит его к коронации.'],
+       ['1801', 'Во дворце останавливается Александр I. Казаков чертит для этого места новый дворец, но ' + ref('slpalb', 'его не строят') + '.'],
+       ['1812', 'В июле здесь собирают ополчение и деньги на войну. В сентябре дворец сгорает.'],
+       ['1826', 'Развалины отдают Воспитательному дому под ремесленную школу.'],
+       ['1827–1832', 'Доменико Жилярди и Афанасий Григорьев ' + ref('slpkult', 'строят на старых стенах') + ' и добавляют боковые крылья. Скульптуру над фасадом делает Иван Витали.'],
+       ['1868', 'Школа становится ' + ref('slpwiki', 'Императорским Московским техническим училищем') + '.'],
+       ['1930', 'Училищу дают имя Николая Баумана. С 1989 года это университет.']],
+     sec: [
+       ['Как частный дом стал дворцом', [
+         'Получив подарок, Безбородко ' + PYL(353, 'написал матери') + ', что будет иметь «в Москве один из лучших домов и в самой здоровой части города». Польский король Станислав Понятовский потом говорил, что другого столь пышного дома нет во всей Европе. Оценивали дом в 700 тысяч рублей.',
+         'Пыляев пересказывает и такую историю. Павел смотрел из окна на сад и ' + PYL(354, 'заметил, что тут вышел бы превосходный плац') + '. Утром сада уже не было: хозяин велел за ночь вырубить деревья. Император был так доволен, что купил дом за большие деньги. Проверить этот рассказ нечем, но плац перед дворцом Павел и правда приказал привести в порядок.',
+         'К коронации торопились. ' + PYL(354, 'По Пыляеву') + ', работали днём и ночью, при свечах, 1600 человек. В соседнем дворце Лефорта велели устроить конюшни и кухню.']],
+       ['Каким он был в 1797 году', [
+         'Главный дом стоит посередине. К плацу обращён портик с шестью колоннами, над крышей круглая беседка с императорским флагом. К Яузе выходит полукруг из двенадцати колонн, и от него веером спускается лестница в сад.',
+         'По бокам тянутся две галереи, ' + ref('slpalb', '«штатская» и «военная»') + '. Они деревянные, но оштукатурены под камень. Раньше считали, что их построили ещё при Безбородко, а ' + ref('slpyak', 'А. Н. Яковлев') + ' по новым чертежам относит их к зиме перед коронацией.',
+         'За северной галереей стояла дворцовая церковь с куполом, тоже деревянная. Пыляев пишет, что она была ' + PYL(354, 'во имя архангела Михаила и всех бесплотных сил') + ', другие называют Михаила Малеина. ' + ref('slpkult', 'Проект приписывают Баженову') +
+           ', строили Елизвой Назаров и архитектор Миллер. Это не кирха Святого Михаила: та лютеранская и стояла в слободе (место 3).'],
+         {src: 'img/slobodskoy-sad.jpg', full: 'img/slobodskoy-sad.jpg', w: 1000, h: 613, alt: 'Модель: садовый фасад, посередине полукруглая колоннада с балконом и веерной лестницей, над крышей беседка с жёлтым флагом',
+           cap: 'Сторона, обращённая к Яузе, в модели. Полукруглая ротонда уцелела и в сегодняшнем здании.'}],
+       ['Июль и сентябрь 1812 года', [
+         'Александр I приехал из армии и остановился в этом дворце. 15 июля его залы заполнили дворяне и купцы. Купцы тут же, ' + PYL(354, 'вырывая друг у друга перо') + ', за несколько минут подписались почти на миллион рублей. Это собрание описал Толстой: в ' + ref('vim3', '«Войне и мире»') +
+           ' в Слободской дворец приезжают Пьер Безухов и старый граф Ростов.',
+         'В сентябре дворец сгорел. Деревянных галерей и церкви не стало, а главный зал остался без крыши. Таким его и зарисовал англичанин Джеймс.'],
+         {src: 'img/slobodskoy-1816.jpg', full: 'docs/slobodskoy/james-1816.jpg', w: 1000, h: 686, alt: 'Гравюра: высокий зал под открытым небом, вдоль стен колонны и лепной фриз, на полу двое рабочих с бревном',
+           cap: 'Зал дворца после пожара. Рисунок Дж. Т. Джеймса, гравюра издана в Лондоне в 1816 году. Подписано: «Дворец Безбородко, Слобода, Москва».'}],
+       ['Как найдено место', [
+         'Часть старых стен вошла в университетский корпус, поэтому место известно хорошо. Центр уцелевшей ротонды на сегодняшней карте совмещён с серединой полукруглой колоннады модели, поворот взят по садовому фасаду. Портик смотрит на запад-северо-запад.',
+         'На плане 1739 года контур дворца получается кривым, потому что сам план неточен.'],
+         {src: 'img/slobodskoy-mesto.jpg', full: 'docs/slobodskoy/mesto.jpg', w: 1100, h: 770, alt: 'Две схемы рядом: контур дворца на плане 1739 года между двором Лефорта и Яузой и тот же контур на сегодняшней карте поверх корпусов МГТУ',
+           cap: 'Слева дворец наложен на план Мичурина, справа на сегодняшнюю карту. Современная схема: © участники OpenStreetMap.'}]],
+     how: [
+       'Главный дом шириной 76 м, как садовый фасад сегодня. Общая длина, 242 м, посчитана по пропорциям старого чертежа. Фасады — по чертежу 1810-х годов и акварели 1800 года. Высоты, цвет и задние стены — предположение.',
+       'Песчаная дорога вдоль фасада и луг перед ним — как на акварели. Сад с террасами и ограда не показаны.',
+       'От крайнего флигеля до двора Меншикова в модели около 14 м. Что стояло между ними в 1797 году, неизвестно.'],
+     docs: [['Обоснование модели и источники', GH + 'docs/slobodskoy/README.md'],
+       ['История дворца и участка', GH + 'docs/slobodskoy/history.md'],
+       ['Как выбрано место', GH + 'docs/slobodskoy/placement.md'],
+       ['Два фасада и план крыш модели', 'docs/slobodskoy/fasady.jpg'],
+       ['Пыляев, «Старая Москва», 1891, с. 351–355 (PDF)', 'docs/slobodskoy/Pylyaev-1891-351-355.pdf'],
+       ['Исторический лист с картинками (PDF, 1,9 МБ)', 'docs/slobodskoy/slobodskoy-palace-history.pdf']],
+     src: ['slpyak', 'slpalb', 'slpkult', 'slpdom', 'slpwiki', 'vim3']},
+   src: ['slpyak', 'slpkult', 'slpdom', 'm24']},
   {id: 'golovin', n: 7, name: 'Головинский сад (Лефортовский парк)', ll: [55.76428, 37.68864], status: 'kept',
    years: '1703', addr: 'Красноказарменная ул., 3 — за Яузой', v3: {model: 'golovin', at: [0, 34], pt: 9},   /* 3D: из сухого двора, на палаты */
    pic: {src: 'img/golovin-shhonebek-1705.jpg', w: 1600, h: 632, alt: 'Гравюра: перед длинной оградой с воротами толпа и кареты, за оградой сад, палаты и пруд, за Яузой — Немецкая слобода',
@@ -688,11 +782,12 @@ const PLACES = [
    src: ['ruchg', 'ruch', 'tupolev', 'sadch', 'urivers']},
   {id: 'dvorcovy', n: 12, name: 'Дворцовый мост\u00a0— теперь Лефортовский', ll: [55.761944, 37.685833], status: 'later',
    years: 'каменный — 1781–1799', addr: 'через Яузу, от улицы Радио к Красноказарменной улице',
+   v3: {p: [1186.4, 752], az: 52, pt: 2, btn: 'Посмотреть в 3D · каменный мост', title: 'Дворцовый мост'},   /* с правого берега, ниже по течению */
    pic: {src: 'img/dvorcovy-most-vasnetsov.jpg', w: 1000, h: 560, alt: 'Каменный мост с пятью арками над Яузой, у воды трава и кипрей',
      cap: 'Аполлинарий Васнецов. «Дворцовый мост через реку Яузу. Лефортово», 1920. Третьяковская галерея. Фрагмент.'},
    peter: 'Это уже послепетровское время. Каменный мост построили в 1781–1799 годах по проекту архитектора С.\u00a0Яковлева (по другим данным — уже в 1777 году) на месте прежнего деревянного Солдатского моста. Это первый каменный мост через Яузу.',
    after: 'Дворцовым мост называли, потому что он соединял Екатерининский дворец на левом берегу с Лефортовским и Слободским на правом. У него было пять арок на четырёх мощных быках, а перила — чугунные перекладины между широкими каменными тумбами; таким его и написал Аполлинарий Васнецов. В 1940 году мост реконструировали по проекту инженера В.\u00a0А.\u00a0Пащенко и архитекторов К.\u00a0Т.\u00a0Топуридзе и И.\u00a0В.\u00a0Ткаченко и назвали Лефортовским: он стал длиннее, 67,7\u00a0м, и почти вдвое шире, 23,3\u00a0м. Это самый старый действующий мост через Яузу; по нему ездят машины и трамваи.',
-   plan: 'На плане дорога из слободы переходит Яузу как раз здесь. В разметке на этом месте бревенчатый мост — каким деревянный мост мог быть в 1739 году. Чтобы увидеть каменный, как на картине: «Править разметку», нажать на мост, выбрать «Каменный» и 5 арок.',
+   plan: 'На плане дорога из слободы переходит Яузу как раз здесь. Пока бегунок вверху на «При Петре», в 3D на этом месте бревенчатый мост: каким деревянный мог быть в 1739 году. На «Весь XVIII век» он становится каменным, с пятью арками, как на картине.',
    src: ['lefwiki', 'lefenc', 'lefold', 'mosty', 'vasn']},
   {id: 'yauzapond', n: 13, name: 'Яузский (Сыромятнический) пруд', ll: [55.758747, 37.669184], status: 'lost', zoom: 16,
    years: 'реконструкция около 1710 года', addr: 'у Сыромятнической набережной и набережной Академика Туполева',
@@ -2070,7 +2165,8 @@ const ABOUT_HEAD = '<h2>О карте</h2>' +
   (BASE_PAIRS.length
     ? ', а потом подогнан ещё по ' + BASE_PAIRS.length + ' ' + parsDat(BASE_PAIRS.length) + ' точек. Сам план 1739 года неточен и местами нарисован почти вдвое шире, чем на деле. У отмеченных точек он теперь сходится с сегодняшними улицами до нескольких метров, а между ними расхождение обычно 15–40 метров.'
     : '. Сам план 1739 года неточен, поэтому расхождение с сегодняшними улицами может доходить до 50–100 метров.') +
-  ' Ползунок внизу растворяет 1739 год в сегодняшнем дне.</p>';
+  ' Ползунок внизу растворяет 1739 год в сегодняшнем дне.</p>' +
+  '<p>Бегунок вверху выбирает время. «При Петре» — без построек, которые появились здесь после него. «Весь XVIII век» добавляет их на карту и в 3D: Летний и Зимний Анненгофы (1731 и 1736), каменный Дворцовый мост (1781–1799), Слободской дворец (1797). Это здания разных десятилетий, и все вместе они никогда не стояли. Улицы и кварталы в обоих положениях — по плану 1739 года.</p>';
 
 const ABOUT_TAIL = '<h3>Что было</h3>' +
   '<p>Кнопка «Что было» раскрашивает карту по плану 1739 года: постройки, церкви, поселения, сады и рощи, регулярные сады, луга, болота, реки и пруды. Нажмите на любое место — покажу, что там было. Часть кварталов у Басманных улиц и Елохова план рисует не с натуры, а по проекту: так их читает историк П. В. Сытин («История планировки и застройки Москвы», 1950). Такие участки обведены пунктиром. Автоматическая разметка сделана по цветам плана и приблизительна: краска местами выцвела или легла неровно. Её можно поправить или нарисовать заново самому — участки обводятся по точкам, улицы проводятся линией.</p>' +
@@ -2089,10 +2185,10 @@ const ABOUT_TAIL = '<h3>Что было</h3>' +
   '<p>Фотографий тех лет нет, зато есть гравюры: «Немецкая слобода» Генриха де Витта (начало XVIII века) и усадьба Головина работы Адриана Шхонебека (1705). ' + link('engr') + '.</p>' +
   '<h3>Обозначения</h3><div class="legend">' +
   '<span><i class="pin kept">1</i>сохранилось</span><span><i class="pin lost">3</i>утрачено</span>' +
-  '<span><i class="pin later">6</i>после Петра</span><span><i class="pin name">4</i>осталось название</span>' +
+  '<span><i class="pin later">6</i>после Петра — видно на «Весь XVIII век»</span><span><i class="pin name">4</i>осталось название</span>' +
   '<span><i class="pin kept approx">·</i>пунктир — точка примерная</span></div>' +
   '<div class="src">Источники: ' + ['plan', 'commons', 'wiki', 'm24'].map(link).join(' · ') +
-  '.<br>Подложка: © OpenStreetMap. Высоты в 3D: SRTM (NASA), плитки Terrain Tiles (Mapzen) на AWS. Лефортовский дворец в 3D — главный корпус Д.\u00a0В.\u00a0Аксамитова, 1697–1699, и каре Меншикова, 1707–1710 (симметричный вариант); усадьба Ф.\u00a0А.\u00a0Головина около 1705 года — по гравюре А.\u00a0Шхонебека, описи 1723 года и раскопкам, у № 51 плана Мичурина; кирха Святого Михаила, 1684–1686, — по размерам новой кирхи и запискам Юста Юля; новая кирха, Петра и Павла, 1694–1695, — по описанию пастора Грота; реформатская церковь, 1694–1695, — по Г.\u00a0Дальтону и Ф.\u00a0В.\u00a0Берхгольцу. Летний и Зимний Анненгофы Анны Иоанновны построены уже после Петра: они стоят у обоих № 71 с 1731 и 1736 года. Всё это реконструкции-гипотезы для этого проекта, 2026. На чём они основаны — в карточках мест, раздел «Подробнее». План 1739 года — общественное достояние (копия с Викисклада).</div>';
+  '.<br>Подложка: © OpenStreetMap. Высоты в 3D: SRTM (NASA), плитки Terrain Tiles (Mapzen) на AWS. Лефортовский дворец в 3D — главный корпус Д.\u00a0В.\u00a0Аксамитова, 1697–1699, и каре Меншикова, 1707–1710 (симметричный вариант); усадьба Ф.\u00a0А.\u00a0Головина около 1705 года — по гравюре А.\u00a0Шхонебека, описи 1723 года и раскопкам, у № 51 плана Мичурина; кирха Святого Михаила, 1684–1686, — по размерам новой кирхи и запискам Юста Юля; новая кирха, Петра и Павла, 1694–1695, — по описанию пастора Грота; реформатская церковь, 1694–1695, — по Г.\u00a0Дальтону и Ф.\u00a0В.\u00a0Берхгольцу. Летний и Зимний Анненгофы Анны Иоанновны построены уже после Петра: они стоят у обоих № 71 с 1731 и 1736 года. Слободской дворец Павла I, 1797, — по чертежам М.\u00a0Ф.\u00a0Казакова и А.\u00a0В.\u00a0Максимова и акварели 1800 года, на месте сегодняшнего МГТУ имени Баумана. Всё это реконструкции-гипотезы для этого проекта, 2026. На чём они основаны — в карточках мест, раздел «Подробнее». План 1739 года — общественное достояние (копия с Викисклада).</div>';
 
 const $ = s => document.querySelector(s);
 const sheet = $('#sheet'), body = $('#sheetBody'), toastEl = $('#toast');
@@ -2325,7 +2421,7 @@ if (!window.L) {
     if (store('layer') === '1') setLayer(true);
     if (!store('seen')) {
       store('seen', '1');
-      toast('Двигайте ползунок внизу: от плана 1739 года к сегодняшней Москве.', 6000);
+      toast('Ползунок внизу — от плана 1739 года к сегодняшней Москве. Бегунок вверху добавляет построенное после Петра.', 7000);
     }
   });
   plan.on('error', () => toast('Не загрузился план 1739 года. Проверьте интернет и обновите страницу.', 7000));
@@ -2343,13 +2439,21 @@ if (!window.L) {
     store('fade', String(v));
   });
 
+  /* Бегунок времени. «При Петре» — без построенного после него (места later, модели later); «Весь XVIII век» — всё вместе: Анненгофы,
+     Слободской дворец, каменный Дворцовый мост. Выбор помнит этот браузер; если бегунок сдвинулся сам (открыли место, которого при Петре
+     не было) — только до конца визита. */
+  let era = store('era') === 'all' ? 'all' : 'peter', openId = null, laterShapes = null;
+  const inEra = M => era === 'all' || !M.later;
+
   PLACES.forEach(p => {
     const icon = L.divIcon({className: 'place', html: pinHtml(p), iconSize: [32, 32], iconAnchor: [16, 16]});
-    p.marker = L.marker(p.ll, {icon: icon, title: p.name, riseOnHover: true}).addTo(map);
+    p.marker = L.marker(p.ll, {icon: icon, title: p.name, riseOnHover: true});
+    if (era === 'all' || p.status !== 'later') p.marker.addTo(map);
     p.marker.on('click', () => openPlace(p.id));
   });
 
   const openSheet = html => {
+    openId = null;
     body.innerHTML = html;
     sheet.classList.toggle('over3d', !$('#v3d').hidden);     /* из 3D — поверх него: закрыли карточку — снова в 3D */
     sheet.classList.add('open');
@@ -2358,6 +2462,7 @@ if (!window.L) {
   };
   const closeSheet = () => {
     if (!sheet.classList.contains('open')) return;
+    openId = null;
     showCourse(null);
     showLines(null);
     sheet.classList.remove('open');
@@ -2381,11 +2486,15 @@ if (!window.L) {
   function openPlace(id, more) {
     const p = PLACES.find(x => x.id === id);
     if (!p) return;
+    if (p.status === 'later' && era !== 'all') {                 /* при Петре этого места не было — бегунок сам переходит на весь век */
+      setEra('all', true);
+      if (!v3.view) toast('При Петре этого не было — бегунок теперь на «Весь XVIII век».', 3500);
+    }
     openSheet(
       '<div class="meta"><span class="tag ' + p.status + '">' + STATUS[p.status] + '</span><span>' + p.years + '</span></div>' +
       '<h2>' + p.n + '. ' + p.name + '</h2>' +
       '<div class="meta"><span>' + p.addr + '</span></div>' +
-      (p.v3 ? '<div class="row"><button class="btn primary" type="button" data-act="place3d" data-place="' + p.id + '">Посмотреть в 3D</button>' +
+      (p.v3 ? '<div class="row"><button class="btn primary" type="button" data-act="place3d" data-place="' + p.id + '">' + (p.v3.btn || 'Посмотреть в 3D') + '</button>' +
         (p.v3.top ? '<button class="btn" type="button" data-act="placetop" data-place="' + p.id + '">' + p.v3.top + '</button>' : '') +
         (p.v3.hall ? '<button class="btn" type="button" data-act="placehall" data-place="' + p.id + '">' + p.v3.hall + '</button>' : '') + '</div>' : '') +
       (p.pic ? figHtml(p.pic) : '') +
@@ -2396,6 +2505,7 @@ if (!window.L) {
       (p.approx ? '<p class="meta">' + p.approx + '</p>' : '') +
       (p.more ? moreHtml(p.more, more) : '') +
       '<div class="src">Источники: ' + p.src.map(link).join(' · ') + '</div>');
+    openId = p.id;
     const det = more && body.querySelector('details.more');
     if (det) sheet.scrollTop = Math.max(0, det.offsetTop - 56);   /* под кнопкой «×» */
     showCourse(p.id in RIVERS ? p : null);
@@ -2403,14 +2513,19 @@ if (!window.L) {
     if (location.hash !== '#' + p.id) history.replaceState(null, '', '#' + p.id);
     const z = p.zoom || Math.max(map.getZoom(), 16);
     const wide = window.innerWidth >= 900;
-    const shift = wide ? [210, 0] : [0, Math.min(sheet.offsetHeight, window.innerHeight * 0.64) / 2];
+    /* точка — посередине свободного места: на телефоне оно между бегунком и карточкой */
+    const shift = wide ? [210, 0] : [0, Math.min(sheet.offsetHeight, window.innerHeight * 0.64) / 2 - $('.top').getBoundingClientRect().bottom / 2];
     const target = map.unproject(map.project(p.ll, z).add(shift), z);
     map.setView(target, z, {animate: !calm});
   }
 
-  const openList = () => openSheet('<h2>Места слободы</h2><p class="meta">Нажмите, чтобы показать на карте</p><ul class="list">' +
-    PLACES.map(p => '<li><button class="item" type="button" data-id="' + p.id + '">' + pinHtml(p) +
-      '<span>' + p.name + '<small>' + STATUS[p.status] + ' · ' + p.years + '</small></span></button></li>').join('') + '</ul>');
+  /* список: сначала места петровского времени, построенное после Петра — отдельно (пока бегунок «При Петре», их точек на карте нет) */
+  const openList = () => {
+    const list = (ps, cls) => '<ul class="list' + cls + '">' + ps.map(p => '<li><button class="item" type="button" data-id="' + p.id + '">' + pinHtml(p) +
+      '<span>' + p.name + '<small>' + STATUS[p.status] + ' · ' + p.years + '</small></span></button></li>').join('') + '</ul>';
+    openSheet('<h2>Места слободы</h2><p class="meta">Нажмите, чтобы показать на карте</p>' + list(PLACES.filter(p => p.status !== 'later'), '') +
+      '<h3>Построено после Петра</h3><p class="meta">На карте и в 3D — когда бегунок на «Весь XVIII век»</p>' + list(PLACES.filter(p => p.status === 'later'), era === 'all' ? '' : ' off'));
+  };
 
   const aboutHtml = () => ABOUT_HEAD +
     '<h3>Поправить план</h3>' +
@@ -2492,7 +2607,7 @@ if (!window.L) {
   layerPane.style.zIndex = 450;
   layerPane.style.pointerEvents = 'none';
   const layerRenderer = L.canvas({pane: 'layer1739', padding: 0.3});
-  const whatPopup = L.popup({className: 'what', maxWidth: 260, autoPanPaddingTopLeft: [16, 90], autoPanPaddingBottomRight: [16, 150]});
+  const whatPopup = L.popup({className: 'what', maxWidth: 260, autoPanPaddingTopLeft: [16, 136], autoPanPaddingBottomRight: [16, 150]});
   let fileLayer = null, edits = noEdits(), merged = null, layerGroup = null, layerOn = false, highlight = null, layerLoad = null, snapPts = [];
   const ed = {on: false, mode: 'idle', kind: KIND_CODES.includes(store('editKind')) && store('editKind') !== 'h' ? store('editKind') : 'v', pts: [], sel: null, undo: [], aimY: 0,
     preview: L.layerGroup(), rubber: null, snapMark: null, house: houseDefaults()};
@@ -2587,7 +2702,7 @@ if (!window.L) {
       addSnaps(r.pts);
       items.push(...segLines(r, {renderer: layerRenderer}));
     });
-    merged.bridges.forEach(b => {
+    bridgesNow().forEach(b => {
       const ll = bridgeLine(b), n = ll.length, o = {renderer: layerRenderer, interactive: false, lineCap: 'butt', lineJoin: 'round'};
       if (b.t === 'dam') {                                         /* плотина — широкая насыпь, по гребню — дорога */
         items.push(L.polyline(ll, Object.assign({}, o, {color: '#3a3a28', weight: 13, opacity: 0.8, lineCap: 'round'})),
@@ -2688,7 +2803,7 @@ if (!window.L) {
     return best;
   }
   const streetAt = ll => lineAt(ll, merged.streets, s => ringLatLngs(s.pts));
-  const bridgeAt = ll => lineAt(ll, merged.bridges, bridgeLine);
+  const bridgeAt = ll => lineAt(ll, bridgesNow(), bridgeLine);
   const streamAt = ll => lineAt(ll, merged.streams, r => ringLatLngs(r.pts));
 
   /* Чья линия русла: река из карточек или безымянный ручей; длина участка русла на сегодняшней карте. */
@@ -2718,6 +2833,93 @@ if (!window.L) {
         ...segLines(r, {}, 4.5)])).addTo(map);
     }).catch(() => {});
   }
+
+  /* Мост, который после Петра перестроили: на «Весь XVIII век» вместо деревянного из разметки — каменный. Поправили этот мост сами — остаётся ваш. */
+  const LATER_BR = {bdvorcovy: {t: 'stone', n: 5, later: 1781, years: 'каменный, 1781–1799', name: 'Дворцовый мост', place: 'dvorcovy'}};
+  const laterBridge = b => era === 'all' && !ed.on && LATER_BR[b.id] && fileLayer.bridges.includes(b) ? LATER_BR[b.id] : null;
+  const bridgesNow = () => merged.bridges.map(b => laterBridge(b) ? Object.assign({}, b, laterBridge(b)) : b);
+
+  /* Положение бегунка — на карте и в 3D, а на карте ещё и точки с контурами построенного после Петра. */
+  const laterPane = map.createPane('later1739');
+  laterPane.style.zIndex = 455;                                  /* над разметкой «Что было», под точками */
+  laterPane.style.pointerEvents = 'none';
+  const eraEls = [...document.querySelectorAll('.era')];
+  function drawEra() {
+    const all = era === 'all';
+    eraEls.forEach(el => {
+      el.classList.toggle('all', all);
+      el.style.setProperty('--at', all ? 1 : 0);
+      el.querySelectorAll('[data-era]').forEach(b => {
+        const on = b.dataset.era === era;
+        b.setAttribute('aria-checked', String(on));
+        b.tabIndex = on ? 0 : -1;
+      });
+    });
+    PLACES.filter(p => p.status === 'later').forEach(p => { if (!all) p.marker.remove(); else if (!map.hasLayer(p.marker)) p.marker.addTo(map); });
+    if (laterShapes) laterShapes.remove();
+    laterShapes = all ? L.layerGroup(MODELS.filter(M => M.later).map(M => L.polygon(modelFootLL(M),
+      {pane: 'later1739', className: 'later1739', weight: 2, opacity: 0.95, fillOpacity: 0.3, interactive: false}))).addTo(map) : null;
+  }
+  /* auto — сдвинулся сам, браузер этого не запоминает. В 3D сцена пересобирается на том же месте. */
+  function setEra(v, auto) {
+    if (era === v) { drawEra(); return; }
+    era = v;
+    if (!auto) store('era', v);
+    drawEra();
+    map.closePopup();
+    if (layerGroup) drawLayer();                                 /* Дворцовый мост: деревянный или каменный */
+    mini.markFor = null;
+    const p = openId && PLACES.find(x => x.id === openId);
+    if (v === 'peter' && p && p.status === 'later') closeSheet();   /* карточка здания, которого больше не видно */
+    if (v3.view) eraRebuild();
+    else if (v === 'all' && !auto && !store('eraTip')) {
+      store('eraTip', '1');
+      toast('Добавилось построенное после Петра: Анненгофы, Слободской дворец, каменный Дворцовый мост. Их точки — сиреневые.', 5000);
+    }
+  }
+  /* нажать на подпись, потащить бегунок или стрелки на клавиатуре */
+  eraEls.forEach(el => {
+    let id = null, x0 = 0, from = 0, moved = false;
+    const at = e => Math.max(0, Math.min(1, from + (e.clientX - x0) / ((el.clientWidth - 6) / 2)));
+    const end = e => {
+      if (e.pointerId !== id) return;
+      id = null;
+      el.classList.remove('drag');
+      if (!moved) return;
+      setTimeout(() => { moved = false; }, 0);                   /* нажатие, которое браузер пришлёт следом, — не выбор */
+      setEra(e.type === 'pointerup' ? (at(e) > 0.5 ? 'all' : 'peter') : era);
+    };
+    el.addEventListener('pointerdown', e => {
+      if (e.button || id !== null) return;
+      [id, x0, from, moved] = [e.pointerId, e.clientX, era === 'all' ? 1 : 0, false];
+    });
+    el.addEventListener('pointermove', e => {
+      if (e.pointerId !== id) return;
+      if (!moved) {
+        if (Math.abs(e.clientX - x0) < 6) return;
+        moved = true;
+        el.setPointerCapture(id);
+        el.classList.add('drag');
+      }
+      el.style.setProperty('--at', at(e));
+    });
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('click', e => {
+      const b = e.target.closest('[data-era]');
+      if (moved || !b) return;
+      if (e.detail) b.blur();                                    /* нажали мышью или пальцем: стрелки в 3D — снова ходить */
+      setEra(b.dataset.era);
+    });
+    el.addEventListener('keydown', e => {
+      const v = {ArrowRight: 'all', ArrowDown: 'all', ArrowLeft: 'peter', ArrowUp: 'peter'}[e.key];
+      if (!v) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setEra(v);
+      el.querySelector('[data-era=' + v + ']').focus();
+    });
+  });
 
   /* Контур здания-модели (line), пока открыта карточка его места: где оно на плане и на сегодняшней карте. */
   let linesHl = null;
@@ -2773,8 +2975,8 @@ if (!window.L) {
   /* «Подробнее» в подсказке открывает карточку места. */
   map.on('popupopen', e => {
     if (e.popup === whatPopup) keyUnderPopup();
-    const b = e.popup === whatPopup && e.popup.getElement().querySelector('[data-place]');
-    if (b) b.addEventListener('click', () => { map.closePopup(); openPlace(b.dataset.place, b.dataset.more === '1'); });
+    if (e.popup === whatPopup) e.popup.getElement().querySelectorAll('[data-place]').forEach(b =>
+      b.addEventListener('click', () => { map.closePopup(); openPlace(b.dataset.place, b.dataset.more === '1'); }));
     const p3 = e.popup === whatPopup && e.popup.getElement().querySelector('[data-place3d]');
     if (p3) p3.addEventListener('click', () => { map.closePopup(); openPlace3D(p3.dataset.place3d); });
     const look = e.popup === whatPopup && e.popup.getElement().querySelector('[data-view]');
@@ -2795,7 +2997,10 @@ if (!window.L) {
       let html;
       /* часть места из списка (мост, дамба, участок, дом, улица): ссылка на его карточку с «Подробнее» */
       const part = o => { const pl = o && PLACES.find(x => x.parts && x.parts.includes(o.id)); return pl ? ' <button type="button" class="lnk" data-place="' + pl.id + '" data-more="1">Подробнее</button>' : ''; };
-      if (br) {
+      if (br && br.later) {
+        html = '<b>' + br.name + '</b> <span class="m">· ' + br.years + '</span><br>' + archesRu(br.n) + ', ' + Math.round(bridgeLen(br)) + ' м. При Петре и на плане 1739 года мост здесь деревянный.' +
+          ' <button type="button" class="lnk" data-place="' + br.place + '">Подробнее</button><small>Построен после Петра</small>';
+      } else if (br) {
         html = '<b>' + bridgeName(br) + '</b> <span class="m">· ' + Math.round(bridgeLen(br)) + ' м</span>' + (br.note ? '<br>' + esc(br.note) : '') + part(br) +
           '<small>' + (br.t === 'dam' ? 'Поставлена' : 'Поставлен') + ' вручную</small>';
       } else if (vw) {
@@ -2811,7 +3016,7 @@ if (!window.L) {
         html = '<b>' + md.n + '</b> <span class="m">· в 3D</span><br>' + md.tap +
           (pl ? ' <button type="button" class="lnk" data-place="' + pl.id + '" data-more="1">Подробнее</button>' +
             (pl.v3 ? '<br><button type="button" class="lnk" data-place3d="' + pl.id + '">Посмотреть в 3D</button>' : '') : '') +
-          '<small>' + (under ? 'На плане 1739 года здесь: ' + KINDS[under.k].name.toLowerCase() : 'Модель стоит по плану 1739 года') + '</small>';
+          '<small>' + (under ? 'На плане 1739 года здесь: ' + KINDS[under.k].name.toLowerCase() : md.later > 1739 ? 'Построен позже плана 1739 года' : 'Модель стоит по плану 1739 года') + '</small>';
       } else if (c && c.pl) {
         const pl = PLACES.find(x => x.id === c.pl);
         html = '<b>' + pl.name + '</b>' + (c.dash ? ' <span class="m">· примерный участок</span>' : '') + '<br>' + pl.tap +
@@ -2837,6 +3042,9 @@ if (!window.L) {
       } else {
         html = '<b>' + EMPTY.name + '</b><br>' + EMPTY.text + '<small>По раскраске плана 1739 года</small>';
       }
+      /* бегунок «При Петре», а нажали туда, где потом построили дворец */
+      const lm = vw || br || md || era === 'all' ? null : modelAtLL(ll, true);
+      if (lm) html = html.replace('<small>', '<br>После Петра здесь построили <button type="button" class="lnk" data-place="' + lm.place + '">' + lm.n + '</button> (' + lm.later + ').<small>');
       setHighlight(vw ? {view: vw} : md ? {model: md} : c ? {stream: c} : s ? {street: s} : f ? {area: f} : null);
       whatPopup.setLatLng(ll).setContent(html).openOn(map);
     }).catch(() => toast('Не загрузилась разметка «Что было». Проверьте интернет.', 5000));
@@ -2897,7 +3105,7 @@ if (!window.L) {
      place — место в PLACES, где «Подробнее» о модели; foot — прямоугольники [X0, X1, Z0, Z1] в осях модели, нажатие на карте внутри них
      показывает модель (tap — строка для подсказки); grounds — в «Для ИИ» камера вне двора, но на модели, стоит «на земле усадьбы».
      line — контур здания в осях модели [[X, Z], …]: по нему здание обведено на карте (нет — по foot).
-     later — год, если здание появилось на этом месте после Петра: в 3D об этом сказано, и такие здания можно убрать (inEra).
+     later — год, если здание появилось на этом месте после Петра: на карте и в 3D оно есть, только когда бегунок на «Весь XVIII век» (inEra).
      maybe — узел файла, о котором источники спорят (у кирхи Петра и Павла — башня): {node, on, off — строки под 3D, ai — слова о нём
      для ИИ}; рядом с таким зданием под 3D — «Убрать» и «Вернуть».
      hall — зал внутри: nodes — узлы файла, которые видны только изнутри, y — пол над нулём модели, box — где зал (в осях модели), walk — где
@@ -3001,11 +3209,25 @@ if (!window.L) {
      court: 'the enclosed courtyard of the Winter Annenhof palace', courtArea: [[-46, 54, -25, 22]],
      feats: [[-62, 0], [-40, -32], [0, -36], [40, -32], [-40, 31], [0, 35], [40, 31], [62, 0]],
      ai: 'the Winter Annenhof of the 1730s: a long, low one-storey wooden palace around a courtyard, ochre plank walls with white pilasters, cornices and small pediments, ' +
-       'a dark grey roof with dormers and chimneys, an arched gateway at one end'}
+       'a dark grey roof with dormers and chimneys, an arched gateway at one end'},
+    /* Слободской дворец весной 1797 года, к коронации Павла I (later). Место, поворот, размер и прямоугольники — по инструкции архива модели:
+       ноль — середина главного дома, +X — портик и плац (на запад, ≈291°), −X — сад и Яуза, +Z — к дворцу Лефорта (≈21°), длина 242 м.
+       lev: 0 — уровень двора у середины дома. hide: a27 — корпус Меншикова на плане 1739 года, край северного павильона заходит на его место.
+       line — общий контур этих прямоугольников. courtArea — песчаная дорога вдоль фасада, как на акварели 1800 года. tex — картинки общие с дворцом Лефорта. */
+    {id: 'slobodskoy-palace', n: 'Слободской дворец', later: 1797, url: 'models/slobodskoy-palace.glb.gz', tex: 'lefort', at: [1169.4, 598.52], to: [1150.7, 598.28], d: 242, lev: 0, drop: 0,
+     place: 'sloboda', foot: [[-26, 26, 22, 38], [-26, 26, -38, -22], [-10.5, 10.5, -22, 22], [-15.5, 28, -10, 10], [-29, -15.5, -13.5, 13.5], [11, 25, 38, 106], [11, 25, -106, -38],
+       [-26, 26, 106, 121], [-26, 26, -121, -106], [-19, 11, 63.5, 80.5], [-12, 4, 57, 87], [0, 11, 89, 102]],
+     line: [[-29, -13.5], [-15.5, -13.5], [-15.5, -10], [-10.5, -10], [-10.5, -22], [-26, -22], [-26, -38], [11, -38], [11, -106], [-26, -106], [-26, -121], [26, -121], [26, -106], [25, -106],
+       [25, -38], [26, -38], [26, -22], [10.5, -22], [10.5, -10], [28, -10], [28, 10], [10.5, 10], [10.5, 22], [26, 22], [26, 38], [25, 38], [25, 106], [26, 106], [26, 121], [-26, 121], [-26, 106],
+       [11, 106], [11, 102], [0, 102], [0, 89], [11, 89], [11, 80.5], [4, 80.5], [4, 87], [-12, 87], [-12, 80.5], [-19, 80.5], [-19, 63.5], [-12, 63.5], [-12, 57], [4, 57], [4, 63.5], [11, 63.5],
+       [11, 38], [-26, 38], [-26, 22], [-10.5, 22], [-10.5, 10], [-15.5, 10], [-15.5, 13.5], [-29, 13.5]],
+     tap: 'Резиденция Павла I после перестройки к коронации, 1797 год: при Петре её не было. Реконструкция-гипотеза.',
+     hide: ['a27'],
+     court: 'the wide sandy forecourt along the main front of the Slobodskoy Palace', courtArea: [[24, 38, -123, 123]],
+     feats: [[22, 0], [0, 30], [0, -30], [20, 72], [20, -72], [0, 113.5], [0, -113.5], [-22, 0], [-4, 72]],
+     ai: 'the Slobodskoy Palace in 1797: a long neoclassical residence with pale yellow walls and white trim, an Ionic six-column entrance portico with a pediment, two long galleries, ' +
+       'end pavilions, a rooftop belvedere and a domed chapel behind the northern gallery'}
   ];
-  /* Построенное после Петра (later) в 3D можно убрать — сцена ближе к его времени; выбор помнит этот браузер. */
-  let laterOn = store('later') !== '0';
-  const inEra = M => laterOn || !M.later;
   /* Спорная часть модели (maybe): убранную помнит этот браузер. Узел убирается из копии сцены файла — сам файл в памяти цел. */
   const maybeOff = new Set(MODELS.filter(M => M.maybe && store('maybe-' + M.id) === '0').map(M => M.id));
   const withoutMaybe = (M, d) => !M.maybe || !maybeOff.has(M.id) ? d
@@ -3023,10 +3245,11 @@ if (!window.L) {
     const F = modelFrame(M), x = F.ux * X - F.uz * Z, z = F.uz * X + F.ux * Z, pl = warp.toPlan(F.c[0] - z / F.kz, F.c[1] + x / F.kx);
     return {p: [r10(pl[0]), r10(pl[1])], az: normAz(Math.atan2(-x, z) * 180 / Math.PI)};
   }
-  /* Здание-модель под точкой карты: внутри одного из прямоугольников foot (оси модели). */
-  function modelAtLL(ll) {
+  /* Здание-модель под точкой карты: внутри одного из прямоугольников foot (оси модели). Обычно — из тех, что видны сейчас (бегунок),
+     hidden — наоборот, из построенных позже. */
+  function modelAtLL(ll, hidden) {
     return MODELS.find(M => {
-      if (!M.foot) return false;
+      if (!M.foot || inEra(M) === !!hidden) return false;
       const F = modelFrame(M), x = (ll.lng - F.c[1]) * F.kx, z = -(ll.lat - F.c[0]) * F.kz, X = F.ux * x + F.uz * z, Z = -F.uz * x + F.ux * z;
       return M.foot.some(r => X >= r[0] && X <= r[1] && Z >= r[2] && Z <= r[3]);
     }) || null;
@@ -3038,33 +3261,37 @@ if (!window.L) {
     if (!M && !(p && p.v3 && p.v3.p)) return;
     const H = inside && M && M.hall, at = H ? H.at : p.v3.at;    /* внутрь: у дверей зала, лицом к его середине */
     const v = M ? modelView(M, at[0], at[1]) : {p: p.v3.p, az: p.v3.az};   /* без модели — точка плана и азимут */
-    if (M && !inEra(M)) keepLater(true);                        /* просят показать именно его */
     closeSheet();
-    open3D({id: 'tap', n: p.name, p: v.p, az: v.az, pt: (H ? H.pt : p.v3.pt) || 0});
+    if (p.status === 'later') setEra('all', true);               /* просят показать именно его */
+    open3D({id: 'tap', n: p.v3.title || p.name, p: v.p, az: v.az, pt: (H ? H.pt : p.v3.pt) || 0});
   }
-  /* «Оба дворца сверху»: Летний и Зимний Анненгофы в одном кадре — на узком экране друг над другом, на широком рядом. */
-  function openPlaceTop() {
-    if (!laterOn) keepLater(true);
+  /* Место сверху (v3.top): куда смотрит камера и откуда — для широкого и узкого экрана. На телефоне середина кадра ниже зданий: внизу кнопки
+     и мини-карта. Анненгофы — оба в одном кадре: на узком экране друг над другом, на широком рядом. */
+  const TOP_VIEW = {annenhof: {wide: {p: [1355, 748], d: 625, tilt: 0.45, az: 2.33}, tall: {p: [1329, 779], d: 590, tilt: 0.45, az: 0.91}}};
+  function openPlaceTop(id) {
+    const p = PLACES.find(x => x.id === id), q = (p.v3.bird || TOP_VIEW.annenhof)[window.innerWidth > window.innerHeight ? 'wide' : 'tall'];
     closeSheet();
-    const wide = window.innerWidth > window.innerHeight;      /* на телефоне середина кадра ниже дворцов: внизу кнопки и мини-карта */
-    open3D({id: 'bird', n: '', p: wide ? [1355, 748] : [1329, 779], az: 0, pt: -35}, {bird: {state: {d: wide ? 625 : 590, tilt: 0.45, az: wide ? 2.33 : 0.91}}});
+    if (p.status === 'later') setEra('all', true);
+    open3D({id: 'bird', n: '', p: q.p, az: 0, pt: -35}, {bird: {state: {d: q.d, tilt: q.tilt, az: q.az}}});
   }
-  const keepLater = on => { laterOn = on; store('later', on ? '1' : '0'); };
   function toggleMaybe(id) {                                      /* башня кирхи: убрать или вернуть, сцена пересобирается на том же месте */
     if (!maybeOff.delete(id)) maybeOff.add(id);
     store('maybe-' + id, maybeOff.has(id) ? '0' : '1');
     if (v3.ctx) (v3.ctx.bird ? birdRebuild : rebuild3D)();
   }
-  /* «Убрать» и «Вернуть» под 3D: сцена пересобирается на том же месте; чтобы вернуть, сначала нужны файлы моделей */
-  function toggleLater() {
-    keepLater(!laterOn);
-    const c = v3.ctx;
-    if (!c) return;
-    const again = () => { if (v3.ctx === c) (c.bird ? birdRebuild : rebuild3D)(); };
-    if (!laterOn) { again(); return; }
-    $('#v3dLoad').textContent = 'Загружаю дворцы…';
+  /* Бегунок сдвинули в 3D: сцена пересобирается на том же месте. Чтобы добавить построенное позже, сначала нужны файлы моделей: ждём их до 15 с. */
+  function eraRebuild() {
+    const c = v3.ctx, view = v3.view;
+    if (!c) {                                                     /* 3D ещё открывается — начать сначала, уже с новым временем */
+      if (view && view.p) open3D(Object.assign({}, view), v3.opts);
+      return;
+    }
+    const again = () => { if (v3.ctx === c) (c.bird ? birdRebuild : arState.on ? gpsRebuild : rebuild3D)(true); };
+    const w = c.where(), want = modelsNear(warp.toPlan(w.ll[0], w.ll[1]) || view.p, !!c.bird).filter(M => !modelReady(M));
+    if (!want.length) { again(); return; }
+    $('#v3dLoad').textContent = 'Загружаю ' + want[0].n + '…';
     $('#v3dLoad').hidden = false;
-    Promise.all(MODELS.filter(M => M.later).map(modelLoad)).then(again);
+    Promise.race([Promise.all(want.map(modelLoad)), new Promise(ok => setTimeout(ok, 15000))]).then(again);
   }
   /* Модели, которые нужны сцене вокруг точки плана p: ближе 1,2 км (план — около 3 м в пикселе); сверху — все. */
   const modelsNear = (p, bird) => MODELS.filter(M => inEra(M) && (bird || Math.hypot(M.at[0] - p[0], M.at[1] - p[1]) * 3 < 1200));
@@ -5451,8 +5678,9 @@ if (!window.L) {
     /* hide — участки разметки, которые модель заменяет: пруд плана 1739 года у Головина — теперь пруд модели (ни воды, ни ямы
        в земле); дома — ниже (underModel), южный корпус 1739 года — южное крыло каре */
     const hidden = new Set(placed.flatMap(m => m.M.hide || []));
-    /* построенное после Петра (later) заменяет свои участки целиком — ни изб, ни утоптанной земли от них; убрали его — их тоже нет, там луг */
-    const afterPeter = new Set(MODELS.filter(M => M.later && (!inEra(M) || placed.some(m => m.M === M))).flatMap(M => M.hide || []));
+    /* построенное после Петра (later) заменяет свои участки целиком — ни изб, ни утоптанной земли от них. При Петре (бегунок) их тоже нет,
+       там луг, если это само здание и есть на плане 1739 года (Анненгофы); у построенного позже плана участок остаётся как был */
+    const afterPeter = new Set(MODELS.filter(M => M.later && (inEra(M) ? placed.some(m => m.M === M) : M.later <= 1739)).flatMap(M => M.hide || []));
     if (afterPeter.size) areas = areas.filter(a => !afterPeter.has(a.f.id));
     scene.userData.models = placed.map(m => m.M);              /* какие здания-модели в сцене: для ссылок на «Подробнее» */
     if (hidden.size) areas = areas.filter(a => !(a.f.k === 'w' && hidden.has(a.f.id)));
@@ -5465,7 +5693,9 @@ if (!window.L) {
     /* зал внутри здания-модели, в котором точка (внутрь попадают кнопкой: стены не пускают). В AR в здания не заходим. */
     const halls = AR ? [] : placed.filter(m => m.M.hall), toAxes = (m, x, z) => { const dx = x - m.c[0], dz = z - m.c[1]; return [dx * m.u[0] + dz * m.u[1], -dx * m.u[1] + dz * m.u[0]]; };
     const hallAt = (x, z) => halls.find(m => { const [X, Z] = toAxes(m, x, z), b = m.M.hall.box; return X > b[0] && X < b[1] && Z > b[2] && Z < b[3]; }) || null;
-    scene.userData.inside = {halls, hallAt, toAxes};
+    /* стены построенного после Петра, внутри которых точка (по контуру line): бегунок может поставить дворец прямо на вас */
+    const laterAt = (x, z) => placed.find(m => m.M.later && m.M.line && inPoly(m.M.line, ...toAxes(m, x, z))) || null;
+    scene.userData.inside = {halls, hallAt, toAxes, laterAt};
     const inCourt = (m, x, z) => {                                 /* во дворе модели: в одном из прямоугольников courtArea (или во всём) */
       if (!m.M.courtArea) return inModel(m, x, z, 0);
       const dx = x - m.c[0], dz = z - m.c[1], lx = dx * m.u[0] + dz * m.u[1], lz = -dx * m.u[1] + dz * m.u[0];
@@ -5760,9 +5990,10 @@ if (!window.L) {
        Верх — на 0,3 м над землёй или водой; ямку короче 12 м (русло между берегами) настил перекрывает прямо, от края до края,
        а длинный идёт низко над водой и к высокому берегу поднимается не круче хорды в 12 м. У концов доски ложатся на землю;
        на изгибах — площадка-многоугольник. Отрезки — в spans (по ним ходят), площадки — в joints. */
-    const joints = [], brFeats = [], brXZ = new Map((merged.bridges || []).map(o => [o, ringXZ(o.p)]));
+    const BRS = merged.bridges ? bridgesNow() : [];                 /* мосты — для времени на бегунке */
+    const joints = [], brFeats = [], brXZ = new Map(BRS.map(o => [o, ringXZ(o.p)]));
     /* конец настила на другом мосту или настиле (так сходятся настилы над заводью): не опускается к воде, а заходит на тот мост */
-    const onOtherBridge = (b, p) => (merged.bridges || []).some(o => o !== b && brXZ.get(o).some((q, i, A) => i > 0 && segD(p[0], p[1], A[i - 1], q) < (BR3[o.t] || BR3.log).w / 2 + 0.3));
+    const onOtherBridge = (b, p) => BRS.some(o => o !== b && brXZ.get(o).some((q, i, A) => i > 0 && segD(p[0], p[1], A[i - 1], q) < (BR3[o.t] || BR3.log).w / 2 + 0.3));
     /* Плотина: земляная насыпь по линии (точек — две и больше). Гребень шириной DAM.cw — дорога с колеёй — на DAM.fb м над водой
        рядом (на суше — на 0,3 м над землёй), ровный: ямки до 40 м засыпаны прямо. Откосы 1 : DAM.k в дёрне — до земли или дна.
        Конец на суше сходит к земле спуском 1 : 3; конец на другом мосту уходит под мост откосом, а мост ложится на гребень.
@@ -5947,8 +6178,8 @@ if (!window.L) {
       const long = Lt > 25 || Q.length > 2;
       for (let s = Math.min(Lt / 2, 10); s <= Lt; s += 20) { const p = at(s); brFeats.push({t: 'bridge', b: 'planks', n: 0, long, x: p[0], z: p[1]}); }
     };
-    (merged.bridges || []).filter(b => b.t === 'dam').forEach(damBuild);   /* плотины — первыми: на них ложатся мосты */
-    if (merged.bridges) merged.bridges.forEach(b => {
+    BRS.filter(b => b.t === 'dam').forEach(damBuild);   /* плотины — первыми: на них ложатся мосты */
+    BRS.forEach(b => {
       if (b.t === 'dam') return;
       if (b.t === 'planks') { walkway(b); return; }
       const P = ringXZ(b.p), A = P[0], Z = P[1], L = Math.hypot(Z[0] - A[0], Z[1] - A[1]);
@@ -7563,11 +7794,14 @@ if (!window.L) {
      и сколько видно по горизонтали. Нажатие — крупнее или мельче. Обновляется с картинкой, не чаще 12 раз в секунду. */
   const mini = {map: null, el: $('#v3dMini'), fov: $('#v3dMiniFov'), ll: null, az: 0, hf: 60, hfShown: null, at: 0, timer: 0,
     tiles: null, mode: store('miniMode') === '1739' ? '1739' : 'now', mark: null, markFor: null, renderer: null};
-  /* место: над ▲ ▼ и над кнопками внизу (их высота зависит от ширины экрана и режима), не выше строки сверху */
+  /* место: над ▲ ▼ и над кнопками внизу (их высота зависит от ширины экрана и режима), не выше строки сверху и бегунка под ней
+     (если карта до него дотягивается: на телефоне лёжа бегунок слева, а карта справа) */
   function miniPlace() {
     if (v3.el.hidden) return;
     const H = v3.el.clientHeight, top = sel => { const r = $(sel).getBoundingClientRect(); return r.height ? r.top : H; };
-    const low = Math.min(top('#v3d .v3d-walk'), top('#v3d .v3d-bird'), top('#v3d .v3d-foot')), bar = $('#v3d .v3d-bar').getBoundingClientRect().bottom;
+    const low = Math.min(top('#v3d .v3d-walk'), top('#v3d .v3d-bird'), top('#v3d .v3d-foot')), era = $('#v3d .era').getBoundingClientRect();
+    const W = v3.el.clientWidth, wide = W >= 700, left = W - 12 - (mini.el.classList.contains('big') ? Math.min(W * 0.78, wide ? 360 : 340) : wide ? 180 : 120);
+    const bar = era.width && era.right > left - 8 ? era.bottom : $('#v3d .v3d-title').getBoundingClientRect().bottom;
     mini.el.style.bottom = Math.max(0, Math.round(H - low + 10)) + 'px';
     mini.el.style.setProperty('--mini-room', Math.max(60, Math.round(low - bar - 20)) + 'px');
   }
@@ -7598,7 +7832,7 @@ if (!window.L) {
         L.polyline(ll, Object.assign({}, o, {color: fill, weight: 3, opacity: 1, lineCap: 'round', lineJoin: 'round'})));
     });
     merged.streams.forEach(r => items.push(...segLines(r, o, 3)));
-    merged.bridges.forEach(b => {                                  /* мосты — поверх речек */
+    bridgesNow().forEach(b => {                                    /* мосты — поверх речек */
       const ll = bridgeLine(b);
       items.push(L.polyline(ll, Object.assign({}, o, {color: '#2b2622', weight: 5, opacity: 0.85, lineCap: 'butt', lineJoin: 'round'})),
         L.polyline(ll, Object.assign({}, o, {color: BRIDGE_2D[b.t], weight: 3, opacity: 1, lineCap: 'butt', lineJoin: 'round'})));
@@ -7686,10 +7920,12 @@ if (!window.L) {
   });
 
   let demWarned = false, modelWarned = false;
+  const NAMES_BTN = ['показать список', 'скрыть список'];
   function open3D(view, opts) {
     const isAR = !!(opts && opts.ar), isGPS = !!(opts && opts.gps), isBird = !!(opts && opts.bird);
     if (v3.ctx) close3D();
     v3.view = view;
+    v3.opts = opts;
     v3.reliefNote = '';
     v3.el.hidden = false;
     document.body.classList.add('v3dopen');
@@ -7745,7 +7981,7 @@ if (!window.L) {
     renderer.toneMapping = T.ACESFilmicToneMapping;         /* как у фотоаппарата: мягкие света и тени */
     renderer.toneMappingExposure = 1.05;
     const {scene, disposables, follow, sunSpan, stats, feats, groundAt, areaAt, toLL, fromLL, plant, blocks, deckAt, roadAt, groundY, onBridge, courtAt} = build3D(T, view, opts);
-    const {halls, hallAt, toAxes} = scene.userData.inside;
+    const {halls, hallAt, toAxes, laterAt} = scene.userData.inside;
     /* здания-модели в сцене — гипотезы: ссылки на «Подробнее» в их карточках (карточка откроется поверх 3D). На земле — только те,
        что ближе ~350 м, ближние первыми: дальние за домами и в дымке, а подпись на телефоне должна остаться короткой */
     const here = ((opts && opts.origin) || view).p, apart = M => here ? Math.hypot(M.at[0] - here[0], M.at[1] - here[1]) * 3 : 0;
@@ -7755,18 +7991,22 @@ if (!window.L) {
       (BIRD ? 400 : 200))(warp.toPlan(p.ll[0], p.ll[1])));
     const links = mPlaces.map(id => [id, MODELS.find(M => M.place === id).n]).concat(rPlaces.map(p => [p.id, p.name]));
     const lnk = (id, n) => '<button type="button" class="lnk" data-v3="more" data-place="' + id + '">' + n + '</button>';
-    /* построенное после Петра — отдельно, с годом; его можно убрать, а убранное рядом — вернуть */
-    const late = scene.userData.models.filter(M => M.later);
-    const gone = laterOn ? [] : MODELS.filter(M => M.later && (BIRD || apart(M) < 700));
-    const swap = t => ' <button type="button" class="lnk" data-v3="later">' + t + '</button>';
+    /* построенное после Петра (бегунок — «Весь XVIII век») — отдельно, с годами; Анненгофы сгорели раньше, чем построили остальное */
+    const late = scene.userData.models.filter(M => M.later && (BIRD || apart(M) < 350)).map(M => [M.place, M.n, M.later, M.later])
+      .concat(merged.bridges.filter(b => laterBridge(b) && (BIRD || apart({at: b.p}) < 350)).map(laterBridge).map(q => [q.place, q.name, q.years, q.later]))
+      .sort((a, b) => a[3] - b[3]);
     /* спорная часть здания рядом (ближе ~250 м): сказать об этом и дать убрать */
     const may = BIRD ? [] : scene.userData.models.filter(M => M.maybe && apart(M) < 250);
-    $('#v3dModels').innerHTML = (links.length ? ' Реконструкции — гипотезы, подробнее: ' +
+    const names = (links.length ? ' Реконструкции — гипотезы, подробнее: ' +
         links.map(([id, n], i) => '<span class="nw">' + lnk(id, n) + (i < links.length - 1 ? ',' : '.') + '</span>').join(' ') : '') +
       may.map(M => ' ' + (maybeOff.has(M.id) ? M.maybe.off : M.maybe.on) + ' <button type="button" class="lnk" data-v3="maybe" data-model="' + M.id + '">' +
         (maybeOff.has(M.id) ? 'Вернуть' : 'Убрать') + '</button>').join('') +
-      (late.length ? ' Появились после Петра: ' + late.map(M => lnk(M.place, M.n) + ' (' + M.later + ')').join(', ') + '.' + swap('Убрать') : '') +
-      (gone.length ? ' Без построек 1730-х: ' + gone.map(M => M.n).join(' и ') + ' убраны, при Петре их не было.' + swap('Вернуть') : '');
+      (late.length ? ' Построено после Петра: ' + late.map(([id, n, y]) => lnk(id, n) + ' (' + y + ')').join(', ') + '.' : '') +
+      (late.some(q => q[3] < 1746) && late.some(q => q[3] > 1746) ? ' Все вместе они не стояли.' : '');
+    /* сверху видно всё сразу: на телефоне длинный список зданий свёрнут, чтобы не закрывать вид */
+    $('#v3dModels').innerHTML = BIRD && links.length + late.length > 4 ? '<span class="v3d-fold"> Дворцы, церкви и усадьба — реконструкции-гипотезы: ' +
+      '<button type="button" class="lnk" data-v3="names" aria-expanded="' + !!v3.names + '">' + NAMES_BTN[+!!v3.names] + '</button>.</span><span class="v3d-names">' + names + '</span>' : names;
+    v3.el.classList.toggle('names', !!v3.names);
     if (opts && opts.aim) view.az = aimAz(feats);           /* попали сюда с карты — смотреть туда, где рядом больше домов */
     if (!v3.env) {                                           /* отражения неба: окружение снимается с неба один раз */
       const pm = new T.PMREMGenerator(renderer), es = new T.Scene();
@@ -7973,6 +8213,21 @@ if (!window.L) {
       return false;
     };
     if (GPS) [st.x, st.z] = outside(st.x, st.z);
+    if (opts && opts.beside && laterAt(st.x, st.z)) {               /* встать рядом, на открытом месте, лицом к зданию */
+      const x0 = st.x, z0 = st.z;
+      const spot = (() => {
+        for (let r = 4; r < 160; r += 4) for (let k = 0; k < 24; k++) {
+          const x = x0 + Math.sin(k * Math.PI / 12) * r, z = z0 + Math.cos(k * Math.PI / 12) * r;
+          if (clear(x, z) > 22 && !laterAt(x, z) && groundAt(x, z) !== 'w') return [x, z];
+        }
+        return null;
+      })();
+      if (spot) {
+        [st.x, st.z] = spot;
+        st.yaw = Math.atan2(st.x - x0, st.z - z0);
+        st.pitch = 0.12;
+      }
+    }
     const walk = m => {
       if (hallNow) return hallWalk(hallNow, m);
       const nx = st.x - Math.sin(st.yaw) * m, nz = st.z - Math.cos(st.yaw) * m, c0 = AR ? -1 : clear(st.x, st.z);
@@ -8470,6 +8725,7 @@ if (!window.L) {
     });
     const far = d => d < 30 ? ' close by' : d > 160 ? ' in the distance' : '';
     const list = xs => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
+    let year = 1739;                                               /* план — 1739 года; в кадре дворец 1797-го — и подсказка о том времени */
     const line = side => {
       const c = o.cover[side], n = near[side], k = count[side], out = [], seen = (cls, min) => (c[cls] || 0) >= min;
       const add = (d, text) => out.push([d === undefined ? 80 : d, text]);
@@ -8480,7 +8736,11 @@ if (!window.L) {
         if (seen(WOODEN[types[t].walls] ? 'house' : 'building', 0.004)) add(n[t], typeEn(types[t], k[t] > 1, loose) + far(n[t]));
       });
       if (seen('building', 0.004) && n.church !== undefined) add(n.church, (names[side].church || FAITH_EN['']) + far(n.church));
-      MODELS.forEach(M => { if (M.ai && modelSide[M.id] === side && seen('building', 0.004)) add(n['m:' + M.id], aiOf(M) + far(n['m:' + M.id])); });
+      MODELS.forEach(M => {
+        if (!M.ai || modelSide[M.id] !== side || !seen('building', 0.004)) return;
+        add(n['m:' + M.id], aiOf(M) + far(n['m:' + M.id]));
+        year = Math.max(year, M.later || 0);
+      });
       if (seen('house', 0.002) && n.market !== undefined) {
         add(n.market, 'a busy market: rows of small wooden stalls with plank roofs and canvas awnings, goods on the counters, barrels, sacks, crates and carts' + far(n.market));
       }
@@ -8516,7 +8776,7 @@ if (!window.L) {
     const one = keep.length === 1 && (keep[0] === 'the water' || keep[0] === 'the dam');      /* одно, и не во множественном числе */
     return ['Turn this 3D sketch into a realistic photograph. Keep the composition exactly: ' +
       (keep.length ? list(keep) + (one ? ' stays where it is.' : ' stay where they are.') : 'everything stays where it is.'),
-      'Place and time: Moscow, around 1739, ' + (o.inSloboda ? 'in the German Quarter (Nemetskaya Sloboda)' : 'on the outskirts next to the German Quarter') +
+      'Place and time: Moscow, around ' + year + ', ' + (o.inSloboda ? 'in the German Quarter (Nemetskaya Sloboda)' : 'on the outskirts next to the German Quarter') +
         '; a summer afternoon, warm sun from the south-west.',
       'Camera: eye level, 1.6 m, ' + (o.court && !o.onBridge && !o.road ? 'standing in ' + o.court : 'standing on ' + (o.onBridge === 'dam' ? 'the dirt track along the top of an earthen dam' :
         o.onBridge ? 'a bridge' : o.road ? ROAD_EN[o.road] : GROUND_EN[o.ground])) + ', facing ' +
@@ -8859,7 +9119,7 @@ if (!window.L) {
       else toast('Здесь нет плана 1739 года — подлетите ближе к слободе.', 3500);
     }
   }
-  function rebuild3D() {
+  function rebuild3D(beside) {
     const c = v3.ctx, T = v3.T, view = v3.view;
     if (!c || !T || !view || arState.on) return;
     const w = c.where(), pl = warp.toPlan(w.ll[0], w.ll[1]);
@@ -8870,7 +9130,7 @@ if (!window.L) {
       if (v3.ctx !== c) return;
       c.stop();
       v3.ctx = null;
-      start3D(T, view, {origin: {p: [pl[0], pl[1]], az: w.az, pt: w.pt}, home: w.home});
+      start3D(T, view, {origin: {p: [pl[0], pl[1]], az: w.az, pt: w.pt}, home: w.home, beside});
       $('#v3dLoad').textContent = 'Строю макет…';
     }, 30);
   }
@@ -9897,8 +10157,11 @@ if (!window.L) {
       close3D();
     } else if (a === 'more') {
       openPlace(b.dataset.place, true);
-    } else if (a === 'later') {
-      toggleLater();
+    } else if (a === 'names') {
+      v3.names = !v3.names;
+      v3.el.classList.toggle('names', v3.names);
+      b.textContent = NAMES_BTN[+v3.names];
+      b.setAttribute('aria-expanded', String(v3.names));
     } else if (a === 'maybe') {
       toggleMaybe(b.dataset.model);
     } else if (a === 'hall') {
@@ -10106,7 +10369,7 @@ if (!window.L) {
       map.closePopup(whatPopup);
       document.body.classList.add('editing');
       cross.hidden = editPanel.hidden = false;
-      if (!layerGroup) drawLayer();
+      if (!layerGroup || era === 'all') drawLayer();             /* правят разметку плана — без каменного моста «всего века» */
       layerGroup.addTo(map);
       ed.preview.addTo(map);
       ed.handles.addTo(map);
@@ -10127,6 +10390,7 @@ if (!window.L) {
     ed.preview.remove();
     ed.rubber = ed.snapMark = null;
     setHighlight(null);
+    if (era === 'all') drawLayer();
     if (!layerOn && layerGroup) layerGroup.remove();
   }
 
@@ -11002,6 +11266,7 @@ if (!window.L) {
     warp = buildWarp(BASE_PAIRS.concat(myPairs));
     plan.setMesh(warp.mesh);
     if (layerGroup) drawLayer();
+    drawEra();
     setHighlight(null);
     store(CALIB_KEY, JSON.stringify(myPairs));
   }
@@ -11175,7 +11440,7 @@ if (!window.L) {
     else if (act === 'ereset') resetEdits(b);
     else if (act === 'placehall') openPlace3D(b.dataset.place, true);  /* сразу внутрь здания (hall) */
     else if (act === 'place3d') openPlace3D(b.dataset.place);          /* место со своим видом в 3D (дворец — со двора) */
-    else if (act === 'placetop') openPlaceTop();
+    else if (act === 'placetop') openPlaceTop(b.dataset.place);
   });
   $('#sheetClose').addEventListener('click', closeSheet);
   $('#btnList').addEventListener('click', openList);
@@ -11275,8 +11540,15 @@ if (!window.L) {
       openPlace(id);
     }
   };
+  drawEra();
   window.addEventListener('hashchange', fromHash);
-  setTimeout(fromHash, 300);
+  setTimeout(() => {
+    const u = new URL(location.href);                            /* ?sloboda=1797 — сразу к Слободскому дворцу в 3D */
+    if (u.searchParams.get('sloboda') !== '1797') { fromHash(); return; }
+    u.searchParams.delete('sloboda');
+    history.replaceState(null, '', u.pathname + u.search);
+    openPlace3D('sloboda');
+  }, 300);
 }
 }
 </script>
