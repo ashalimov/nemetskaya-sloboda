@@ -204,6 +204,7 @@ body.v3dopen .toast{z-index:1600;top:calc(env(safe-area-inset-top,0px) + 84px)}
 .v3d-note{margin:0;padding:6px 10px;border-radius:10px;background:rgba(255,251,233,.85);color:#3b352d;font:12px/1.3 "PT Sans",system-ui,sans-serif}
 .v3d-note .lnk{padding:3px 0;border:0;background:none;color:var(--yauza);font:inherit;text-decoration:underline;cursor:pointer}
 .v3d-note .nw{white-space:nowrap}
+.v3d-acts .btn[hidden]{display:none}
 .v3d-load{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;padding:10px 16px;border-radius:12px;background:rgba(29,26,22,.85);color:#fff;font:15px "PT Sans",system-ui,sans-serif}
 .v3d-load[hidden]{display:none}
 .kit{position:fixed;inset:0;z-index:1600;display:flex;flex-direction:column;background:var(--paper);color:var(--ink)}
@@ -353,6 +354,7 @@ body.kitopen .toast.show{pointer-events:none}  /* подсказки конст�
     <div class="v3d-acts">
       <button class="btn bird-only" type="button" data-v3="birdwalk" title="Спуститься на землю и пройтись — там, где сейчас середина кадра">Пройтись здесь</button>
       <button class="btn no-bird no-gps" type="button" data-v3="birdup" title="Подняться и посмотреть сверху на всё вокруг">Сверху</button>
+      <button class="btn no-bird no-gps" type="button" data-v3="hall" id="v3dHall" hidden></button>
       <button class="btn no-bird" type="button" data-v3="remember" title="Точка обзора переедет сюда и будет смотреть так же"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>Запомнить вид</button>
       <button class="btn no-bird" type="button" data-v3="ai" title="Кадр, глубина, «что где» и подсказка для модели"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3l1.9 5.1L17 10l-5.1 1.9L10 17l-1.9-5.1L3 10l5.1-1.9zM18 14l.9 2.1L21 17l-2.1.9L18 20l-.9-2.1L15 17l2.1-.9z"/></svg>Для ИИ</button>
       <button class="btn" type="button" data-v3="save">Сохранить кадр</button>
@@ -496,6 +498,14 @@ const SRC = {
   mosop: ['«Электронная Москва»: история Басманного района', 'http://mosopen.ru/region/basmannyj/history'],
   kuvsh: ['И. В. Кувшинская, «Католический храм Немецкой слободы», Архнадзор, 2011', 'https://archnadzor.ru/2011/04/25/katolicheskij-hram-nemetskoj-slobody/'],
   astyl: ['ЖЖ architectstyle: Старокирочный переулок', 'https://architectstyle.livejournal.com/353153.html'],
+  /* реформатская церковь: постройка, герб Витсена, прощание с Лефортом, место, судьба */
+  dalt: ['Г. Дальтон, «Geschichte der reformirten Kirche in Russland», 1865, с. 118–121', 'https://archive.org/details/bub_gb_iNIYAAAAYAAJ'],
+  guz: ['Д. Ю. Гузевич, «Мемориальная доска XVII века», 2011', 'https://imo.sgu.ru/ru/articles/memorialnaya-doska-xvii-veka'],
+  petm: ['Свод петровских памятников: памятный знак Н. Витсену', 'http://petersmonuments.ru/russia/memorials/pamyatnyy-znak-n-vitsenu-v-evangelichesko-reformatskoy-tserkvi-moskva/'],
+  dutc: ['DutchCulture: реставрация герба Витсена, 2019', 'https://dutchculture.nl/news/russia-artefact-witnessed-shared-history-russia-and-netherlands-under-restoration'],
+  hse99: ['«Биохроника Петра Великого», НИУ ВШЭ: 11 марта 1699 года', 'https://spb.hse.ru/humart/history/peter/biochronic/250741243'],
+  gike58: ['Историко-культурная экспертиза дома Щапова, с. 10–11', 'https://www.mos.ru/upload/documents/files/8643/Baymanskayad58_3str5%2822022018%29.pdf#page=10'],
+  berg: ['Дневник камер-юнкера Берхгольца, ч. 2, 1722 год, с. 198–199', 'https://doi.org/10.3931/e-rara-93347'],
   /* Анненгофы: даты постройки, облик, судьба */
   aron: ['А. Аронова, «Анна Иоанновна vs Пётр I. 1730–1731», 2025, с. 249–267', 'https://artstudies.sias.ru/upload/isk/isk_2025_3_115.pdf'],
   delv: ['В. С. Дельвиг, «К вопросу о строительстве дворцово-паркового ансамбля „Анненгоф“», 2013', 'https://sciup.org/k-voprosu-o-stroitelstve-dvorcovo-parkovogo-ansamblja-annengof-14031612'],
@@ -512,6 +522,9 @@ const SRC = {
 const GH = 'https://github.com/ashalimov/nemetskaya-sloboda/blob/main/';
 /* Ссылка на источник прямо в тексте карточки: ref('juel3', 'Юст Юль'); FE(n) — страница хроники Фехнера (скан в docs/petr-pavel, с. 397–400). */
 const ref = (k, t) => '<a href="' + SRC[k][1] + '" target="_blank" rel="noopener">' + t + '</a>';
+/* Сканы к реформатской церкви (docs/reformat): SC(файл, страница файла, текст); DAL(n) — страница книги Дальтона, BER(n) — дневника Берхгольца. */
+const SC = (f, p, t) => '<a href="docs/reformat/' + f + '.pdf#page=' + p + '" target="_blank" rel="noopener">' + t + '</a>';
+const DAL = (n, t) => SC('Dalton-1865-118-121', n - 116, t), BER = (n, t) => SC('Bergholz-1722-198-199', n - 195, t);
 const FE = (n, t) => '<a href="docs/petr-pavel/Fechner-1876-I-397-400.pdf#page=' + (n - 396) + '" target="_blank" rel="noopener">' + t + '</a>';
 
 const STATUS = {kept: 'сохранилось', lost: 'утрачено', later: 'после Петра', name: 'осталось название'};
@@ -525,7 +538,7 @@ const PLACES = [
    more: {
      fate: [
        ['1697–1699', 'Дмитрий Аксамитов строит каменный дворец для Франца Лефорта (по другим данным, стройку начали в 1698 году).'],
-       ['1699', 'В феврале — новоселье, в марте Лефорт умирает.'],
+       ['1699', 'В феврале — новоселье, в марте Лефорт умирает. Прощались с ним в реформатской церкви (место 17).'],
        ['1706', 'Пётр дарит дворец Меншикову.'],
        ['1707–1710', 'Меншиков замыкает двор каре корпусов с аркадами.'],
        ['1727', 'Меншикова ссылают, дворец отходит в казну.'],
@@ -856,7 +869,81 @@ const PLACES = [
        ['Гравюра 1705 года: дворец и крыши за ним', 'docs/petr-pavel/gravyura-1705-dvorec.jpg'],
        ['Фасады модели на метровой сетке', 'docs/petr-pavel/fasady.jpg']],
      src: ['fech', 'juel3', 'juel6', 'lcath', 'andr', 'gike72', 'mosop', 'kuvsh', 'stap', 'astyl', 'prav']},
-   src: ['fech', 'juel3', 'juel6', 'lcath', 'andr', 'gike72']}
+   src: ['fech', 'juel3', 'juel6', 'lcath', 'andr', 'gike72']},
+  {id: 'reformat', n: 17, name: 'Реформатская церковь', ll: [55.767185, 37.678740], status: 'lost',
+   years: '1694–1695', addr: 'Денисовский переулок, у Бауманской улицы',
+   v3: {model: 'reformat', at: [21, -20], pt: 11, hall: 'Внутрь церкви'},   /* 3D: со двора, на вход и сторону к Немецкой улице */
+   approx: 'Точка примерная: известен переулок, а стояла ли церковь на самом углу или чуть дальше — спорят.',
+   pic: {src: 'img/reformat-zal.jpg', full: 'docs/reformat/zal.jpg', w: 1000, h: 670,
+     alt: 'Реконструкция зала: белёные стены и свод, два ряда скамей, в глубине дубовая кафедра и узкий стол, слева два свёрнутых знамени',
+     cap: 'Зал церкви, реконструкция: на месте алтаря кафедра, перед ней узкий стол, рядом два знамени в память о Лефорте. Старых изображений церкви не нашлось.'},
+   peter: 'Церковь московских реформатов, или кальвинистов. Её звали Голландской: ' + DAL(118, 'большинство первых прихожан были голландцами') + '. Ходили сюда и немцы, французы, швейцарцы, венгры, англичане. ' +
+     'Каменное здание построили в 1694–1695 годах рядом со старым деревянным. Помог деньгами Николаас Витсен, бургомистр Амстердама, и в благодарность над дверью ' + ref('petm', 'повесили его герб') + '. ' +
+     'В марте 1699 года здесь прощались с Францем Лефортом, прихожанином этой церкви. Пётр шёл в траурном шествии ' + ref('hse99', 'во главе роты Преображенского полка') + '.',
+   after: 'Кирпичная церковь ' + DAL(119, 'пережила пожары 1737 и 1748 годов') + ', а в 1812 году сгорела. Участок с обгоревшим зданием продали, потом там ' + ref('petm', 'работала фабрика Щаповых') +
+     ', а теперь стоит библиотека имени Некрасова. Община перебралась в Малый Трёхсвятительский переулок. Туда же перенесли герб Витсена: в советское время его считали пропавшим, а в 2013 году ' + ref('dutc', 'открыли заново') + '.',
+   plan: 'Церковь на плане не показана: весь квартал закрашен одним цветом. Её место известно по описаниям.',
+   /* «Подробнее»: судьба, дата, место, герб, Лефорт, служба 1722 года, колокольня и обоснование 3D (полностью — docs/reformat) */
+   more: {
+     sum: 'Подробнее: судьба, герб Витсена, прощание с Лефортом',
+     fate: [
+       ['1653', 'Пастору Якову Кравинкину ' + ref('petm', 'разрешают первую церковь') + '. Она деревянная, с двумя изразцовыми печами. Пока у католиков нет своего храма, здесь венчаются и они: например, ' + DAL(120, 'генерал Патрик Гордон') + '.'],
+       ['1694', 'Весной пастор Теодор Шондервурт ' + ref('petm', 'едет в Голландию за деньгами') + '. Помогает Николаас Витсен.'],
+       ['1694–1695', 'Каменную церковь строят рядом с деревянной, потом деревянную разбирают.'],
+       ['1699', '11 марта здесь прощаются с Лефортом. В июне иезуит Франциск Эмилиан ' + SC('Emilian-1699-16-23', 3, 'пишет из Москвы') + ', что у кальвинистов один каменный храм и два проповедника.'],
+       ['около 1703', 'Путешественник Корнелий де Бруин насчитывает в общине ' + ref('andr', 'до 200 человек') + '.'],
+       ['1722', '22 апреля на службу приходит герцог Голштинский, а его камер-юнкер Берхгольц ' + BER(199, 'описывает зал') + '.'],
+       ['1737', '29 мая большой пожар. Дом пастора и школа ' + DAL(121, 'сгорают') + ', церковь стоит, но её приходится чинить.'],
+       ['1748', '23 мая ещё один пожар уничтожает новые дома и школу. По справке того же года, ' + ref('guz', 'двор занимал 40 × 20 саженей') + ', то есть около 85 × 43 м.'],
+       ['1795', 'В общине ' + ref('andr', '528 человек') + '.'],
+       ['1812', 'Церковь сгорает. Больше на этом месте её не строят.'],
+       ['1834', 'Община покупает дом в Малом Трёхсвятительском переулке. В 1865 году архитектор Герман фон Ниссен ' + ref('petm', 'перестраивает его') + '.'],
+       ['сейчас', 'В той, новой церкви с 1917 года молятся баптисты.']],
+     sec: [
+       ['Почему не 1684 год', [
+         DAL(119, 'Дальтон') + ' пишет, что церковь построили в 1684 году, и эту дату повторяют до сих пор. Но на уцелевшем гербе Витсена стоит 1694. В 1690 году из четырёх кирх слободы каменной была ' + ref('andr', 'только старая лютеранская') +
+           ' (место 3). Хронист Фехнер тоже считал 1684 год ' + SC('Fechner-1876-I-397-398-404-406', 2, 'ничем не подтверждённым') + '.']],
+       ['Где стояла церковь', [
+         'Источники сходятся на Голландском переулке, нынешнем Денисовском, у Немецкой улицы, нынешней Бауманской. ' + ref('andr', 'А. Н. Андреев') + ' ставит церковь на самом перекрёстке. ' + ref('guz', 'Д. Ю. Гузевич') +
+           ' в 2010 году проверил номера домов и решил иначе: церковь стояла чуть дальше по переулку, там, где теперь библиотека имени Некрасова. Точка и модель поставлены по Гузевичу.',
+         'Соседство видно и по ' + ref('gike58', 'истории дома Щапова') + ': участок кирхи выходил на переулок рядом с владением графини Литты, а в 1838 и 1846 годах его части купил фабрикант Щапов. Где во дворе были стены и куда смотрел вход, неизвестно.'],
+         {src: 'img/reformat-plan-1739.jpg', full: 'docs/reformat/plan-1739.jpg', w: 1100, h: 864, alt: 'План 1739 года с подписями: реформатская церковь на северной стороне Денисовского переулка, западнее Бауманской улицы',
+           cap: 'Место на плане Мичурина 1739 года. Подписи, зелёный контур квартала и красный прямоугольник добавлены.'}],
+       ['Герб Витсена', [
+         'Николаас Витсен побывал в Москве ещё в 1664–1665 годах, а позже много раз был бургомистром Амстердама. На его гербе над дверью паперти стояли год 1694 и девиз «Труд всё побеждает». Гузевич считает эту доску ' + ref('guz', 'одной из самых ранних памятных досок') + ' в России.',
+         'После 1812 года доску перенесли в новую церковь. В 2011 году Гузевич сообщил, что она цела, но закрыта полом кафедры. В 2013 году её ' + ref('petm', 'открыли в присутствии посла Нидерландов') + ', в 2016–2020 годах отреставрировали. Раньше писали, что доска чугунная, а в новости о реставрации её ' + ref('dutc', 'называют каменной') + '.'],
+         {src: 'img/reformat-gerb.jpg', full: 'img/reformat-gerb.jpg', w: 1100, h: 718, alt: 'Детали модели: портал с дубовой дверью и доска над ним — щит, буквы N W, лавровый венок и год 1694',
+           cap: 'Портал и герб в модели. Рисунок доски упрощён: длинная латинская надпись и девиз опущены, цвета условны.'}],
+       ['Прощание с Лефортом', [
+         'Лефорт родился в Женеве и был кальвинистом. Он умер 2 марта 1699 года. 11 марта шествие прошло ' + ref('guz', 'от его дворца до Голландской церкви') + ', где говорил пастор Штумпф. Потом гроб отнесли на старое кладбище слободы, там произнесли ещё одну речь и дали залп. Могила не сохранилась.',
+         'В церкви справа от кафедры поставили ' + DAL(119, 'два свёрнутых знамени') + ' с именем и титулами Лефорта: на одном буквы серебряные, на другом золотые. На обороте был ' + DAL(120, 'его герб') + ': слон с крепостной башней на спине. Дальтон считал знамёна памятником от общины. ' +
+           SC('Fechner-1876-I-397-398-404-406', 5, 'Фехнер') + ' думал проще: их несли на похоронах, а потом оставили в церкви. В конце XVIII века они ещё стояли на месте.']],
+       ['Служба глазами гостя, 1722 год', [
+         '22 апреля в десять утра герцог Голштинский пешком пришёл в Голландскую церковь: она стояла ' + BER(198, 'прямо против его дома') + '. Старшины провели его к нарядному креслу недалеко от кафедры. Берхгольц записал, что община — одна из самых больших и богатых у иностранцев, а церковь внутри ' + BER(199, 'чрезвычайно проста') +
+           ': на месте алтаря кафедра, перед ней узкий стол для причастия. Во время проповеди двое старшин обходили ряды с тарелками и звонком, а в сенях у выхода стоял попечитель с кружкой для денег.',
+         'В 3D по залу можно пройти: нажмите «Внутрь церкви».'],
+         {src: 'img/reformat-kafedra.jpg', full: 'img/reformat-kafedra.jpg', w: 1000, h: 741, alt: 'Реконструкция: дубовая кафедра с навесом и лестницей, узкий стол со скатертью, два свёрнутых знамени у окна', cap: 'Кафедра, стол и знамёна Лефорта. Реконструкция.'}],
+       ['Была ли у церкви колокольня', [
+         'Скорее всего, нет. По ' + DAL(119, 'Дальтону') + ', Лефорт хотел на свои деньги пристроить колокольню и расширить церковь, но не успел. ' + ref('andr', 'Андреев') + ' пишет, что колоколен у московских кирх обычно не было, а каменную при участии Лефорта получила новая лютеранская кирха (место 16). Поэтому в модели башни нет.']]],
+     how: [
+       '<b>Размеры</b> — ' + DAL(119, 'по Дальтону') + ': 8 саженей в длину, 5½ в ширину и 200 мест. Если мерить по наружным стенам, это 17,1 × 11,7 м.',
+       '<b>Стены и свод</b> — у Дальтона прямо названы кирпич и свод. Высота, форма свода, рисунок кладки и белый камень — предположение.',
+       '<b>Крыша из тёса</b> — как у двух лютеранских кирх, которые ' + ref('juel3', 'видел Юст Юль') + '. О крыше этой церкви сведений нет.',
+       '<b>Зал</b> — кафедра, стол и знамёна известны по описаниям; окна, скамьи и лестница — предположение.',
+       '<b>Чего нет в модели</b> — сеней, о которых пишет Берхгольц, дома пастора и школы: какими они были и где стояли, неизвестно.',
+       '<b>Двор</b> — 40 × 20 саженей, но как он лежал, неизвестно. В 3D на таком прямоугольнике, от переулка вглубь квартала, нет условных домов. Утоптанная земля и проход к переулку условны.',
+       'Модель собрана для этого сайта в 2026 году: это гипотеза, а не обмер.'],
+     docs: [['Обоснование модели и источники', GH + 'docs/reformat/README.md'],
+       ['Иллюстрированная справка (PDF, 6 страниц, 1,3 МБ)', 'docs/reformat/kirha-reformatskaya-history.pdf'],
+       ['История с примечаниями', GH + 'docs/reformat/history.md'],
+       ['Место на плане 1739 года: разбор', GH + 'docs/reformat/placement.md'],
+       ['Дальтон, 1865, с. 118–121 (PDF, на немецком)', 'docs/reformat/Dalton-1865-118-121.pdf'],
+       ['Берхгольц, 1722 год, с. 198–199 (PDF)', 'docs/reformat/Bergholz-1722-198-199.pdf'],
+       ['Фехнер, 1876, с. 397–398 и 404–406 (PDF, на немецком)', 'docs/reformat/Fechner-1876-I-397-398-404-406.pdf'],
+       ['Эмилиан, 1699, с. 16 и 23 (PDF)', 'docs/reformat/Emilian-1699-16-23.pdf'],
+       ['Фасады модели на метровой сетке', 'docs/reformat/fasady.jpg']],
+     src: ['dalt', 'guz', 'petm', 'andr', 'fech', 'hse99', 'berg', 'dutc', 'gike58', 'juel3']},
+   src: ['dalt', 'guz', 'petm', 'andr', 'hse99', 'berg']}
 ];
 
 const PLAN_PAGE = SRC.commons[1];
@@ -2005,7 +2092,7 @@ const ABOUT_TAIL = '<h3>Что было</h3>' +
   '<span><i class="pin later">6</i>после Петра</span><span><i class="pin name">4</i>осталось название</span>' +
   '<span><i class="pin kept approx">·</i>пунктир — точка примерная</span></div>' +
   '<div class="src">Источники: ' + ['plan', 'commons', 'wiki', 'm24'].map(link).join(' · ') +
-  '.<br>Подложка: © OpenStreetMap. Высоты в 3D: SRTM (NASA), плитки Terrain Tiles (Mapzen) на AWS. Лефортовский дворец в 3D — главный корпус Д.\u00a0В.\u00a0Аксамитова, 1697–1699, и каре Меншикова, 1707–1710 (симметричный вариант); усадьба Ф.\u00a0А.\u00a0Головина около 1705 года — по гравюре А.\u00a0Шхонебека, описи 1723 года и раскопкам, у № 51 плана Мичурина; кирха Святого Михаила, 1684–1686, — по размерам новой кирхи и запискам Юста Юля; новая кирха, Петра и Павла, 1694–1695, — по описанию пастора Грота. Летний и Зимний Анненгофы Анны Иоанновны построены уже после Петра: они стоят у обоих № 71 с 1731 и 1736 года. Всё это реконструкции-гипотезы для этого проекта, 2026. На чём они основаны — в карточках мест, раздел «Подробнее». План 1739 года — общественное достояние (копия с Викисклада).</div>';
+  '.<br>Подложка: © OpenStreetMap. Высоты в 3D: SRTM (NASA), плитки Terrain Tiles (Mapzen) на AWS. Лефортовский дворец в 3D — главный корпус Д.\u00a0В.\u00a0Аксамитова, 1697–1699, и каре Меншикова, 1707–1710 (симметричный вариант); усадьба Ф.\u00a0А.\u00a0Головина около 1705 года — по гравюре А.\u00a0Шхонебека, описи 1723 года и раскопкам, у № 51 плана Мичурина; кирха Святого Михаила, 1684–1686, — по размерам новой кирхи и запискам Юста Юля; новая кирха, Петра и Павла, 1694–1695, — по описанию пастора Грота; реформатская церковь, 1694–1695, — по Г.\u00a0Дальтону и Ф.\u00a0В.\u00a0Берхгольцу. Летний и Зимний Анненгофы Анны Иоанновны построены уже после Петра: они стоят у обоих № 71 с 1731 и 1736 года. Всё это реконструкции-гипотезы для этого проекта, 2026. На чём они основаны — в карточках мест, раздел «Подробнее». План 1739 года — общественное достояние (копия с Викисклада).</div>';
 
 const $ = s => document.querySelector(s);
 const sheet = $('#sheet'), body = $('#sheetBody'), toastEl = $('#toast');
@@ -2299,7 +2386,8 @@ if (!window.L) {
       '<h2>' + p.n + '. ' + p.name + '</h2>' +
       '<div class="meta"><span>' + p.addr + '</span></div>' +
       (p.v3 ? '<div class="row"><button class="btn primary" type="button" data-act="place3d" data-place="' + p.id + '">Посмотреть в 3D</button>' +
-        (p.v3.top ? '<button class="btn" type="button" data-act="placetop" data-place="' + p.id + '">' + p.v3.top + '</button>' : '') + '</div>' : '') +
+        (p.v3.top ? '<button class="btn" type="button" data-act="placetop" data-place="' + p.id + '">' + p.v3.top + '</button>' : '') +
+        (p.v3.hall ? '<button class="btn" type="button" data-act="placehall" data-place="' + p.id + '">' + p.v3.hall + '</button>' : '') + '</div>' : '') +
       (p.pic ? figHtml(p.pic) : '') +
       (p.when ? '<h3>Когда появился</h3>' + p.when.map(t => '<p>' + t + '</p>').join('') : '') +   /* построено после Петра: сначала — когда */
       '<h3>При Петре</h3><p>' + p.peter + '</p>' +
@@ -2811,7 +2899,9 @@ if (!window.L) {
      line — контур здания в осях модели [[X, Z], …]: по нему здание обведено на карте (нет — по foot).
      later — год, если здание появилось на этом месте после Петра: в 3D об этом сказано, и такие здания можно убрать (inEra).
      maybe — узел файла, о котором источники спорят (у кирхи Петра и Павла — башня): {node, on, off — строки под 3D, ai — слова о нём
-     для ИИ}; рядом с таким зданием под 3D — «Убрать» и «Вернуть». */
+     для ИИ}; рядом с таким зданием под 3D — «Убрать» и «Вернуть».
+     hall — зал внутри: nodes — узлы файла, которые видны только изнутри, y — пол над нулём модели, box — где зал (в осях модели), walk — где
+     по нему ходить, at и pt — куда встать, войдя, и наклон взгляда, out и outPt — то же на выходе, btn — кнопка в 3D, glass — материал стёкол, ai — для ИИ. */
   const MODELS = [
     {id: 'lefort', n: 'Лефортовский дворец', url: 'models/lefort-main.glb.gz', at: [1187.8, 519.8], to: [1187.8, 532], d: 21, drop: 1.5,
      place: 'lefort', foot: [[-40.3, 40.3, -11.3, 13.3]], tap: 'Главный корпус Д.\u00a0В.\u00a0Аксамитова, 1697–1699, — реконструкция-гипотеза.',
@@ -2871,6 +2961,24 @@ if (!window.L) {
      feats: [[-9, 0], [9, 0]],
      ai: 'the new Lutheran church of the 1690s: a plain long hall of limewashed brick with shallow pilasters and eight tall round-headed leaded windows along each side, ' +
        'a steep roof of dark wooden planks with small dormers, a white-stone portal under four small arched windows'},
+    /* Реформатская (Голландская) церковь, 1694–1695, в Голландском, ныне Денисовском переулке. Размер — 8 × 5½ саженей и 200 мест, кирпич и свод: по Дальтону
+       (1865, с. 119). Ноль — середина зала, +X — вход к переулку (на юг, ≈176°), −X — торец с кафедрой, +Z — на запад. Место — по Д. Ю. Гузевичу: не на углу
+       с Немецкой улицей, а у нынешней библиотеки имени Некрасова; стены и поворот примерные. Двор был 40 × 20 саженей (справка 1748 года): в таком
+       прямоугольнике от переулка вглубь квартала (clear) условных домов нет, как он лежал на самом деле — неизвестно; утоптанная земля и проход
+       к переулку (courtArea) тоже условны. hide не нужен: участок umxp8inziia5l — весь жилой квартал. */
+    {id: 'reformat', n: 'Реформатская церковь', url: 'models/kirha-reformatskaya.glb.gz', tex: 'lefort', at: [1023, 556], to: [1027, 573.5], d: 11.73, lev: 0, drop: 0,
+     place: 'reformat', foot: [[-9, 10.4, -6.3, 6.3]], tap: 'Голландская реформатская церковь, 1694–1695, — реконструкция-гипотеза. Место в квартале примерное.',
+     line: [[-8.53, -5.87], [8.53, -5.87], [8.53, -2.1], [10.33, -2.1], [10.33, 2.1], [8.53, 2.1], [8.53, 5.87], [-8.53, 5.87]],
+     court: 'the small trampled-earth yard of a church', courtArea: [[-14, 17, -11, 11], [17, 32, -3, 3]], clear: [[-60, 27, -21.3, 21.3]],
+     feats: [0],
+     ai: 'the Dutch Reformed church of the 1690s: a small red-brick hall with white-stone corners, cornices and window surrounds, four tall round-headed leaded windows along each side, ' +
+       'a steep roof of dark wooden planks between two plain gables, an iron weathervane, a white-stone portal with a dark carved coat-of-arms panel above the door, and no tower at all',
+     hall: {nodes: ['lining', 'floor', 'vault', 'benches', 'pulpit', 'communion_table', 'lefort_colours'], y: 0.45, box: [-7.94, 7.94, -5.28, 5.28],
+       walk: [[-4.25, 7.3, -0.35, 0.35], [6.5, 7.3, -4.7, 4.7], [-4.25, -3.72, -4.7, 4.7], [-7.4, -3.72, 2.75, 4.7], [-7.4, -3.72, -4.7, -3.2]],
+       at: [7.2, 0], pt: 4, out: [21, -20], outPt: 9, btn: 'Внутрь церкви', glass: 'Leaded glass',
+       ai: 'a small, very plain Dutch Reformed church hall of the 1690s: limewashed walls under a shallow barrel vault, tall round-headed leaded windows, two blocks of dark oak pews ' +
+         'with a stone-paved aisle between them, an oak pulpit with a sounding board and a stair at the far end, a narrow oak communion table with a white cloth in front of it ' +
+         'and two furled military banners on poles beside the pulpit'}},
     /* Анненгофы — два деревянных дворца Анны Иоанновны, построены после Петра (later). Летний, 1731: ноль — середина садового корпуса, +Z — к партеру
        и Яузе (≈300°), −Z — крылья, двор и проезд между галереями в Верхний сад, +X — на юго-запад; длина 211 м (99 саженей). Зимний, из Кремля
        с 1736: ноль — середина каре 136 × 78 м, −Z — к каналу, −X — к Яузе, +X — ворота к Верхнему саду. Стоят на обоих знаках № 71 плана. hide — эти
@@ -2925,13 +3033,14 @@ if (!window.L) {
   }
   const modelFootLL = M => { const F = modelFrame(M); return M.line ? [M.line.map(([X, Z]) => modelLL(F, X, Z))] : M.foot.map(r => [[r[0], r[2]], [r[1], r[2]], [r[1], r[3]], [r[0], r[3]]].map(([X, Z]) => modelLL(F, X, Z))); };
   /* Посмотреть место в 3D с его точки (v3 в PLACES): дворец — со двора, усадьба — из сухого двора. */
-  function openPlace3D(id) {
+  function openPlace3D(id, inside) {
     const p = PLACES.find(x => x.id === id), M = p && p.v3 && MODELS.find(m => m.id === p.v3.model);
     if (!M && !(p && p.v3 && p.v3.p)) return;
-    const v = M ? modelView(M, p.v3.at[0], p.v3.at[1]) : {p: p.v3.p, az: p.v3.az};   /* без модели — точка плана и азимут */
+    const H = inside && M && M.hall, at = H ? H.at : p.v3.at;    /* внутрь: у дверей зала, лицом к его середине */
+    const v = M ? modelView(M, at[0], at[1]) : {p: p.v3.p, az: p.v3.az};   /* без модели — точка плана и азимут */
     if (M && !inEra(M)) keepLater(true);                        /* просят показать именно его */
     closeSheet();
-    open3D({id: 'tap', n: p.name, p: v.p, az: v.az, pt: p.v3.pt || 0});
+    open3D({id: 'tap', n: p.name, p: v.p, az: v.az, pt: (H ? H.pt : p.v3.pt) || 0});
   }
   /* «Оба дворца сверху»: Летний и Зимний Анненгофы в одном кадре — на узком экране друг над другом, на широком рядом. */
   function openPlaceTop() {
@@ -3031,7 +3140,7 @@ if (!window.L) {
     const ix = x => Math.max(0, Math.min(nx - 1, Math.floor((x - bb[0]) / C))), iz = z => Math.max(0, Math.min(nz - 1, Math.floor((z - bb[2]) / C)));
     obj.updateMatrixWorld(true);
     obj.traverse(m => {
-      if (!m.isMesh) return;
+      if (!m.isMesh || m.parent === obj.userData.inner) return;
       const pa = m.geometry.attributes.position, idx = m.geometry.index, e = m.matrixWorld.elements, n = idx ? idx.count : pa.count;
       const v = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
       for (let t = 0; t < n; t += 3) {
@@ -3177,11 +3286,12 @@ if (!window.L) {
     const groups = new Map(), out = new T.Group(), m4 = new T.Matrix4(), nm = new T.Matrix3(), v = new T.Vector3();
     root.traverse(m => {
       if (!m.isMesh) return;
-      const g = m.geometry, key = m.material.uuid + '|' + Object.keys(g.attributes).sort().join(',');
+      const g = m.geometry, key = m.material.uuid + '|' + Object.keys(g.attributes).sort().join(',') + (opt.inner && opt.inner.includes(m.parent.name) ? '|in' : '');
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(m);
     });
-    groups.forEach(list => {
+    const inner = new T.Group();                                 /* узлы зала (opt.inner) — отдельно: их видно только изнутри */
+    groups.forEach((list, key) => {
       const names = Object.keys(list[0].geometry.attributes), nv = list.reduce((n, m) => n + m.geometry.attributes.position.count, 0);
       const ni = list.reduce((n, m) => n + (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count), 0);
       const g = new T.BufferGeometry(), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni), dst = {};
@@ -3214,9 +3324,45 @@ if (!window.L) {
       keep.push(g);
       const mesh = new T.Mesh(g, list[0].material);
       mesh.castShadow = mesh.receiveShadow = true;
-      out.add(mesh);
+      (key.endsWith('|in') ? inner : out).add(mesh);
     });
+    if (opt.inner) {
+      inner.visible = false;
+      out.add(inner);
+      out.userData.inner = inner;
+    }
     return out;
+  }
+  /* Зал внутри здания-модели (hall): неба оттуда не видно, поэтому отражений и рассеянного света меньше; стёкла изнутри светлые, а их
+     переплёт тёмный — картинка стекла та же, что снаружи, но «на просвет». */
+  function hallLook(T, inner, H, keep) {
+    const day = map => {
+      const im = map.image, c = document.createElement('canvas'), g = c.getContext('2d', {willReadFrequently: true});
+      c.width = 256;
+      c.height = Math.round(256 * im.height / im.width);
+      g.drawImage(im, 0, 0, c.width, c.height);
+      const px = g.getImageData(0, 0, c.width, c.height), d = px.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i], gr = d[i + 1], b = d[i + 2], l = (r + gr + b) / 3, lead = Math.max(0, Math.min(1, (r - b) / 26));   /* свинец на картинке — коричневый */
+        [[196, r], [207, gr], [208, b]].forEach(([v, q], k) => { d[i + k] = (v + (q - l) * 1.7 + (l - 36) * 1.3) * (1 - lead) + [58, 50, 42][k] * lead; });
+      }
+      g.putImageData(px, 0, 0);
+      const t = new T.CanvasTexture(c);
+      t.flipY = false;
+      t.colorSpace = T.SRGBColorSpace;
+      t.wrapS = map.wrapS;
+      t.wrapT = map.wrapT;
+      t.anisotropy = 4;
+      keep.push(t);
+      return t;
+    };
+    inner.children.forEach(m => {
+      const glass = m.material.name === H.glass && m.material.map;
+      m.material = glass ? new T.MeshBasicMaterial({map: day(m.material.map), toneMapped: false}) : m.material.clone();
+      if (!glass) m.material.envMapIntensity = 0.5;
+      m.castShadow = false;
+      keep.push(m.material);
+    });
   }
   const imgIds = new WeakMap();                                  /* картинка → номер, для ключа общей текстуры */
   let imgSeq = 0;
@@ -5296,7 +5442,7 @@ if (!window.L) {
       const c = P(M.at[0], M.at[1]), q = P(M.to[0], M.to[1]), l = Math.hypot(q[0] - c[0], q[1] - c[1]) || 1, u = [(q[0] - c[0]) / l, (q[1] - c[1]) / l];
       const toW = (X, Z) => [c[0] + u[0] * X - u[1] * Z, c[1] + u[1] * X + u[0] * Z];
       let obj;
-      try { obj = glbObject(T, withoutMaybe(M, data), disposables, {merge: true, texs: modelTexs}); } catch (e) { console.warn('Модель ' + M.n + ':', e.message); return; }
+      try { obj = glbObject(T, withoutMaybe(M, data), disposables, {merge: true, texs: modelTexs, inner: M.hall && M.hall.nodes}); if (M.hall) hallLook(T, obj.userData.inner, M.hall, disposables); } catch (e) { console.warn('Модель ' + M.n + ':', e.message); return; }
       const b3 = new T.Box3().setFromObject(obj), bb = [b3.min.x, b3.max.x, b3.min.z, b3.max.z], box = [bb[0] - 1.2, bb[1] + 1.2, bb[2] - 1.2, bb[3] + 1.2];
       if (boxDist([toW(box[0], box[2]), toW(box[1], box[2]), toW(box[1], box[3]), toW(box[0], box[3])]) > (BIRD ? R : 700)) return;
       const hd = M.d / 2, s = Z => -(M.drop || 0) * Math.min(1, Math.max(0, (hd - Z) / (2 * hd)));
@@ -5316,6 +5462,10 @@ if (!window.L) {
       return lx > m.bb[0] - pad && lx < m.bb[1] + pad && lz > m.bb[2] - pad && lz < m.bb[3] + pad;
     };
     const onModel = (x, z, pad) => placed.some(m => inModel(m, x, z, pad));
+    /* зал внутри здания-модели, в котором точка (внутрь попадают кнопкой: стены не пускают). В AR в здания не заходим. */
+    const halls = AR ? [] : placed.filter(m => m.M.hall), toAxes = (m, x, z) => { const dx = x - m.c[0], dz = z - m.c[1]; return [dx * m.u[0] + dz * m.u[1], -dx * m.u[1] + dz * m.u[0]]; };
+    const hallAt = (x, z) => halls.find(m => { const [X, Z] = toAxes(m, x, z), b = m.M.hall.box; return X > b[0] && X < b[1] && Z > b[2] && Z < b[3]; }) || null;
+    scene.userData.inside = {halls, hallAt, toAxes};
     const inCourt = (m, x, z) => {                                 /* во дворе модели: в одном из прямоугольников courtArea (или во всём) */
       if (!m.M.courtArea) return inModel(m, x, z, 0);
       const dx = x - m.c[0], dz = z - m.c[1], lx = dx * m.u[0] + dz * m.u[1], lz = -dx * m.u[1] + dz * m.u[0];
@@ -5963,6 +6113,8 @@ if (!window.L) {
     };
     /* где стоят ноги: земля, настил, а в воде — дно, но не глубже 0,35 м под водой (вброд) */
     const deckAt = (x, z) => {
+      const hall = hallAt(x, z);
+      if (hall) return hall.Y0 + hall.M.hall.y;                   /* пол зала */
       for (const m of placed) {                                  /* настилы пристаней над прудом модели (pool.open, на Y0 + deck) */
         const pl = m.M.pool;
         if (!pl || pl.deck === undefined || !pl.open) continue;
@@ -7593,10 +7745,11 @@ if (!window.L) {
     renderer.toneMapping = T.ACESFilmicToneMapping;         /* как у фотоаппарата: мягкие света и тени */
     renderer.toneMappingExposure = 1.05;
     const {scene, disposables, follow, sunSpan, stats, feats, groundAt, areaAt, toLL, fromLL, plant, blocks, deckAt, roadAt, groundY, onBridge, courtAt} = build3D(T, view, opts);
+    const {halls, hallAt, toAxes} = scene.userData.inside;
     /* здания-модели в сцене — гипотезы: ссылки на «Подробнее» в их карточках (карточка откроется поверх 3D). На земле — только те,
-       что ближе ~600 м: дальние в дымке, а подпись на телефоне должна остаться короткой */
+       что ближе ~350 м, ближние первыми: дальние за домами и в дымке, а подпись на телефоне должна остаться короткой */
     const here = ((opts && opts.origin) || view).p, apart = M => here ? Math.hypot(M.at[0] - here[0], M.at[1] - here[1]) * 3 : 0;
-    const mPlaces = [...new Set(scene.userData.models.filter(M => !M.later && (BIRD || apart(M) < 600)).map(M => M.place).filter(Boolean))];
+    const mPlaces = [...new Set(scene.userData.models.filter(M => !M.later && (BIRD || apart(M) < 350)).sort((a, b) => BIRD ? 0 : apart(a) - apart(b)).map(M => M.place).filter(Boolean))];
     /* и места, реконструированные разметкой (parts), если их точка ближе ~600 м (сверху — ~1,2 км) */
     const rPlaces = PLACES.filter(p => p.parts && p.more && !mPlaces.includes(p.id) && view.p && (q => q && Math.hypot(q[0] - view.p[0], q[1] - view.p[1]) <
       (BIRD ? 400 : 200))(warp.toPlan(p.ll[0], p.ll[1])));
@@ -7709,6 +7862,44 @@ if (!window.L) {
       st.dirty = true;
     };
     if (AR) setMode(arState.mode);
+    /* Зал внутри здания: снаружи его не рисуем, внутри — рисуем. Кнопка «Внутрь …» — когда до здания ближе 60 м, внутри — «Выйти». */
+    let hallNow = null;
+    const hallNear = () => LIVE || BIRD ? null : halls.find(m => Math.hypot(st.x - m.c[0], st.z - m.c[1]) < 60) || null;
+    const hallCheck = () => {
+      const h = LIVE || BIRD ? null : hallAt(st.x, st.z), m = h || hallNear(), b = $('#v3dHall'), t = h ? 'Выйти' : m ? m.M.hall.btn : '';
+      if (h !== hallNow) halls.forEach(q => { q.obj.userData.inner.visible = q === h; });
+      renderer.toneMappingExposure = h ? 1.45 : 1.05;             /* в зале глаз привыкает к полутьме */
+      hallNow = h;
+      b.hidden = !t;
+      if (b.textContent !== t) b.textContent = t;
+    };
+    /* войти: у дверей, лицом в зал; выйти: во двор, лицом к зданию */
+    const hallGo = () => {
+      const m = hallNow || hallNear();
+      if (!m) return;
+      const H = m.M.hall, a = hallNow ? H.out : H.at, p = m.toW(a[0], a[1]), q = hallNow ? m.toW(0, 0) : m.toW(a[0] - 5, a[1]);
+      st.hold = 0;
+      [st.x, st.z] = p;
+      st.yaw = Math.atan2(p[0] - q[0], p[1] - q[1]);
+      st.pitch = (hallNow ? H.outPt : H.pt) * Math.PI / 180;
+      st.dirty = true;
+    };
+    /* по залу ходим только проходами (hall.walk — прямоугольники в осях модели): скамьи, кафедра и стены не пускают, вдоль них скользим */
+    const hallWalk = (h, step) => {
+      const W = h.M.hall.walk, ok = (X, Z) => W.some(r => X >= r[0] && X <= r[1] && Z >= r[2] && Z <= r[3]);
+      const dx = -Math.sin(st.yaw) * step, dz = -Math.cos(st.yaw) * step, n = Math.ceil(Math.abs(step) / 0.1) || 1;
+      const sX = (dx * h.u[0] + dz * h.u[1]) / n, sZ = (-dx * h.u[1] + dz * h.u[0]) / n;
+      let [X, Z] = toAxes(h, st.x, st.z);
+      if (!ok(X, Z)) {                                           /* запомненный вид чуть мимо прохода — на ближайшее место в нём */
+        const c = W.map(r => [Math.max(r[0], Math.min(r[1], X)), Math.max(r[2], Math.min(r[3], Z))]);
+        [X, Z] = c.sort((a, b) => Math.hypot(a[0] - X, a[1] - Z) - Math.hypot(b[0] - X, b[1] - Z))[0];
+      }
+      for (let i = 0; i < n; i++) {
+        if (ok(X + sX, Z + sZ)) { X += sX; Z += sZ; } else if (ok(X + sX, Z)) X += sX; else if (ok(X, Z + sZ)) Z += sZ; else break;
+      }
+      [st.x, st.z] = h.toW(X, Z);
+      st.dirty = true;
+    };
     const dirText = () => {
       if (BIRD) {
         $('#v3dDir').textContent = 'Высота ' + Math.round(Math.cos(bird.tilt) * bird.d) + ' м · смотрит на ' + compass(normAz(bird.az * 180 / Math.PI));
@@ -7719,6 +7910,7 @@ if (!window.L) {
         (d ? ' · ' + d + ' м от точки' : '');
     };
     const draw = () => {
+      hallCheck();
       if (BIRD) {
         birdCam();
       } else if (LIVE) {
@@ -7782,6 +7974,7 @@ if (!window.L) {
     };
     if (GPS) [st.x, st.z] = outside(st.x, st.z);
     const walk = m => {
+      if (hallNow) return hallWalk(hallNow, m);
       const nx = st.x - Math.sin(st.yaw) * m, nz = st.z - Math.cos(st.yaw) * m, c0 = AR ? -1 : clear(st.x, st.z);
       const can = (x, z) => {
         const c = clear(x, z);
@@ -8088,7 +8281,7 @@ if (!window.L) {
     const aiPack = () => {
       const shots = capture(), ll = toLL(st.x, st.z), pl = warp.toPlan(ll[0], ll[1]), az = normAz(-st.yaw * 180 / Math.PI);
       const text = describeView({cover: coverOf(shots.seg), feats, x: st.x, z: st.z, yaw: st.yaw, hfov: 60, az,
-        pitch: Math.round(st.pitch * 180 / Math.PI), ground: groundAt(st.x, st.z), road: roadAt(st.x, st.z), onBridge: onBridge(st.x, st.z), court: courtAt(st.x, st.z),
+        pitch: Math.round(st.pitch * 180 / Math.PI), ground: groundAt(st.x, st.z), road: roadAt(st.x, st.z), onBridge: onBridge(st.x, st.z), court: courtAt(st.x, st.z), hall: hallNow ? hallNow.M.hall.ai : '',
         inSloboda: insideRings([SLOBODA], pl[0], pl[1])});
       const blob = c => new Promise(r => c.toBlob(r, 'image/png'));
       return Promise.all([blob(shots.frame), blob(shots.depth), blob(shots.seg)]).then(([frame, depth, seg]) => ({frame, depth, seg, text,
@@ -8096,6 +8289,7 @@ if (!window.L) {
     };
     v3.ctx = {
       stats, walk, aiPack, toLL, setMode, arForward, resize: size,
+      hall: hallGo,                                    /* войти в здание с залом или выйти из него */
       hold: (dir) => {                                 /* ▲ ▼ держат — идём; отпустили — стоим (по GPS идём ногами) */
         if (GPS) return;
         if (dir && !st.hold) st.holdAt = performance.now();
@@ -8240,6 +8434,15 @@ if (!window.L) {
   }
 
   function describeView(o) {
+    const look = o.pitch >= 5 ? ', looking slightly up' : o.pitch <= -5 ? ', looking slightly down' : '';
+    if (o.hall) {                                                /* внутри здания-модели: вокруг зал, улицы не видно */
+      return ['Turn this 3D sketch into a realistic photograph. Keep the composition exactly: the walls, the windows, the vault and the furniture stay where they are.',
+        'Place and time: Moscow, around 1739, in the German Quarter (Nemetskaya Sloboda), inside ' + o.hall + '.',
+        'Camera: eye level, 1.6 m above the floor, facing ' + COMPASS_EN[Math.round(o.az / 45) % 8] + look + '.',
+        'Light: soft summer daylight through the leaded windows on both sides.',
+        'Style: documentary photo, natural colours, worn oak, limewash and stone, realistic detail.',
+        'Avoid: electric lamps, loudspeakers, modern furniture and clothes, an altar, statues, icons and paintings.'].join('\n');
+    }
     const fx = -Math.sin(o.yaw), fz = -Math.cos(o.yaw), rx = Math.cos(o.yaw), rz = -Math.sin(o.yaw), half = o.hfov / 2, own = {};
     o.feats.forEach(f => { if (f.S) own[f.t] = f.S; });
     const near = {left: {}, ahead: {}, right: {}}, count = {left: {}, ahead: {}, right: {}}, names = {left: {}, ahead: {}, right: {}};
@@ -8306,7 +8509,6 @@ if (!window.L) {
       return list(out.sort((a, b) => a[0] - b[0]).map(x => x[1]));
     };
     const sides = [['Left', 'left'], ['Ahead', 'ahead'], ['Right', 'right']].map(([t, k]) => [t, line(k)]).filter(x => x[1]);
-    const look = o.pitch >= 5 ? ', looking slightly up' : o.pitch <= -5 ? ', looking slightly down' : '';
     const any = (cls, min) => ['left', 'ahead', 'right'].some(k => (o.cover[k][cls] || 0) >= min);
     const damSeen = ['left', 'ahead', 'right'].some(k => near[k].dam !== undefined && ((o.cover[k].grass || 0) >= 0.01 || (o.cover[k].road || 0) >= 0.005));
     const keep = [any('house', 0.004) || any('building', 0.004) ? 'the buildings' : '', any('fence', 0.003) ? 'the fences' : '',
@@ -9699,6 +9901,8 @@ if (!window.L) {
       toggleLater();
     } else if (a === 'maybe') {
       toggleMaybe(b.dataset.model);
+    } else if (a === 'hall') {
+      if (v3.ctx) v3.ctx.hall();
     } else if (a === 'remember') {
       rememberView();
     } else if (a === 'kit') {
@@ -10969,6 +11173,7 @@ if (!window.L) {
     else if (act === 'esave') saveEditsFile();
     else if (act === 'eshare') navigator.share({title: 'Разметка плана 1739 года', text: editsText(edits)}).catch(() => {});
     else if (act === 'ereset') resetEdits(b);
+    else if (act === 'placehall') openPlace3D(b.dataset.place, true);  /* сразу внутрь здания (hall) */
     else if (act === 'place3d') openPlace3D(b.dataset.place);          /* место со своим видом в 3D (дворец — со двора) */
     else if (act === 'placetop') openPlaceTop();
   });
