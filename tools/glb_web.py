@@ -4,13 +4,17 @@ Textures larger than MAX px (default 1024) are scaled down and saved again as JP
 chroma subsampling); geometry, materials and the rest stay as they are. The result is gzipped: the site unpacks .glb.gz itself,
 so a phone downloads about half as much (floats of the geometry pack well, JPEG does not).
 
-Usage: python3 tools/glb_web.py source.glb models/name.glb.gz [MAX] [--share models/main.glb.gz]...
+Usage: python3 tools/glb_web.py source.glb models/name.glb.gz [MAX] [--share models/main.glb.gz]... [--nodes a,b | --without a,b]
 --share (may be repeated): pictures that are byte for byte the same as in that (already web) file are left out and marked
 extras.same = "length:FNV-1a"; the site takes them from that file, so it must be loaded before the model: it is the model's main
 building (MODELS: with), the file named in its tex, or a file that one needs itself. For the wings of the Lefort Palace:
 python3 tools/glb_web.py lefort-wings.glb models/lefort-wings.glb.gz --share models/lefort-main.glb.gz
 For the Annenhof palaces (tex: 'golovin', and the Golovin estate needs the Lefort Palace, so both files are there):
 python3 tools/glb_web.py annenhof-summer.glb models/annenhof-summer.glb.gz --share models/lefort-main.glb.gz --share models/golovin-usadba.glb.gz
+--nodes / --without: take only these top nodes of the scene, or all but these, with just the meshes, materials and pictures they
+need. So one file becomes two: the chambers of place 2 are always loaded, the yard after the novel only when it is asked for:
+python3 tools/glb_web.py anna-mons.glb models/anna-mons.glb.gz --share models/lefort-main.glb.gz --nodes house_walls,house_roof,house_porch,house_back_steps
+python3 tools/glb_web.py anna-mons.glb models/mons-yard.glb.gz --share models/lefort-main.glb.gz --without house_walls,house_roof,house_porch,house_back_steps
 Needs Pillow."""
 import gzip
 import io
@@ -44,7 +48,92 @@ def images_of(path):
     return out
 
 
-def web_copy(src, max_px=1024, share=frozenset()):
+def prune(J, names, without):
+    """Leave only the named top nodes (or all but them); drop and renumber what nothing refers to any more."""
+    if J.get('skins') or J.get('animations'):
+        raise SystemExit('--nodes: files with skins or animations are not supported')
+    sc = J['scenes'][J.get('scene', 0)]
+    top = [J['nodes'][i].get('name') for i in sc['nodes']]
+    lost = [n for n in names if n not in top]
+    if lost:
+        raise SystemExit('no such top nodes: ' + ', '.join(lost))
+    sc['nodes'] = [i for i in sc['nodes'] if (J['nodes'][i].get('name') in names) != without]
+    J['scenes'], J['scene'] = [{k: v for k, v in sc.items() if k != 'extras'}], 0
+    used = {k: [] for k in ('nodes', 'meshes', 'materials', 'textures', 'accessors', 'images', 'samplers')}
+
+    def use(kind, i):
+        if i is not None and i not in used[kind]:
+            used[kind].append(i)
+            return True
+        return False
+
+    def tex_infos(x):                                          # every {'index': n} of a material, extensions included
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k.endswith('Texture') and isinstance(v, dict) and 'index' in v:
+                    yield v
+                yield from tex_infos(v)
+        elif isinstance(x, list):
+            for v in x:
+                yield from tex_infos(v)
+
+    stack = list(J['scenes'][0]['nodes'])
+    while stack:
+        i = stack.pop(0)
+        if use('nodes', i):
+            stack += J['nodes'][i].get('children', [])
+            use('meshes', J['nodes'][i].get('mesh'))
+    for m in used['meshes']:
+        for pr in J['meshes'][m]['primitives']:
+            for a in list(pr['attributes'].values()) + [pr.get('indices')] + [a for t in pr.get('targets', []) for a in t.values()]:
+                use('accessors', a)
+            use('materials', pr.get('material'))
+    for m in used['materials']:
+        for t in tex_infos(J['materials'][m]):
+            use('textures', t['index'])
+    src_of = lambda t: [t] + [e for e in t.get('extensions', {}).values() if 'source' in e]
+    for t in used['textures']:
+        for s in src_of(J['textures'][t]):
+            use('images', s.get('source'))
+        use('samplers', J['textures'][t].get('sampler'))
+    new = {k: {old: n for n, old in enumerate(sorted(v))} for k, v in used.items()}
+    for k, v in used.items():
+        if J.get(k):
+            J[k] = [J[k][i] for i in sorted(v)]
+            if not J[k]:
+                del J[k]
+    J['scenes'][0]['nodes'] = [new['nodes'][i] for i in J['scenes'][0]['nodes']]
+    for n in J['nodes']:
+        if 'children' in n:
+            n['children'] = [new['nodes'][i] for i in n['children']]
+        if 'mesh' in n:
+            n['mesh'] = new['meshes'][n['mesh']]
+    for m in J.get('meshes', []):
+        for pr in m['primitives']:
+            pr['attributes'] = {k: new['accessors'][a] for k, a in pr['attributes'].items()}
+            for t in pr.get('targets', []):
+                for k in t:
+                    t[k] = new['accessors'][t[k]]
+            if 'indices' in pr:
+                pr['indices'] = new['accessors'][pr['indices']]
+            if 'material' in pr:
+                pr['material'] = new['materials'][pr['material']]
+    for m in J.get('materials', []):
+        for t in list(tex_infos(m)):
+            t['index'] = new['textures'][t['index']]
+    for t in J.get('textures', []):
+        for s in src_of(t):
+            if 'source' in s:
+                s['source'] = new['images'][s['source']]
+        if 'sampler' in t:
+            t['sampler'] = new['samplers'][t['sampler']]
+    keep = {x['bufferView'] for k in ('accessors', 'images') for x in J.get(k, []) if 'bufferView' in x}
+    for i, v in enumerate(J['bufferViews']):
+        if i not in keep:
+            v['_drop'] = True
+
+
+def web_copy(src, max_px=1024, share=frozenset(), nodes=None, without=False):
     b = open(src, 'rb').read()
     if b[:4] != b'glTF' or struct.unpack_from('<I', b, 4)[0] != 2:
         raise SystemExit(src + ': not a glTF 2.0 binary (.glb)')
@@ -53,11 +142,15 @@ def web_copy(src, max_px=1024, share=frozenset()):
     o = 20 + jl
     bl = struct.unpack_from('<I', b, o)[0]
     binc = b[o + 8:o + 8 + bl]
+    if nodes:
+        prune(J, nodes, without)
     views = J.get('bufferViews', [])
     images = {im['bufferView']: k for k, im in enumerate(J.get('images', [])) if 'bufferView' in im}
     normal = {J['textures'][m['normalTexture']['index']]['source'] for m in J.get('materials', []) if 'normalTexture' in m}
     chunks, off = [], 0
     for i, v in enumerate(views):
+        if v.get('_drop'):
+            continue
         data = binc[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']]
         if i in images:
             k = images[i]
@@ -114,9 +207,15 @@ if __name__ == '__main__':
         i = args.index('--share')
         share |= images_of(args[i + 1])
         del args[i:i + 2]
+    nodes, without = None, False
+    for opt in ('--nodes', '--without'):
+        if opt in args:
+            i = args.index(opt)
+            nodes, without = args[i + 1].split(','), opt == '--without'
+            del args[i:i + 2]
     if len(args) < 2:
         raise SystemExit(__doc__)
-    glb = web_copy(args[0], int(args[2]) if len(args) > 2 else 1024, share)
+    glb = web_copy(args[0], int(args[2]) if len(args) > 2 else 1024, share, nodes, without)
     dst = args[1]
     data = gzip.compress(glb, 9, mtime=0) if dst.endswith('.gz') else glb
     open(dst, 'wb').write(data)
