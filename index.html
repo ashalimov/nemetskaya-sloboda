@@ -128,6 +128,11 @@ body.calibrating .top .era-row,body.shaping .top .era-row,.v3d.ar .era-row{displ
 .calib small{display:block;margin:0 0 10px;color:var(--muted);font-size:13px}
 .row{display:flex;flex-wrap:wrap;gap:8px}
 .sheet .row{margin:12px 0}
+.look{display:grid;grid-template-columns:1fr 1fr;gap:3px;margin:12px 0 4px;padding:3px;border-radius:16px;background:var(--line)}
+.look button{min-height:48px;padding:6px 8px;border:0;border-radius:13px;background:none;color:inherit;font:700 15px/1.2 "PT Sans",system-ui,sans-serif;cursor:pointer}
+.look button small{display:block;margin-top:1px;font-weight:400;font-size:13px;opacity:.8}
+.look button[aria-pressed=true]{background:var(--paper);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.22)}
+.look button:focus-visible{outline:3px solid var(--yauza);outline-offset:1px}
 .btn.primary{background:var(--brick);color:#fff}
 .btn.quiet,.sheet .btn:not(.primary){box-shadow:none;background:var(--line)}
 .btn.quiet.confirm{background:#b3261e;color:#fff}
@@ -401,6 +406,7 @@ body.kitopen .toast.show{pointer-events:none}  /* подсказки конст�
       <button class="btn bird-only" type="button" data-v3="birdwalk" title="Спуститься на землю и пройтись — там, где сейчас середина кадра">Пройтись здесь</button>
       <button class="btn no-bird no-gps" type="button" data-v3="birdup" title="Подняться и посмотреть сверху на всё вокруг">Сверху</button>
       <button class="btn no-bird no-gps" type="button" data-v3="hall" id="v3dHall" hidden></button>
+      <button class="btn no-gps" type="button" data-v3="look" id="v3dLook" hidden></button>
       <button class="btn no-bird" type="button" data-v3="remember" title="Точка обзора переедет сюда и будет смотреть так же"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>Запомнить вид</button>
       <button class="btn no-bird" type="button" data-v3="ai" title="Кадр, глубина, «что где» и подсказка для модели"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3l1.9 5.1L17 10l-5.1 1.9L10 17l-1.9-5.1L3 10l5.1-1.9zM18 14l.9 2.1L21 17l-2.1.9L18 20l-.9-2.1L15 17l2.1-.9z"/></svg>Для ИИ</button>
       <button class="btn" type="button" data-v3="save">Сохранить кадр</button>
@@ -2794,7 +2800,10 @@ if (!window.L) {
      переключает тоже (era у участков, улиц, мостов и речек). Выбор помнит этот браузер; если бегунок сдвинулся сам (открыли место, которого
      при Петре не было) — только до конца визита. */
   let era = store('era') === 'peter' ? 'peter' : 'all', openId = null, builtShapes = null;
-  const inEra = M => era === 'all' || !M.later;
+  /* Здание в двух обликах (look у моделей): госпиталь до пожара 1721 года и после. Который стоит — решает бегунок: look.era 'peter' — «При Петре»,
+     'all' — «Весь XVIII век». Выбрали другой сами (кнопки в карточке и в 3D) — стоит он, пока не сдвинут бегунок. */
+  const lookPick = {}, lookEra = of => lookPick[of] || era;      /* look.of → 'peter' или 'all' */
+  const inEra = M => M.look ? lookEra(M.look.of) === M.look.era : era === 'all' || !M.later;
 
   PLACES.forEach(p => {
     const icon = L.divIcon({className: 'place', html: pinHtml(p), iconSize: [32, 32], iconAnchor: [16, 16]});
@@ -2849,6 +2858,7 @@ if (!window.L) {
         (p.v3.top ? '<button class="btn" type="button" data-act="placetop" data-place="' + p.id + '">' + p.v3.top + '</button>' : '') +
         (p.v3.hall ? '<button class="btn" type="button" data-act="placehall" data-place="' + p.id + '">' + p.v3.hall + '</button>' : '') +
         (p.v3.novel ? '<button class="btn" type="button" data-act="placenovel" data-place="' + p.id + '">' + p.v3.novel.btn + '</button>' : '') + '</div>' : '') +
+      lookHtml(p) +
       (p.pic ? figHtml(p.pic) : '') +
       (p.when ? '<h3>Когда появился</h3>' + p.when.map(t => '<p>' + t + '</p>').join('') : '') +   /* построено после Петра: сначала — когда */
       '<h3>При Петре</h3><p>' + p.peter + '</p>' +
@@ -3020,7 +3030,8 @@ if (!window.L) {
   /* Знаки построек на плане, вместо которых на карте обведено само здание (hide у моделей); при Петре — и знаки Анненгофов: на плане 1739 года
      они есть, а при нём их не было. Не рисуются и не нажимаются: иначе красное пятно торчит из-под стен. Участки церквей — дворы — остаются. */
   const swappedIn = {};
-  const swapped = f => f.k === 'b' && (swappedIn[era] = swappedIn[era] ||
+  const eraKey = () => era + Object.entries(lookPick).map(q => ' ' + q.join('-')).join('');
+  const swapped = f => f.k === 'b' && (swappedIn[eraKey()] = swappedIn[eraKey()] ||
     new Set(MODELS.filter(M => !M.novel && (inEra(M) || M.later <= 1739)).flatMap(M => M.hide || []))).has(f.id);
   const LATER_2D = '#5f5584', isLate = f => f.era === 'later' && !f.kept;   /* кайма участков, которые появились после Петра, — как у их точек и дворцов */
 
@@ -3276,6 +3287,7 @@ if (!window.L) {
   function setEra(v, auto) {
     if (era === v) { drawEra(); return; }
     era = v;
+    Object.keys(lookPick).forEach(k => delete lookPick[k]);      /* сдвинули бегунок — облик снова по нему */
     if (!auto) store('era', v);
     toastEl.classList.remove('show');                            /* прежняя подсказка — про другое время */
     drawEra();
@@ -3285,12 +3297,37 @@ if (!window.L) {
     if (ed.on) eraEdit();
     const p = openId && PLACES.find(x => x.id === openId);
     if (v === 'peter' && p && p.status === 'later') closeSheet();   /* карточка здания, которого больше не видно */
+    if (p) lookCard(p);
     if (v3.view) eraRebuild();
     else if (!auto && !ed.on && !store('eraTip2')) {
       store('eraTip2', '1');
       toast(v === 'all' ? 'Добавилось построенное после Петра: Анненгофы, Слободской дворец, каменный Дворцовый мост. Их точки и контуры — сиреневые.'
         : 'Осталось петровское: без Анненгофов, Слободского дворца и каменного моста. Разметка «Что было» тоже переключается.', 5000);
     }
+  }
+  /* Выбрать облик здания: на карте, в открытой карточке и в 3D сразу. */
+  function setLook(of, v) {
+    if (lookEra(of) === v) return;
+    if (v === era) delete lookPick[of]; else lookPick[of] = v;
+    drawEra();
+    map.closePopup();
+    if (layerGroup) drawLayer();
+    const p = openId && PLACES.find(x => x.id === openId);
+    if (p) lookCard(p);
+    if (v3.view) eraRebuild();
+  }
+  /* Кнопки облика в карточке (place.look: of, note, btns — [эпоха, название, годы]): нажата та, что показана сейчас. */
+  const lookHtml = p => !p.look ? '' : '<div class="look" role="group" aria-label="Какое здание показать">' + p.look.btns.map(([v, n, y]) =>
+    '<button type="button" data-act="look" data-look="' + p.look.of + '" data-v="' + v + '" aria-pressed="' + (lookEra(p.look.of) === v) + '">' + n + '<small>' + y + '</small></button>').join('') +
+    '</div><p class="meta" id="lookNote">' + lookNote(p) + '</p>';
+  const lookNote = p => lookPick[p.look.of] ? 'Вы выбрали сами. Сдвинете бегунок времени — снова будет по нему.'
+    : 'Сейчас — по бегунку времени: «' + (era === 'all' ? 'Весь XVIII век' : 'При Петре') + '».';
+  function lookCard(p) {
+    showLines(p);                                                /* контур на карте — того здания, что показано */
+    if (!p.look) return;
+    body.querySelectorAll('[data-look]').forEach(b => b.setAttribute('aria-pressed', String(lookEra(p.look.of) === b.dataset.v)));
+    const n = $('#lookNote');
+    if (n) n.textContent = lookNote(p);
   }
   /* нажать на подпись, потащить бегунок или стрелки на клавиатуре */
   eraEls.forEach(el => {
@@ -3340,7 +3377,7 @@ if (!window.L) {
   let linesHl = null;
   function showLines(p) {
     if (linesHl) linesHl.remove();
-    const list = p ? MODELS.filter(M => M.place === p.id && M.line) : [];
+    const list = p ? MODELS.filter(M => M.place === p.id && M.line && (!M.look || inEra(M))) : [];
     linesHl = list.length ? L.layerGroup(list.map(M => L.polygon(modelFootLL(M), {pane: 'hl1739', className: 'hl1739', fill: false, weight: 3, opacity: 0.9, interactive: false}))).addTo(map) : null;
   }
 
@@ -3527,6 +3564,8 @@ if (!window.L) {
      later — год, если здание появилось на этом месте после Петра: на карте и в 3D оно есть, только когда бегунок на «Весь XVIII век» (inEra).
      maybe — узел файла, о котором источники спорят (у кирхи Петра и Павла — башня): {node, on, off — строки под 3D, ai — слова о нём
      для ИИ}; рядом с таким зданием под 3D — «Убрать» и «Вернуть».
+     look — один из двух обликов здания: {of — общее имя, era — 'peter' или 'all': при каком положении бегунка он стоит, btn — кнопка в 3D}; выбирает
+     их и сам зритель (setLook), у места тогда есть look с кнопками для карточки.
      novel — выдуманная часть: не реконструкция, а сцена из романа (двор вокруг палат ван дер Гульстов): {on, off — строки под 3D, top — короткая, для вида
      сверху}. В 3D она есть сразу, рядом с этим зданием под 3D — «Убрать» и «Показать» (novelOff, пока не закрыли 3D); на карте и в AR её не бывает.
      walls — где не пройти (прямоугольники; нет — по самой модели, клетками cell, м: нет — 0,5, для тесных аллей мельче), solid — вдобавок
@@ -3849,10 +3888,11 @@ if (!window.L) {
   const modelFootLL = M => { const F = modelFrame(M); return modelLines(M).map(r => [r.map(([X, Z]) => modelLL(F, X, Z))]); };
   /* Посмотреть место в 3D с его точки (v3 в PLACES): дворец — со двора, усадьба — из сухого двора. what: 'hall' — внутрь здания,
      'novel' — двор по роману (v3.novel: at — откуда, to — куда смотреть, pt — наклон, title — заголовок). */
+  const modelOf = p => { const M = MODELS.find(m => m.id === p.v3.model); return M && M.look && MODELS.find(m => m.look && m.look.of === M.look.of && inEra(m)) || M; };
   function openPlace3D(id, what) {
-    const p = PLACES.find(x => x.id === id), M = p && p.v3 && MODELS.find(m => m.id === p.v3.model);
+    const p = PLACES.find(x => x.id === id), M = p && p.v3 && modelOf(p);
     if (!M && !(p && p.v3 && p.v3.p)) return;
-    const H = what === 'hall' && M && M.hall, N = what === 'novel' && M && p.v3.novel, q = H || N || p.v3;   /* внутрь: у дверей зала, лицом к его середине */
+    const H = what === 'hall' && M && M.hall, N = what === 'novel' && M && p.v3.novel, q = H || N || (M && M.look && p.v3[M.look.era]) || p.v3;   /* внутрь: у дверей зала, лицом к его середине; у двух обликов могут быть свои виды */
     const v = M ? modelView(M, q.at[0], q.at[1], ...(q.to || [])) : {p: p.v3.p, az: p.v3.az};   /* to — куда смотреть, нет — на середину модели; без модели — точка плана и азимут */
     closeSheet();
     if (p.status === 'later') setEra('all', true);               /* просят показать именно его */
@@ -6297,6 +6337,7 @@ if (!window.L) {
     const afterPeter = new Set(MODELS.filter(M => M.later && (inEra(M) ? placed.some(m => m.M === M) : M.later <= 1739)).flatMap(M => M.hide || []));
     if (afterPeter.size) areas = areas.filter(a => !afterPeter.has(a.f.id));
     scene.userData.models = placed.map(m => m.M);              /* какие здания-модели в сцене: для ссылок на «Подробнее» */
+    scene.userData.placed = placed;
     if (hidden.size) areas = areas.filter(a => !(a.f.k === 'w' && hidden.has(a.f.id)));
     /* точка внутри здания-модели (с запасом pad, м)? У ансамбля это и его двор. */
     const inModel = (m, x, z, pad) => {
@@ -6312,7 +6353,7 @@ if (!window.L) {
     }) || null;
     /* стены построенного после Петра, внутри которых точка (по контуру line): бегунок может поставить дворец прямо на вас. Так же и двор
        по роману: дома, хлев или стол с лавками (walls шире 2 м) */
-    const laterAt = (x, z) => placed.find(m => (m.M.later && m.M.line && modelLines(m.M).some(r => inPoly(r, ...toAxes(m, x, z)))) ||
+    const laterAt = (x, z) => placed.find(m => ((m.M.later || m.M.look) && m.M.line && modelLines(m.M).some(r => inPoly(r, ...toAxes(m, x, z)))) ||
       (m.M.novel && (([X, Z]) => m.M.walls.some(r => Math.min(r[1] - r[0], r[3] - r[2]) > 2 && X > r[0] && X < r[1] && Z > r[2] && Z < r[3]))(toAxes(m, x, z)))) || null;
     scene.userData.inside = {halls, hallAt, toAxes, laterAt};
     /* Сад на берегу (bank): в сцене берег идёт прямо по краю его участка (pad) — иначе между откосом модели и водой осталась бы сухая полоса.
@@ -8764,6 +8805,16 @@ if (!window.L) {
       st.dirty = true;
     };
     if (AR) setMode(arState.mode);
+    /* Здание в двух обликах рядом (ближе 200 м, сверху — если оно в сцене): кнопка показывает другой. */
+    const looks = AR ? [] : scene.userData.placed.filter(m => m.M.look);
+    const lookCheck = () => {
+      const m = looks.find(m => BIRD || Math.hypot(st.x - m.c[0], st.z - m.c[1]) < 200), b = $('#v3dLook'), q = m && MODELS.find(M => M.look && M.look.of === m.M.look.of && M !== m.M);
+      b.hidden = !q;
+      if (!q || b.textContent === q.look.btn) return;
+      b.textContent = q.look.btn;
+      b.dataset.look = q.look.of;
+      b.dataset.v = q.look.era;
+    };
     /* Зал внутри здания: снаружи его не рисуем, внутри — рисуем. Кнопка «Внутрь …» — когда до здания ближе 60 м, внутри — «Выйти». */
     let hallNow = null;
     const hallNear = () => LIVE || BIRD ? null : halls.find(m => Math.hypot(st.x - m.c[0], st.z - m.c[1]) < 60) || null;
@@ -8813,6 +8864,7 @@ if (!window.L) {
     };
     const draw = () => {
       hallCheck();
+      lookCheck();
       if (BIRD) {
         birdCam();
       } else if (LIVE) {
@@ -10839,6 +10891,8 @@ if (!window.L) {
       setNovel(b.dataset.model, !!b.dataset.on);
     } else if (a === 'hall') {
       if (v3.ctx) v3.ctx.hall();
+    } else if (a === 'look') {
+      setLook(b.dataset.look, b.dataset.v);
     } else if (a === 'remember') {
       rememberView();
     } else if (a === 'kit') {
@@ -12237,6 +12291,7 @@ if (!window.L) {
     else if (act === 'placenovel') openPlace3D(b.dataset.place, 'novel'); /* двор по роману (novel) */
     else if (act === 'place3d') openPlace3D(b.dataset.place);          /* место со своим видом в 3D (дворец — со двора) */
     else if (act === 'placetop') openPlaceTop(b.dataset.place);
+    else if (act === 'look') setLook(b.dataset.look, b.dataset.v);     /* до пожара или после */
   });
   $('#sheetClose').addEventListener('click', closeSheet);
   $('#btnList').addEventListener('click', openList);
