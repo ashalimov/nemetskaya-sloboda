@@ -5,8 +5,15 @@
   "own": ["Mission_gate_roof"],
   "apart": {"node": "Mission_garden", "name": "Herbs", "within": [[-27.2,-16.6,17.5,29.8],[-13.4,-2.8,17.5,29.8],[-27.2,-16.6,32.2,44.5],[-13.4,-2.8,32.2,44.5]]},
   "turn": {"Mission_west": [-29.18, -18.65], "Mission_east": [24.7, -18.96]},
+  "move": [
+    {"node": "Mission_boundary", "part": [-35.4, -34.6, -25.4, 13.403], "gone": true},
+    {"node": "Mission_street", "part": [-35.4, -13.53, -25.4, -24.6], "from": [-35, -25], "to": [-56.6, -25], "copy": true},
+    {"node": "Mission_street", "part": [-3.57, 35.7, -25.4, -24.6], "from": [-3.7, -25], "to": [-56.6, -25], "along": [0, 1], "wide": 0.9834, "copy": true},
+    {"node": "Mission_boundary", "part": [-35.4, -13.962, 58.6, 59.4], "from": [-35, 59], "to": [-56.6, 13.5], "wide": 1.022, "copy": true},
+    {"node": "Mission_west", "from": [0, 0], "to": [-21.6, 0]},
+    {"node": "Mission_garden", "part": [-36, -24, -14, 14.5], "from": [0, 0], "to": [-21.6, 0]}],
   "inside": [
-    [-33.74,-24.62,-21.92,-15.38],
+    [-55.34,-46.22,-21.92,-15.38],
     [16.83,32.57,-22.05,-15.87]],
   "eye": 1.6,
   "rays": 96

@@ -8,6 +8,10 @@
      yard    "Name*" — these nodes are gathered into one, "Yard", all the others into "House"
      own     nodes that stay on their own, under their own names: what a visitor may take off (MODELS: maybe — the roof of the mission's gate)
      turn    {"node": [X, Z], …} — these nodes make half a turn round the vertical through the point (a house whose door looked at the fence)
+     move    [{node, part, from, to, along, wide, copy, gone}, …], after turn, one by one — what stands of the node within part, [X0, X1, Z0, Z1]
+             (cut along its borders; without part, all of it), is carried so that the point from, [X, Z], gets to the point to. along: where its
+             +X will look, [1, 0] by default; wide: so many times longer that way. copy: it stays in its old place as well; gone: it is taken
+             away for good. So the mission's yard got its corner on Nemetskaya street: the new fences are spans of the author's own
      inside  [[X0, X1, Z0, Z1], …] — footprints of the buildings: nobody stands there, so faces turned into them are not needed
      eye     height of a visitor's eyes above the ground, m (default 1.6)
      hall    {y, rooms: [[X0, X1, Z0, Z1], …]} — a room one may enter: y is the height of the eyes there. Faces seen only from it go to a node
@@ -64,6 +68,51 @@ const parts = [];                                                /* {node, mat, 
 parts.forEach(p => {                                             /* half a turn: the winding of the faces stays */
   const c = (R.turn || {})[p.node];
   if (c) for (let i = 0; i < p.P.length; i += 3) { p.P[i] = 2 * c[0] - p.P[i]; p.P[i + 2] = 2 * c[1] - p.P[i + 2]; }
+});
+/* a part of the model carried to another place: a fence is cut between two posts, a house or a tree goes whole */
+const cutOut = (p, r) => {                                       /* → [what is inside the rectangle, the rest]; faces across its border are cut */
+  const W = 3 + (p.U ? 2 : 0) + (p.C ? 3 : 0), at = i => [...p.P.subarray(i * 3, i * 3 + 3), ...(p.U ? p.U.subarray(i * 2, i * 2 + 2) : []), ...(p.C ? p.C.subarray(i * 3, i * 3 + 3) : [])];
+  const two = [0, 1].map(() => ({V: [], I: [], ids: new Map()}));
+  const put = (q, v) => q.V.push(...v) / W - 1, old = (q, i) => { if (!q.ids.has(i)) q.ids.set(i, put(q, at(i))); return q.ids.get(i); };
+  const fan = (q, f) => { const n = f.map(v => put(q, v)); for (let i = 2; i < n.length; i++) q.I.push(n[0], n[i - 1], n[i]); };
+  const sides = [[0, 1, r[0]], [0, -1, r[1]], [2, 1, r[2]], [2, -1, r[3]]], d = (v, [ax, s, t]) => s * (v[ax] - t);
+  for (let i = 0; i < p.I.length; i += 3) {
+    const t = [p.I[i], p.I[i + 1], p.I[i + 2]], v = t.map(at);
+    if (v.every(q => sides.every(e => d(q, e) >= 0))) { two[0].I.push(...t.map(q => old(two[0], q))); continue; }
+    if (sides.some(e => v.every(q => d(q, e) <= 0))) { two[1].I.push(...t.map(q => old(two[1], q))); continue; }
+    let f = v;
+    for (const e of sides) {
+      const a = [], b = [];
+      f.forEach((q, k) => {
+        const n = f[(k + 1) % f.length], u = d(q, e), w = d(n, e);
+        (u >= 0 ? a : b).push(q);
+        if (u * w < 0) { const m = q.map((x, c) => x + (n[c] - x) * u / (u - w)); a.push(m); b.push(m); }
+      });
+      if (b.length > 2) fan(two[1], b);
+      f = a;
+      if (f.length < 3) break;
+    }
+    if (f.length > 2) fan(two[0], f);
+  }
+  return two.map(({V, I}) => {
+    const n = V.length / W, pick = (o, w) => Float32Array.from({length: n * w}, (_, k) => V[Math.floor(k / w) * W + o + k % w]);
+    return {...p, P: pick(0, 3), U: p.U && pick(3, 2), C: p.C && pick(p.U ? 5 : 3, 3), I};
+  });
+};
+(R.move || []).forEach(m => {
+  const [ux, uz] = m.along || [1, 0], w = m.wide || 1, mine = parts.filter(p => p.node === m.node);
+  let n = 0;
+  mine.forEach(p => {
+    const [a, b] = m.part ? cutOut(p, m.part) : [{...p, P: p.P.slice()}, null], stay = m.copy ? [p] : b && b.I.length ? [b] : [];
+    n += a.I.length / 3;
+    if (!m.gone) for (let i = 0; i < a.P.length; i += 3) {
+      const x = (a.P[i] - m.from[0]) * w, z = a.P[i + 2] - m.from[1];
+      a.P[i] = m.to[0] + x * ux - z * uz;
+      a.P[i + 2] = m.to[1] + x * uz + z * ux;
+    }
+    parts.splice(parts.indexOf(p), 1, ...stay, ...(m.gone || !a.I.length ? [] : [a]));
+  });
+  if (!n) throw new Error('move: nothing of ' + m.node + ' is there: ' + JSON.stringify(m.part));
 });
 parts.forEach(p => {                                             /* long faces in pieces: the longest side in half, and again */
   const m = (R.split || {})[p.node];

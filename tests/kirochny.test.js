@@ -67,6 +67,19 @@ for (let k = 0; k < ring.length; k += 2) quarter.push([ring[k] / L.q, ring[k + 1
 const inside = ([x, y]) => quarter.reduce((s, p, i) => { const q = quarter[(i + 1) % quarter.length]; return (p[1] > y) !== (q[1] > y) && x < (q[0] - p[0]) * (y - p[1]) / (q[1] - p[1]) + p[0] ? !s : s; }, false);
 for (const m of [inn, bidloo, mission, parish]) rects(m, m.walls).flat().forEach(p => assert(inside(warp.toPlan(...toMap(...p))), `${m.id}: ${p.map(v => v.toFixed(1))} is outside the quarter`));
 
+/* 3a. the mission's yard has a corner on Nemetskaya street, 18 sazhens along it; the garden behind is narrower, beside it live the neighbours */
+const poly = quarter.map(p => warp.toMap(...p)).map(([lat, lon]) => { const e = (lon - F.c[1]) * F.kx, s = -(lat - F.c[0]) * F.kz; return [-F.uz * e + F.ux * s, -(F.ux * e + F.uz * s)]; });
+const [nw, sw] = [poly[5], poly[0]], street = z => nw[0] + (sw[0] - nw[0]) * (z - nw[1]) / (sw[1] - nw[1]);   /* the west edge of the quarter */
+const west = rects(mission, mission.walls).filter(q => Math.min(...q.map(p => p[0])) < -119).flat(), wx = Math.min(...west.map(p => p[0])), wz = west.filter(p => p[0] < -119).map(p => p[1]);
+for (const z of [-17, 21.5]) assert(wx - street(z) > 0 && wx - street(z) < 3, `the fence stands by the street: ${(wx - street(z)).toFixed(2)} m from its edge at ${z}`);
+near(Math.max(...wz) - Math.min(...wz), 18 * 2.1336, 0.6, 'the yard along Nemetskaya street');
+const [n] = mission.notch, corner = common(mission, n[1], n[2]);
+near(corner[0], -98, 0.3, "the neighbours' land beside the garden");
+near(corner[1], 21.5, 0.3, "the neighbours' land behind the front yard");
+for (const list of [mission.clear || [], mission.fenced, kostel.clear]) list.forEach(r => assert(r[0] > n[1] - 1 || r[3] <= n[2] + 0.1, "the neighbours' land is left to their houses: " + r));
+const [lo] = glb(mission.url).J.nodes.filter(q => q.name === 'Yard').map(q => glb(mission.url).J.meshes[q.mesh].primitives.map(p => glb(mission.url).J.accessors[p.attributes.POSITION].min[0]).sort((a, b) => a - b)[0]);
+near(lo, -56.73, 0.1, 'the fence in the file');
+
 /* 4. one can walk: the ways through the gates, along the lane, to the garden, the graves, the school and the parsonage */
 const walls = [inn, bidloo, mission, parish].flatMap(m => m.walls.map(r => [m.id, rects(m, [r])[0]])).concat([['kostel', kostel.line.map(p => common(kostel, ...p))], ['petr-pavel', kirha.line.map(p => common(kirha, ...p))]]);
 const segDist = (p, q, r) => { const vx = r[0] - q[0], vz = r[1] - q[1], t = Math.max(0, Math.min(1, ((p[0] - q[0]) * vx + (p[1] - q[1]) * vz) / (vx * vx + vz * vz || 1))); return Math.hypot(q[0] + vx * t - p[0], q[1] + vz * t - p[1]); };
@@ -75,7 +88,8 @@ const WAYS = {
   'the mission gate and the church': [[-70.56, -39], [-70.56, -6], [-87.8, -6], [-87.8, 5.7]],
   'the garden and the graves': [[-87.8, 5.7], [-87.8, 20.5], [-65, 20.5], [-65, 53.5], [-43, 53.5]],
   'the arbour between the beds': [[-65, 39], [-92.2, 39.1]],
-  'the doors of the mission houses': [[-70, -5], [-91, -5], [-92.2, -5.2]],
+  'the doors of the mission houses': [[-70, -5], [-112, -5], [-113.8, -5.2]],
+  'the front yard to the street': [[-87.8, 5.7], [-105, 5], [-105, 18], [-118, 18]],
   'the gate of the Lutheran church': [[115, -31], [115, -5], [112, -5], [112, 8]],
   'from the square': [[171, 10], [156, 10]],
   'the school and the parsonage': [[112, 8], [112, 21], [121, 21], [121, 26], [134, 26], [121, 26], [121, 44]],
