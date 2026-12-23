@@ -1,0 +1,303 @@
+/* Lighter copy of a 3D model (.glb, glTF 2.0) for the site, before tools/glb_web.py: the same look with a fraction of the triangles.
+   The hospital models are put together from thousands of boxes: every log, sash bar and picket has six sides, and most of those sides touch
+   something else or look into rooms nobody enters on the site.
+
+   Usage: node tools/glb_light.js source.glb out.glb recipe.json
+   The recipe (docs/gospital/legche-1707.json and legche-1730.json):
+     drop    nodes to leave out, at any depth; "Name*" is a prefix (furnished rooms behind closed doors, trees the site plants itself)
+     yard    "Name*" — these nodes are gathered into one, "Yard", all the others into "House"
+     inside  [[X0, X1, Z0, Z1], …] — footprints of the buildings: nobody stands there, so faces turned into them are not needed
+     eye     height of a visitor's eyes above the ground, m (default 1.6)
+     hall    {y, rooms: [[X0, X1, Z0, Z1], …]} — a room one may enter: y is the height of the eyes there. Faces seen only from it go to a node
+             of their own, "Hall", which the site draws only for those who are inside (MODELS: hall.nodes)
+     glass   material of the window panes. From outside they become dark one-sided panes (material "pane"), from inside there is no glass
+             at all: the yard is seen through the window, and the rooms behind other windows need not exist
+     doors   [[[x, y, z], [x, y, z], [x, y, z], [x, y, z]], …] — open doorways closed from outside with a dark sheet (counter-clockwise as seen
+             by the one outside): inside it is dark, from the hall one looks out
+     apart   {node, name} — what has no picture in this node (the plants of the herb beds) becomes a node of its own: the site hides it for those
+             who come close and plants its own herbs there (MODELS: beds)
+     split   {"node": m} — faces of that node longer than m metres are cut into pieces: a sheet of sand has to follow the slope of the yard
+     rays    how many directions are tried for every face (default 64 on each side, and as many again towards those in the hall)
+     gap     big faces nobody seems to see get so many directions more for every square metre (default 4000, at most 12000 a face): the boards behind
+             a log wall show only in the seams between the logs, a centimetre wide, but without them the sky shines through the house
+
+   A face stays when at least one ray from it reaches an eye: above the ground outside the footprints, in the hall, or far away in the sky.
+   Colours go into the vertices: materials that differ only in colour become one, so 40 draw calls turn into 15.
+   Nodes with transforms of their own are not supported: these models have none. */
+'use strict';
+const fs = require('fs');
+const [src, dst, rec] = process.argv.slice(2);
+if (!rec) { console.error('Usage: node tools/glb_light.js source.glb out.glb recipe.json'); process.exit(1); }
+const R = JSON.parse(fs.readFileSync(rec, 'utf8')), t0 = Date.now();
+
+/* ---------- read ---------- */
+const buf = fs.readFileSync(src);
+if (buf.readUInt32LE(0) !== 0x46546C67) throw new Error(src + ': not a .glb');
+const jl = buf.readUInt32LE(12), J = JSON.parse(buf.subarray(20, 20 + jl).toString('utf8')), bin = buf.subarray(20 + jl + 8);
+const TYPES = {5121: [Uint8Array, 1], 5123: [Uint16Array, 2], 5125: [Uint32Array, 4], 5126: [Float32Array, 4]}, SIZE = {SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4};
+const read = i => {
+  const a = J.accessors[i], v = J.bufferViews[a.bufferView], [A, el] = TYPES[a.componentType], n = a.count * SIZE[a.type], o = (v.byteOffset || 0) + (a.byteOffset || 0);
+  if (v.byteStride && v.byteStride !== el * SIZE[a.type]) throw new Error('interleaved data are not supported');
+  return new A(bin.buffer.slice(bin.byteOffset + o, bin.byteOffset + o + n * el));
+};
+const like = (name, d) => !!d && (d.endsWith('*') ? name.startsWith(d.slice(0, -1)) : name === d), gone = name => (R.drop || []).some(d => like(name, d));
+const parts = [];                                                /* {node, mat, P, U, I} — primitives that stay */
+(function walk(list) {
+  list.forEach(i => {
+    const n = J.nodes[i];
+    if (gone(n.name || '')) return;
+    if (n.matrix || n.translation || n.rotation || n.scale) throw new Error('node ' + n.name + ' has a transform: not supported');
+    if (n.mesh !== undefined) J.meshes[n.mesh].primitives.forEach(p => parts.push({node: n.name, mat: p.material, P: read(p.attributes.POSITION),
+      U: p.attributes.TEXCOORD_0 === undefined ? null : read(p.attributes.TEXCOORD_0), I: read(p.indices)}));
+    walk(n.children || []);
+  });
+})(J.scenes[J.scene || 0].nodes);
+parts.forEach(p => {                                             /* long faces in pieces: the longest side in half, and again */
+  const m = (R.split || {})[p.node];
+  if (!m) return;
+  const P = [...p.P], U = p.U && [...p.U], I = [];
+  const mid = (a, b) => { for (let d = 0; d < 3; d++) P.push((P[a * 3 + d] + P[b * 3 + d]) / 2); if (U) U.push((U[a * 2] + U[b * 2]) / 2, (U[a * 2 + 1] + U[b * 2 + 1]) / 2); return P.length / 3 - 1; };
+  const len = (a, b) => Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2]);
+  const cut = (a, b, c) => {
+    const l = [len(a, b), len(b, c), len(c, a)], k = l.indexOf(Math.max(...l));
+    if (l[k] <= m) { I.push(a, b, c); return; }
+    if (k === 0) { const q = mid(a, b); cut(a, q, c); cut(q, b, c); } else if (k === 1) { const q = mid(b, c); cut(a, b, q); cut(a, q, c); } else { const q = mid(c, a); cut(a, b, q); cut(q, b, c); }
+  };
+  for (let i = 0; i < p.I.length; i += 3) cut(p.I[i], p.I[i + 1], p.I[i + 2]);
+  p.P = new Float32Array(P);
+  p.U = U && new Float32Array(U);
+  p.I = I;
+});
+const matName = i => J.materials[i].name || '', GLASS = p => R.glass && matName(p.mat) === R.glass;
+
+/* doorways: dark sheets, seen from outside only */
+const DARK = {name: 'doorway', pbrMetallicRoughness: {baseColorFactor: [0.02, 0.015, 0.011, 1], metallicFactor: 0, roughnessFactor: 1}};
+if ((R.doors || []).length) {
+  J.materials.push(DARK);
+  R.doors.forEach(q => parts.push({node: 'Doorways', mat: J.materials.length - 1, P: new Float32Array(q.flat()), U: null, I: new Uint16Array([0, 1, 2, 0, 2, 3]), always: true}));
+}
+
+/* ---------- triangles and faces: a face is what shares vertices ---------- */
+const nTri = parts.reduce((n, p) => n + p.I.length / 3, 0), T = new Float64Array(nTri * 9), faceOf = new Int32Array(nTri), faces = [];
+let k = 0;
+parts.forEach((p, pi) => {
+  const up = Int32Array.from({length: p.P.length / 3}, (_, i) => i), root = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  for (let i = 0; i < p.I.length; i += 3) { up[root(p.I[i + 1])] = root(p.I[i]); up[root(p.I[i + 2])] = root(p.I[i]); }
+  const ids = new Map();
+  for (let i = 0; i < p.I.length; i += 3, k++) {
+    for (let c = 0; c < 3; c++) for (let d = 0; d < 3; d++) T[k * 9 + c * 3 + d] = p.P[p.I[i + c] * 3 + d];
+    const r = root(p.I[i]);
+    if (!ids.has(r)) { ids.set(r, faces.length); faces.push({part: pi, tris: [], out: false, hall: false}); }
+    faceOf[k] = ids.get(r);
+    faces[faceOf[k]].tris.push(k);
+  }
+});
+
+/* ---------- a tree of boxes over all triangles ---------- */
+const order = Uint32Array.from({length: nTri}, (_, i) => i), cen = new Float64Array(nTri * 3), lo = new Float64Array(nTri * 3), hi = new Float64Array(nTri * 3);
+for (let i = 0; i < nTri; i++) for (let d = 0; d < 3; d++) {
+  const a = T[i * 9 + d], b = T[i * 9 + 3 + d], c = T[i * 9 + 6 + d];
+  lo[i * 3 + d] = Math.min(a, b, c) - 1e-6; hi[i * 3 + d] = Math.max(a, b, c) + 1e-6; cen[i * 3 + d] = (lo[i * 3 + d] + hi[i * 3 + d]) / 2;
+}
+const box = new Float64Array(nTri * 2 * 6 + 12), kid = new Int32Array(nTri * 2 + 2), from = new Int32Array(nTri * 2 + 2), num = new Int32Array(nTri * 2 + 2);
+let nBox = 0;
+const build = (a, b) => {
+  const id = nBox++, B = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], C = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (let i = a; i < b; i++) for (let d = 0; d < 3; d++) {
+    const t = order[i] * 3 + d;
+    B[d] = Math.min(B[d], lo[t]); B[d + 3] = Math.max(B[d + 3], hi[t]); C[d] = Math.min(C[d], cen[t]); C[d + 3] = Math.max(C[d + 3], cen[t]);
+  }
+  box.set(B, id * 6);
+  const ax = [0, 1, 2].sort((p, q) => (C[q + 3] - C[q]) - (C[p + 3] - C[p]))[0];
+  if (b - a <= 4 || C[ax + 3] - C[ax] < 1e-9) { from[id] = a; num[id] = b - a; return id; }
+  const s = order.subarray(a, b).sort((p, q) => cen[p * 3 + ax] - cen[q * 3 + ax]), m = a + (s.length >> 1);
+  build(a, m);
+  kid[id] = build(m, b);                                         /* the first child is id + 1 */
+  return id;
+};
+build(0, nTri);
+/* does anything stand in the way before tMax? */
+const stack = new Int32Array(128);
+const blocked = (ox, oy, oz, dx, dy, dz, tMax) => {
+  const ix = 1 / dx, iy = 1 / dy, iz = 1 / dz;
+  let n = 0;
+  stack[n++] = 0;
+  while (n) {
+    const id = stack[--n], b = id * 6;
+    const x0 = (box[b] - ox) * ix, x1 = (box[b + 3] - ox) * ix, y0 = (box[b + 1] - oy) * iy, y1 = (box[b + 4] - oy) * iy, z0 = (box[b + 2] - oz) * iz, z1 = (box[b + 5] - oz) * iz;
+    const near = Math.max(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), 0), far = Math.min(Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), tMax);
+    if (!(near <= far)) continue;
+    if (!num[id]) { stack[n++] = kid[id]; stack[n++] = id + 1; continue; }
+    for (let i = from[id]; i < from[id] + num[id]; i++) {
+      const t = order[i] * 9, ax = T[t], ay = T[t + 1], az = T[t + 2], e1x = T[t + 3] - ax, e1y = T[t + 4] - ay, e1z = T[t + 5] - az, e2x = T[t + 6] - ax, e2y = T[t + 7] - ay, e2z = T[t + 8] - az;
+      const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x, det = e1x * px + e1y * py + e1z * pz;
+      if (Math.abs(det) < 1e-12) continue;
+      const f = 1 / det, sx = ox - ax, sy = oy - ay, sz = oz - az, u = f * (sx * px + sy * py + sz * pz);
+      if (u < 0 || u > 1) continue;
+      const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x, v = f * (dx * qx + dy * qy + dz * qz);
+      if (v < 0 || u + v > 1) continue;
+      const q = f * (e2x * qx + e2y * qy + e2z * qz);
+      if (q > 1e-7 && q < tMax) return true;
+    }
+  }
+  return false;
+};
+
+/* ---------- who can see a face ---------- */
+let seed = 1739;
+const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, seed | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const EYE = R.eye || 1.6, IN = R.inside || [], RAYS = R.rays || 64, H = R.hall, within = (L, x, z) => L.some(r => x > r[0] && x < r[1] && z > r[2] && z < r[3]);
+const normalOf = t => {
+  const a = t * 9, ux = T[a + 3] - T[a], uy = T[a + 4] - T[a + 1], uz = T[a + 5] - T[a + 2], vx = T[a + 6] - T[a], vy = T[a + 7] - T[a + 1], vz = T[a + 8] - T[a + 2];
+  return [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+};
+const GAP = R.gap ?? 4000, more = {faces: 0, found: 0};
+faces.forEach(f => {
+  if (parts[f.part].always) { f.out = true; return; }
+  const N = f.tris.map(normalOf), A = N.map(n => Math.hypot(...n)), sum = A.reduce((a, b) => a + b, 0);
+  if (!(sum > 1e-10)) { f.none = true; return; }
+  const look = i => {
+    let w = rnd() * sum, j = 0;
+    while (j < A.length - 1 && w > A[j]) w -= A[j++];
+    if (!A[j]) return;
+    const s = i % 2 ? -1 : 1, nx = N[j][0] / A[j] * s, ny = N[j][1] / A[j] * s, nz = N[j][2] / A[j] * s, t = f.tris[j] * 9;
+    let a = rnd(), b = rnd();
+    if (a + b > 1) { a = 1 - a; b = 1 - b; }
+    const c = 1 - a - b, ox = T[t] * c + T[t + 3] * a + T[t + 6] * b + nx * 0.001, oy = T[t + 1] * c + T[t + 4] * a + T[t + 7] * b + ny * 0.001, oz = T[t + 2] * c + T[t + 5] * a + T[t + 8] * b + nz * 0.001;
+    const u = rnd() * 2 - 1, ph = rnd() * Math.PI * 2, q = Math.sqrt(1 - u * u);
+    let dx = q * Math.cos(ph), dy = u, dz = q * Math.sin(ph);
+    if (dx * nx + dy * ny + dz * nz < 0) { dx = -dx; dy = -dy; dz = -dz; }
+    if (H && !f.hall) {
+      const e = (H.y - oy) / dy;
+      if (e > 0 && e < 200 && within(H.rooms, ox + dx * e, oz + dz * e) && !blocked(ox, oy, oz, dx, dy, dz, e)) f.hall = true;
+    }
+    if (!f.out) {
+      const e = (EYE - oy) / dy, meet = e > 0 && !within(IN, ox + dx * e, oz + dz * e);
+      if (meet ? !blocked(ox, oy, oz, dx, dy, dz, e) : dy > 0 && !blocked(ox, oy, oz, dx, dy, dz, 1e5)) f.out = true;
+    }
+  };
+  for (let i = 0; i < RAYS * 2 && !(f.out && (f.hall || !H)); i++) look(i);
+  if (!f.out && !f.hall && sum / 2 > 0.06) {                     /* seen only through a gap? (what the hall shows stays in the hall) */
+    const n = Math.min(12000, Math.round(sum / 2 * GAP));
+    more.faces++;
+    for (let i = 0; i < n && !f.out; i++) look(i);
+    if (f.out) more.found++;
+  }
+  /* the hall once more, from the other end: can the face see somebody standing there? Rays at random hardly ever find the way through a doorway */
+  if (H && !f.hall) for (let i = 0; i < RAYS * 2; i++) {
+    let w = rnd() * sum, j = 0;
+    while (j < A.length - 1 && w > A[j]) w -= A[j++];
+    const t = f.tris[j] * 9, r = H.rooms[i % 4 ? 0 : i / 4 % H.rooms.length];
+    let a = rnd(), b = rnd();
+    if (a + b > 1) { a = 1 - a; b = 1 - b; }
+    const c = 1 - a - b, ox = T[t] * c + T[t + 3] * a + T[t + 6] * b, oy = T[t + 1] * c + T[t + 4] * a + T[t + 7] * b, oz = T[t + 2] * c + T[t + 5] * a + T[t + 8] * b;
+    const dx = r[0] + (r[1] - r[0]) * rnd() - ox, dy = H.y - oy, dz = r[2] + (r[3] - r[2]) * rnd() - oz, l = Math.hypot(dx, dy, dz), k = 0.001 / l;
+    if (!blocked(ox + dx * k, oy + dy * k, oz + dz * k, dx / l, dy / l, dz / l, l - 0.002)) { f.hall = true; break; }
+  }
+});
+
+/* ---------- materials: colour to the vertices, one material for all that differ only in colour ---------- */
+const keyOf = i => {
+  const m = J.materials[i], b = m.pbrMetallicRoughness || {};
+  return JSON.stringify([b.baseColorTexture ? b.baseColorTexture.index : -1, b.metallicFactor ?? 1, b.roughnessFactor ?? 1, m.emissiveFactor || 0, m.alphaMode || 0, !!m.doubleSided]);
+};
+const picName = i => { const b = J.materials[i].pbrMetallicRoughness || {}; return b.baseColorTexture ? J.images[J.textures[b.baseColorTexture.index].source].name : 'plain'; };
+const out = new Map();                                           /* node|material → pieces */
+const count = {out: 0, hall: 0, none: 0}, was = nTri;
+const used = new Map();                                          /* key → set of source materials */
+const take = (node, mi, key, p, tris) => {
+  const id = node + '|' + key;
+  if (!out.has(id)) out.set(id, {node, key, list: []});
+  out.get(id).list.push({p, mi, tris});
+  if (!used.has(key)) used.set(key, new Set());
+  used.get(key).add(mi);
+};
+let base = 0;
+parts.forEach((p, pi) => {
+  const n = p.I.length / 3, A = [], B = [];
+  for (let i = 0; i < n; i++) {
+    const f = faces[faceOf[base + i]];
+    if (f.out) A.push(i); else if (f.hall && !GLASS(p)) B.push(i);
+  }
+  base += n;
+  const key = GLASS(p) ? 'glass' : matName(p.mat) === 'doorway' ? 'doorway' : keyOf(p.mat);
+  const own = R.apart && p.node === R.apart.node && picName(p.mat) === 'plain';
+  if (A.length) take(own ? R.apart.name : like(p.node, R.yard) ? 'Yard' : 'House', p.mat, key, p, A);
+  if (B.length) take('Hall', p.mat, key, p, B);
+  count.out += A.length; count.hall += B.length; count.none += n - A.length - B.length;
+});
+
+/* ---------- write ---------- */
+const chunks = [], views = [], accs = [];
+let off = 0;
+const view = (ta, extra) => {
+  const b = Buffer.from(ta.buffer, ta.byteOffset, ta.byteLength), pad = (4 - b.length % 4) % 4;
+  views.push(Object.assign({buffer: 0, byteOffset: off, byteLength: b.length}, extra));
+  chunks.push(b, Buffer.alloc(pad));
+  off += b.length + pad;
+  return views.length - 1;
+};
+const mats = [], texs = [], imgs = [], matAt = new Map(), texAt = new Map(), names = new Set();
+const texOf = i => {
+  if (texAt.has(i)) return texAt.get(i);
+  const im = J.images[J.textures[i].source], v = J.bufferViews[im.bufferView];
+  imgs.push({name: im.name, mimeType: im.mimeType, bufferView: view(new Uint8Array(bin.subarray(v.byteOffset || 0, (v.byteOffset || 0) + v.byteLength)))});
+  texs.push({source: imgs.length - 1});
+  texAt.set(i, texs.length - 1);
+  return texs.length - 1;
+};
+const matOf = key => {
+  if (matAt.has(key)) return matAt.get(key);
+  const list = [...used.get(key)], m = JSON.parse(JSON.stringify(J.materials[list[0]])), b = m.pbrMetallicRoughness;
+  let name = list.length === 1 ? m.name : picName(list[0]);
+  if (key === 'glass') { name = 'pane'; delete m.alphaMode; m.doubleSided = false; Object.assign(b, {baseColorFactor: [0.034, 0.063, 0.089, 1], metallicFactor: 0, roughnessFactor: 0.2}); delete b.baseColorTexture; }
+  while (names.has(name)) name += ' 2';
+  names.add(name);
+  m.name = name;
+  if (key !== 'glass' && key !== 'doorway') b.baseColorFactor = [1, 1, 1, 1];
+  if (b.baseColorTexture) b.baseColorTexture = {index: texOf(b.baseColorTexture.index)};
+  mats.push(m);
+  matAt.set(key, mats.length - 1);
+  return mats.length - 1;
+};
+const meshes = new Map();
+[...out.values()].forEach(g => {
+  const plainColour = g.key === 'glass' || g.key === 'doorway', P = [], U = [], C = [], I = [], hasU = !!g.list[0].p.U && g.key !== 'glass';
+  g.list.forEach(({p, mi, tris}) => {
+    const at = new Map(), c = ((J.materials[mi].pbrMetallicRoughness || {}).baseColorFactor || [1, 1, 1, 1]).map(v => Math.round(Math.min(1, v) * 65535));
+    tris.forEach(t => {
+      for (let q = 0; q < 3; q++) {
+        const v = p.I[t * 3 + q];
+        if (!at.has(v)) {
+          at.set(v, P.length / 3);
+          for (let d = 0; d < 3; d++) P.push(Math.round(p.P[v * 3 + d] * 1024) / 1024);
+          if (hasU) U.push(Math.round(p.U[v * 2] * 2048) / 2048, Math.round(p.U[v * 2 + 1] * 2048) / 2048);
+          C.push(c[0], c[1], c[2], 0);
+        }
+        I.push(at.get(v));
+      }
+    });
+  });
+  const n = P.length / 3, mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < P.length; i++) { mn[i % 3] = Math.min(mn[i % 3], P[i]); mx[i % 3] = Math.max(mx[i % 3], P[i]); }
+  const attributes = {POSITION: accs.push({bufferView: view(new Float32Array(P)), componentType: 5126, count: n, type: 'VEC3', min: mn, max: mx}) - 1};
+  if (hasU) attributes.TEXCOORD_0 = accs.push({bufferView: view(new Float32Array(U)), componentType: 5126, count: n, type: 'VEC2'}) - 1;
+  if (!plainColour) attributes.COLOR_0 = accs.push({bufferView: view(new Uint16Array(C), {byteStride: 8}), componentType: 5123, normalized: true, count: n, type: 'VEC3'}) - 1;
+  const big = n > 65535, indices = accs.push({bufferView: view(big ? new Uint32Array(I) : new Uint16Array(I)), componentType: big ? 5125 : 5123, count: I.length, type: 'SCALAR'}) - 1;
+  if (!meshes.has(g.node)) meshes.set(g.node, []);
+  meshes.get(g.node).push({attributes, indices, material: matOf(g.key)});
+});
+const D = {asset: Object.assign({}, J.asset, {generator: (J.asset.generator || '') + ' · tools/glb_light.js'}), scene: 0, scenes: [{nodes: [...meshes.keys()].map((_, i) => i)}],
+  nodes: [...meshes.keys()].map((name, i) => ({name, mesh: i})), meshes: [...meshes].map(([name, primitives]) => ({name, primitives})),
+  materials: mats, textures: texs, images: imgs, accessors: accs, bufferViews: views, buffers: [{byteLength: off}]};
+['textures', 'images'].forEach(q => { if (!D[q].length) delete D[q]; });
+let js = Buffer.from(JSON.stringify(D));
+js = Buffer.concat([js, Buffer.alloc((4 - js.length % 4) % 4, 0x20)]);
+const head = Buffer.alloc(20), mid = Buffer.alloc(8);
+head.write('glTF', 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(28 + js.length + off, 8); head.writeUInt32LE(js.length, 12); head.write('JSON', 16);
+mid.writeUInt32LE(off, 0); mid.write('BIN\0', 4);
+fs.writeFileSync(dst, Buffer.concat([head, js, mid, ...chunks]));
+const all = J.meshes.reduce((n, m) => n + m.primitives.reduce((a, p) => a + J.accessors[p.indices].count / 3, 0), 0);
+console.log(`${dst}: ${all} triangles in the file, ${was} left after drop, ${count.out} seen from outside, ${count.hall} only from the hall, ${count.none} hidden, ${more.found} of ${more.faces} big faces found in gaps; ` +
+  `${mats.length} materials, ${D.meshes.reduce((n, m) => n + m.primitives.length, 0)} draw calls; ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+D.meshes.forEach(m => console.log('  ' + m.name + ': ' + m.primitives.map(p => mats[p.material].name + ' ' + accs[p.indices].count / 3).join(', ')));
