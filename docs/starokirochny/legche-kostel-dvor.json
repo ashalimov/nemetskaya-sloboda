@@ -1,0 +1,13 @@
+{
+  "source": "kostel-yard.glb",
+  "drop": ["Mission_paths"],
+  "yard": "*",
+  "own": ["Mission_gate_roof"],
+  "apart": {"node": "Mission_garden", "name": "Herbs", "within": [[-27.2,-16.6,17.5,29.8],[-13.4,-2.8,17.5,29.8],[-27.2,-16.6,32.2,44.5],[-13.4,-2.8,32.2,44.5]]},
+  "turn": {"Mission_west": [-29.18, -18.65], "Mission_east": [24.7, -18.96]},
+  "inside": [
+    [-33.74,-24.62,-21.92,-15.38],
+    [16.83,32.57,-22.05,-15.87]],
+  "eye": 1.6,
+  "rays": 96
+}

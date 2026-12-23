@@ -3,9 +3,11 @@
    something else or look into rooms nobody enters on the site.
 
    Usage: node tools/glb_light.js source.glb out.glb recipe.json
-   The recipe (docs/gospital/legche-1707.json and legche-1730.json):
+   The recipe (docs/gospital/legche-1707.json, docs/starokirochny/legche-kostel-dvor.json):
      drop    nodes to leave out, at any depth; "Name*" is a prefix (furnished rooms behind closed doors, trees the site plants itself)
      yard    "Name*" — these nodes are gathered into one, "Yard", all the others into "House"
+     own     nodes that stay on their own, under their own names: what a visitor may take off (MODELS: maybe — the roof of the mission's gate)
+     turn    {"node": [X, Z], …} — these nodes make half a turn round the vertical through the point (a house whose door looked at the fence)
      inside  [[X0, X1, Z0, Z1], …] — footprints of the buildings: nobody stands there, so faces turned into them are not needed
      eye     height of a visitor's eyes above the ground, m (default 1.6)
      hall    {y, rooms: [[X0, X1, Z0, Z1], …]} — a room one may enter: y is the height of the eyes there. Faces seen only from it go to a node
@@ -15,14 +17,15 @@
      doors   [[[x, y, z], [x, y, z], [x, y, z], [x, y, z]], …] — open doorways closed from outside with a dark sheet (counter-clockwise as seen
              by the one outside): inside it is dark, from the hall one looks out
      apart   {node, name} — what has no picture in this node (the plants of the herb beds) becomes a node of its own: the site hides it for those
-             who come close and plants its own herbs there (MODELS: beds)
+             who come close and plants its own herbs there (MODELS: beds). within: [[X0, X1, Z0, Z1], …] — only what stands in these beds
      split   {"node": m} — faces of that node longer than m metres are cut into pieces: a sheet of sand has to follow the slope of the yard
      rays    how many directions are tried for every face (default 64 on each side, and as many again towards those in the hall)
      gap     big faces nobody seems to see get so many directions more for every square metre (default 4000, at most 12000 a face): the boards behind
              a log wall show only in the seams between the logs, a centimetre wide, but without them the sky shines through the house
 
    A face stays when at least one ray from it reaches an eye: above the ground outside the footprints, in the hall, or far away in the sky.
-   Colours go into the vertices: materials that differ only in colour become one, so 40 draw calls turn into 15.
+   Colours go into the vertices: materials that differ only in colour become one, so 40 draw calls turn into 15; colours the vertices already
+   have are kept. Leaves cut out by transparency (alphaMode MASK) all stay and hide nothing: one sees through them.
    Nodes with transforms of their own are not supported: these models have none. */
 'use strict';
 const fs = require('fs');
@@ -40,6 +43,11 @@ const read = i => {
   if (v.byteStride && v.byteStride !== el * SIZE[a.type]) throw new Error('interleaved data are not supported');
   return new A(bin.buffer.slice(bin.byteOffset + o, bin.byteOffset + o + n * el));
 };
+const colours = i => {                                           /* colours of the vertices, 0…1, three numbers each */
+  if (i === undefined) return null;
+  const a = J.accessors[i], c = read(i), w = SIZE[a.type], k = a.normalized ? 1 / (a.componentType === 5121 ? 255 : 65535) : 1;
+  return Float32Array.from({length: a.count * 3}, (_, q) => c[Math.floor(q / 3) * w + q % 3] * k);
+};
 const like = (name, d) => !!d && (d.endsWith('*') ? name.startsWith(d.slice(0, -1)) : name === d), gone = name => (R.drop || []).some(d => like(name, d));
 const parts = [];                                                /* {node, mat, P, U, I} — primitives that stay */
 (function walk(list) {
@@ -48,13 +56,19 @@ const parts = [];                                                /* {node, mat, 
     if (gone(n.name || '')) return;
     if (n.matrix || n.translation || n.rotation || n.scale) throw new Error('node ' + n.name + ' has a transform: not supported');
     if (n.mesh !== undefined) J.meshes[n.mesh].primitives.forEach(p => parts.push({node: n.name, mat: p.material, P: read(p.attributes.POSITION),
-      U: p.attributes.TEXCOORD_0 === undefined ? null : read(p.attributes.TEXCOORD_0), I: read(p.indices)}));
+      U: p.attributes.TEXCOORD_0 === undefined ? null : read(p.attributes.TEXCOORD_0), C: colours(p.attributes.COLOR_0), I: read(p.indices),
+      always: J.materials[p.material].alphaMode === 'MASK'}));
     walk(n.children || []);
   });
 })(J.scenes[J.scene || 0].nodes);
+parts.forEach(p => {                                             /* half a turn: the winding of the faces stays */
+  const c = (R.turn || {})[p.node];
+  if (c) for (let i = 0; i < p.P.length; i += 3) { p.P[i] = 2 * c[0] - p.P[i]; p.P[i + 2] = 2 * c[1] - p.P[i + 2]; }
+});
 parts.forEach(p => {                                             /* long faces in pieces: the longest side in half, and again */
   const m = (R.split || {})[p.node];
   if (!m) return;
+  if (p.C) throw new Error('split: node ' + p.node + ' has colours in its vertices: not supported');
   const P = [...p.P], U = p.U && [...p.U], I = [];
   const mid = (a, b) => { for (let d = 0; d < 3; d++) P.push((P[a * 3 + d] + P[b * 3 + d]) / 2); if (U) U.push((U[a * 2] + U[b * 2]) / 2, (U[a * 2 + 1] + U[b * 2 + 1]) / 2); return P.length / 3 - 1; };
   const len = (a, b) => Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2]);
@@ -78,7 +92,7 @@ if ((R.doors || []).length) {
 }
 
 /* ---------- triangles and faces: a face is what shares vertices ---------- */
-const nTri = parts.reduce((n, p) => n + p.I.length / 3, 0), T = new Float64Array(nTri * 9), faceOf = new Int32Array(nTri), faces = [];
+const nTri = parts.reduce((n, p) => n + p.I.length / 3, 0), T = new Float64Array(nTri * 9), faceOf = new Int32Array(nTri), thin = new Uint8Array(nTri), faces = [];
 let k = 0;
 parts.forEach((p, pi) => {
   const up = Int32Array.from({length: p.P.length / 3}, (_, i) => i), root = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
@@ -89,6 +103,7 @@ parts.forEach((p, pi) => {
     const r = root(p.I[i]);
     if (!ids.has(r)) { ids.set(r, faces.length); faces.push({part: pi, tris: [], out: false, hall: false}); }
     faceOf[k] = ids.get(r);
+    thin[k] = J.materials[p.mat].alphaMode === 'MASK' ? 1 : 0;
     faces[faceOf[k]].tris.push(k);
   }
 });
@@ -129,6 +144,7 @@ const blocked = (ox, oy, oz, dx, dy, dz, tMax) => {
     if (!(near <= far)) continue;
     if (!num[id]) { stack[n++] = kid[id]; stack[n++] = id + 1; continue; }
     for (let i = from[id]; i < from[id] + num[id]; i++) {
+      if (thin[order[i]]) continue;                              /* leaves: the light goes through */
       const t = order[i] * 9, ax = T[t], ay = T[t + 1], az = T[t + 2], e1x = T[t + 3] - ax, e1y = T[t + 4] - ay, e1z = T[t + 5] - az, e2x = T[t + 6] - ax, e2y = T[t + 7] - ay, e2z = T[t + 8] - az;
       const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x, det = e1x * px + e1y * py + e1z * pz;
       if (Math.abs(det) < 1e-12) continue;
@@ -221,8 +237,11 @@ parts.forEach((p, pi) => {
   }
   base += n;
   const key = GLASS(p) ? 'glass' : matName(p.mat) === 'doorway' ? 'doorway' : keyOf(p.mat);
-  const own = R.apart && p.node === R.apart.node && picName(p.mat) === 'plain';
-  if (A.length) take(own ? R.apart.name : like(p.node, R.yard) ? 'Yard' : 'House', p.mat, key, p, A);
+  const own = R.apart && p.node === R.apart.node && picName(p.mat) === 'plain', W = own && R.apart.within;
+  const bed = t => W.some(r => [0, 1, 2].every(q => { const v = p.I[t * 3 + q] * 3; return p.P[v] > r[0] && p.P[v] < r[1] && p.P[v + 2] > r[2] && p.P[v + 2] < r[3]; }));
+  const H = W ? A.filter(bed) : own ? A : [], rest = W ? A.filter(t => !bed(t)) : own ? [] : A;
+  if (H.length) take(R.apart.name, p.mat, key, p, H);
+  if (rest.length) take((R.own || []).includes(p.node) ? p.node : like(p.node, R.yard) ? 'Yard' : 'House', p.mat, key, p, rest);
   if (B.length) take('Hall', p.mat, key, p, B);
   count.out += A.length; count.hall += B.length; count.none += n - A.length - B.length;
 });
@@ -272,7 +291,7 @@ const meshes = new Map();
           at.set(v, P.length / 3);
           for (let d = 0; d < 3; d++) P.push(Math.round(p.P[v * 3 + d] * 1024) / 1024);
           if (hasU) U.push(Math.round(p.U[v * 2] * 2048) / 2048, Math.round(p.U[v * 2 + 1] * 2048) / 2048);
-          C.push(c[0], c[1], c[2], 0);
+          C.push(...(p.C ? [0, 1, 2].map(d => Math.round(Math.min(1, p.C[v * 3 + d]) * c[d])) : c.slice(0, 3)), 0);
         }
         I.push(at.get(v));
       }
