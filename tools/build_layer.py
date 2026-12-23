@@ -213,7 +213,8 @@ old = json.load(open(sys.argv[2], encoding='utf-8')) if os.path.exists(sys.argv[
 keep = [f for f in old.get('f', []) if not str(f[0]).startswith('a')]   # hand-made areas (u…), streets and notes survive a rebuild
 out = {'v': 2, 'img': 'plan1739-basmanny.jpg', 'box': [U0, V0, U1, V1], 'q': 2,
        'f': [['a%d' % i] + f for i, f in enumerate(feats)] + keep, 's': old.get('s', [])}
-if proj: out['proj'] = ['a%d' % n for n in sorted(proj)]
+byhand = [i for i in old.get('proj', []) if any(str(f[0]) == i for f in keep)]                  # redrawn by hand, still drawn by project
+if proj or byhand: out['proj'] = ['a%d' % n for n in sorted(proj)] + byhand
 notes = {}
 for (u, v), text in AREA_NOTES:
     for i, f in enumerate(feats):

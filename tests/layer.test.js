@@ -51,7 +51,8 @@ test('projected parts (Sytin): listed areas exist; the Basmannye rows and yard-g
   for (const id of proj) assert(d.f.some(f => String(f[0]) === id), 'proj for a missing area ' + id);
   const cases = [
     [489.5, 495.5, true, 'ряд домов по Новой Басманной'],
-    [847.5, 423.5, true, 'ряд у Разгуляя'],
+    [831.5, 425.5, true, 'ряд у Разгуляя'],
+    [845.5, 463.5, true, 'ряд через улицу от него'],
     [570.5, 578.5, true, 'дворы-сады внутри треугольника Басманных'],
     [724.5, 407.5, true, 'дворы-сады за северным рядом Новой Басманной'],
     [890.5, 402.5, true, 'ряд по Спартаковской'],
@@ -114,10 +115,11 @@ test('the two times: marks are known and point to existing things; the Slobodsko
   for (const [x, y, p, a, what] of cases) assert.deepStrictEqual([at(x, y, 'peter'), at(x, y, 'all')], [p, a], what);
 });
 
-test('the Palace bridge: wooden at Peter\'s time, stone with five arches later, on the same two ends', () => {
-  const w = d.br.find(b => b[0] === 'bdvorcovy'), s = d.br.find(b => b[0] === 'bdvorcovy18');
-  assert.deepStrictEqual([w[1], d.era.bdvorcovy, s[1], s[3], d.era.bdvorcovy18], ['log', 'peter', 'stone', 5, 'later']);
-  assert.deepStrictEqual(w[2], s[2]);
+test('the Palace bridge: wooden at Peter\'s time, stone with five arches later; each crosses the Yauza from bank to bank at the same place', () => {
+  const w = d.br.find(b => b[0] === 'bdvorcovy'), s = d.br.find(b => b[0] === 'bmy0399gpxasl'), q = d.q || 2;
+  assert.deepStrictEqual([w[1], d.era.bdvorcovy, s[1], s[3], d.era.bmy0399gpxasl], ['log', 'peter', 'stone', 5, 'later']);
+  const mid = [w, s].map(b => { const [x1, y1, x2, y2] = b[2].map(v => v / q), m = [(x1 + x2) / 2, (y1 + y2) / 2]; assert.deepStrictEqual([kindAt(x1, y1) === 'w', kindAt(...m), kindAt(x2, y2) === 'w'], [false, 'w', false]); return m; });
+  assert(Math.hypot(mid[0][0] - mid[1][0], mid[0][1] - mid[1][1]) < 6, 'the two bridges stand at the same place');
 });
 
 test('the little bridge on the road between the two ponds of the Zolotoy Rozhok: both ends ashore, the middle over the water', () => {
@@ -144,6 +146,17 @@ test('known places read as expected', () => {
     [1195.5, 915.5, 'v', 'квартал к востоку от пруда'],
     [930.5, 1145.5, 'w', 'Золотой Рожок, нижний пруд'],
     [1060.5, 1130.5, 'w', 'Золотой Рожок, верхний пруд'],
+    [1465.5, 490.5, 'k', 'солдатская слобода полка Лефорта, южный ряд'],
+    [1530.5, 465.5, 'k', 'солдатская слобода полка Лефорта, северный ряд'],
+    [1486.5, 470.5, null, 'главная улица солдатской слободы'],
+    [1494.5, 577.5, 'c', 'церковь Петра и Павла у солдатской слободы'],
+    [924.5, 345.5, 'c', 'Богоявленская церковь в Елохове'],
+    [789.5, 168.5, 'c', 'церковь Покрова в Красном Селе'],
+    [1610.5, 110.5, 'v', 'Семёновская слобода, длинный квартал'],
+    [1500.5, 165.5, 'v', 'Семёновская слобода, квартал у Яузы'],
+    [1390.5, 200.5, 'l', 'остров между рукавами Яузы'],
+    [1700.5, 300.5, 'l', 'луга к востоку от Семёновской слободы'],
+    [1500.5, 30.5, 'm', 'болото у Яузы'],
   ];
   for (const [x, y, k, what] of cases) assert.strictEqual(kindAt(x, y), k, what);
 });

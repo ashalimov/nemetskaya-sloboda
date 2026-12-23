@@ -811,7 +811,7 @@ const PLACES = [
    after: 'Немецкой улица называлась до 1918 года. У метро — мозаика «Немецкая слобода» (это стилизация, а не реконструкция) и майоликовое панно Сергея Андрияки с Анной Монс.',
    src: ['wiki', 'm24', 'mons']},
   {id: 'sloboda', n: 6, name: 'Слободской дворец (МГТУ им. Баумана)', ll: [55.766038, 37.684543], status: 'later',
-   land: ['umxx9379g6y07', 'umxx8x8fid7ln', 'ukvyug2', 'uslobsad', 'uslobsad2', 'uslobprosvet', 'uslobplac'],   /* что было на этой земле раньше и что стало */
+   land: ['umxx9379g6y07', 'umxx8x8fid7ln', 'ukvyug2', 'umy02iv81bkd7', 'uslobsad2', 'uslobprosvet', 'umy02js93195y'],   /* что было на этой земле раньше и что стало */
    years: 'усадьба — 1749, дворец — 1797', addr: '2-я Бауманская ул., 5, стр. 1',
    v3: {model: 'slobodskoy-palace', at: [76, -13], pt: 8, btn: 'Посмотреть в 3D · 1797 год', title: 'Слободской дворец', top: 'Сверху',   /* 3D: с плаца, на портик */
      bird: {wide: {p: [1166, 601], d: 285, tilt: 0.95, az: 1.97}, tall: {p: [1174, 617], d: 335, tilt: 0.75, az: 0.95}}},
@@ -3227,8 +3227,8 @@ if (!window.L) {
 
   /* Сверху — то, что нарисовано позже: ваши участки перекрывают автоматические. Знаки, вместо которых обведены здания, не в счёт.
      old — что здесь на плане 1739 года: разметка времени Петра вместе с этими знаками. */
-  function areaAt(x, y, old) {
-    const list = old ? mergeLayer(fileLayer, edits, 'peter').areas : merged.areas;
+  function areaAt(x, y, old, from) {
+    const list = from || (old ? mergeLayer(fileLayer, edits, 'peter').areas : merged.areas);
     for (let i = list.length - 1; i >= 0; i--) {
       const f = list[i];
       if (!old && swapped(f)) continue;
@@ -3237,6 +3237,15 @@ if (!window.L) {
     }
     return null;
   }
+
+  /* Рядом ли участок, обведённый вручную (ближе d пикселей плана): место между такими — улица, а не край разметки. */
+  const besideArea = (x, y, d) => merged.areas.some(f => f.id[0] !== 'a' && x > f.box[0] - d && x < f.box[2] + d && y > f.box[1] - d && y < f.box[3] + d &&
+    f.rings.some(r => {
+      for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+        if (L.LineUtil.pointToSegmentDistance(L.point(x, y), L.point(r[j], r[j + 1]), L.point(r[i], r[i + 1])) < d) return true;
+      }
+      return false;
+    }));
 
   /* Ближайшая к точке линия (не дальше 12 пикселей экрана). */
   function lineAt(ll, list, llsOf) {
@@ -3285,7 +3294,7 @@ if (!window.L) {
 
   /* Дворцовый мост после Петра перестроили в камне. В разметке это два моста на одном месте: деревянный — только при Петре, каменный — позже.
      Здесь — что сказать о каменном в подсказке и под 3D. */
-  const LATER_BR = {bdvorcovy18: {later: 1781, years: 'каменный, 1781–1799', name: 'Дворцовый мост', place: 'dvorcovy'}};
+  const LATER_BR = {bmy0399gpxasl: {later: 1781, years: 'каменный, 1781–1799', name: 'Дворцовый мост', place: 'dvorcovy'}};
 
   /* Положение бегунка — на карте и в 3D, а на карте ещё и точки построенного после Петра и контуры зданий, которые в 3D стоят моделями:
      дворцы, усадьба, церкви, палаты — все одинаково. Двора по роману (novel) на карте нет: он выдуман. */
@@ -3515,6 +3524,7 @@ if (!window.L) {
       const [x, y] = uv, b = fileLayer.box, vw = viewAt(ll), br = vw ? null : bridgeAt(ll), md = vw || br ? null : modelAtLL(ll);
       const c = vw || br || md ? null : streamAt(ll), s = vw || br || md || c ? null : streetAt(ll);
       const f = vw || br || md || c || s ? null : areaAt(x, y);
+      const after = f || vw || br || md || c || s || era === 'all' ? null : areaAt(x, y, false, mergeLayer(fileLayer, edits, 'all').areas.filter(a => a.era === 'later'));
       let html;
       /* часть места из списка (parts: мост, дамба, участок, дом, улица) или земля, о которой рассказано в его карточке (land): ссылка туда, на «Подробнее» */
       const eraM = o => o.era ? ' <span class="m">· ' + ERA_RU[o.era] + '</span>' : '';
@@ -3555,15 +3565,19 @@ if (!window.L) {
         /* Площадь — только там, где участок явно один: соседние дворы на плане местами не разделены. */
         let area = mine || ['v', 'g', 'p', 'l'].includes(f.k) ? areaOf(f) : 0;
         if (!mine && area > (f.k === 'v' ? 30000 : 300000)) area = 0;
-        const late = isLate(f);                                      /* на плане 1739 года этого нет — и слов «на плане» тоже */
+        const late = isLate(f) && !f.proj;                           /* появилось после плана 1739 года — и слов «на плане» нет (задуманное по проекту на нём есть) */
+        const told = f.note && (late || f.k === 'c');                /* поздний участок и церковь: вместо общих слов о виде — что здесь было */
         html = '<b>' + KINDS[f.k].name + '</b>' + eraM(f) + (f.proj ? ' <span class="m">· по проекту</span>' : area ? ' <span class="m">· около ' + fmtArea(area) + '</span>' : '') +
-          '<br>' + (late && f.note ? esc(f.note) : KINDS[f.k].text) + (f.mix && f.mix.some(id => kitTypes()[id]) ? '<br>В 3D здесь: ' + esc(mixText(f.mix.filter(id => kitTypes()[id]))) + '.' : '') +
+          '<br>' + (told ? esc(f.note) : KINDS[f.k].text) + (f.mix && f.mix.some(id => kitTypes()[id]) ? '<br>В 3D здесь: ' + esc(mixText(f.mix.filter(id => kitTypes()[id]))) + '.' : '') +
           (f.k === 'o' && f.crop ? '<br>Растёт: ' + CROP_RU[f.crop] + '.' : '') + (f.trade ? '<br>Квартал ' + TRADE_GEN[f.trade] + '.' : '') +
           (f.k === 'c' ? '<br>В 3D: ' + FAITH_RU[f.faith || ''].toLowerCase() + '.' : '') + (f.grove === 'birch' ? '<br>В 3D здесь берёзы.' : '') +
           (f.k === 'd' && f.fish ? '<br>В 3D у причала садки для рыбы.' : '') + part(f) +
-          '<small>' + (late ? 'На плане 1739 года этого нет: границы условные' : esc(f.note || (f.proj ? PROJ_NOTE[f.k] || PROJ_NOTE.b : mine ? 'Размечено по плану 1739 года вручную' : 'По раскраске плана 1739 года'))) + '</small>';
-      } else if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) {
-        html = '<b>Здесь разметки пока нет</b><small>Слой «Что было» охватывает Немецкую и Басманную слободы и Лефортово.</small>';
+          '<small>' + (late ? (f.note ? 'На плане 1739 года этого нет: границы условные' : 'Обведено вручную: появилось после Петра') : esc(!told && f.note || (f.proj ? PROJ_NOTE[f.k] || PROJ_NOTE.b : mine ? 'Размечено по плану 1739 года вручную' : 'По раскраске плана 1739 года'))) + '</small>';
+      } else if (after) {                                             /* бегунок «При Петре», а участок появился позже: пусто, но план здесь закрашен */
+        html = '<b>' + EMPTY.name + '</b> <span class="m">· при Петре</span><br>Позже здесь — ' + KINDS[after.k].name.toLowerCase() + '. Чтобы увидеть, переведите бегунок вверху на «Весь XVIII век».' +
+          '<small>' + (after.proj ? PROJ_NOTE[after.k] || PROJ_NOTE.b : 'Участок отмечен как послепетровский') + '</small>';
+      } else if ((x < b[0] || x > b[2] || y < b[1] || y > b[3]) && !besideArea(x, y, 8)) {
+        html = '<b>Здесь разметки пока нет</b><small>Слой «Что было» охватывает Немецкую и Басманную слободы, Лефортово и край Семёновской слободы.</small>';
       } else {
         html = '<b>' + EMPTY.name + '</b><br>' + EMPTY.text + '<small>По раскраске плана 1739 года</small>';
       }

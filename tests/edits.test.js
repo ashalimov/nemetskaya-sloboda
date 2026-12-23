@@ -583,5 +583,34 @@ test('the markup sent on 22 December 2026 is in the file as it was drawn, and th
   for (const e of [sent, {...sent, era: {}}, {...sent, add: sent.add.slice(1), era: {}}]) assert.strictEqual(L.editsCount(L.cleanEdits(e, file)), 0);
 });
 
+test('the markup sent on 23 December 2026 is in the file as it was drawn; the browser it came from has nothing of its own left', () => {
+  const sent = JSON.parse(fs.readFileSync(require('path').join(__dirname, 'pravki-2026-12-23.json'), 'utf8'));
+  const at = id => file.areas.find(a => a.id === id), half = x => Math.round(x * 2) / 2, all = [...file.areas, ...file.bridges];
+  assert.deepStrictEqual([sent.add.length, sent.br.length, sent.del.length], [64, 6, 38]);
+  for (const a of sent.add) {
+    const f = at(a.id);
+    assert(f && f.k === a.k, a.id + ' is in the file');
+    const ring = a.rs[0].map(half);
+    if (a.id === 'umy02rq7nlclx') {                                                  /* round the corner of two streets: cut across there, see below */
+      const cut = at('uelohugol'), pts = r => Array.from({length: r.length / 2}, (_, i) => r[2 * i] + ' ' + r[2 * i + 1]), P = pts(f.rings[0]), N = pts(cut.rings[0]);
+      assert.deepStrictEqual([...new Set([...P, ...N])].filter(x => x !== '1000 334.5').sort(), pts(ring).sort(), 'the two parts have the corners of the whole and one more');
+      assert.deepStrictEqual(P.filter(x => N.includes(x)), ['1000 334.5', '1011.5 333'], 'they meet along the cut');
+      assert.deepStrictEqual([cut.k, cut.era, cut.proj, f.proj], ['b', 'later', false, true]);
+      continue;
+    }
+    assert.deepStrictEqual([...f.rings[0]], ring, a.id + ' has its corners');
+    assert.deepStrictEqual(f.mix || [], sent.mix[a.id] || [], a.id + ' has its houses');
+  }
+  for (const b of sent.br) {
+    const f = file.bridges.find(x => x.id === b.id);
+    assert.deepStrictEqual([f.t, f.n, f.p], [b.t, b.n || 0, b.p.map(half)], b.id);
+  }
+  for (const x of [...sent.add, ...sent.br]) assert.strictEqual(all.find(f => f.id === x.id).era || '', sent.era[x.id] || '', x.id + ' has its time');
+  assert(sent.del.every(id => !all.some(f => f.id === id)), 'what was deleted is not there');
+  assert.strictEqual(L.editsCount(L.cleanEdits(sent, file)), 0);
+  /* the rows of equal houses by the Basmannye are drawn on the plan by project (Sytin): the new outlines keep the mark the old ones had */
+  assert.deepStrictEqual(sent.add.filter(a => at(a.id).proj).map(a => a.k).join(''), 'bbbbbbbg');
+});
+
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
 process.exit(failures ? 1 : 0);
