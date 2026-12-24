@@ -2085,6 +2085,118 @@ function parseEditsText(text) {
     return null;
   }
 }
+/* Сложение и вычитание контуров. rings — замкнутые ломаные [[x, y, метка стороны от этой точки к следующей], …]; inside(x, y) — какие точки
+   входят в итог; tol — точки ближе этого считаются одной (общий край двух участков обведён дважды). Все стороны режутся друг о друга, и
+   остаются те, у которых итог только с одной стороны. → ломаные с метками: у внешних край площади положителен (внутренность — в сторону
+   (−dy, dx)), у дыр — отрицателен. */
+function polyBuild(rings, inside, tol) {
+  const V = [], cell = new Map(), g = tol * 2, E = [];
+  const vid = (x, y) => {                                         /* номер точки; рядом с уже известной — та же самая */
+    const i = Math.floor(x / g), j = Math.floor(y / g);
+    let best = -1, bd = tol;
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (const k of cell.get(a + ',' + b) || []) {
+      const d = Math.hypot(V[k][0] - x, V[k][1] - y);
+      if (d < bd) { bd = d; best = k; }
+    }
+    if (best >= 0) return best;
+    const h = i + ',' + j;
+    if (!cell.has(h)) cell.set(h, []);
+    cell.get(h).push(V.length);
+    return V.push([x, y]) - 1;
+  };
+  rings.forEach(r => { const q = r.map(p => vid(p[0], p[1])); q.forEach((a, i) => { const b = q[(i + 1) % q.length]; if (a !== b) E.push({a, b, t: r[i][2] || null, on: new Set()}); }); });
+  const box = E.map(e => { const p = V[e.a], q = V[e.b]; return [Math.min(p[0], q[0]) - tol, Math.min(p[1], q[1]) - tol, Math.max(p[0], q[0]) + tol, Math.max(p[1], q[1]) + tol]; });
+  const lies = (k, e) => {                                        /* точка k лежит на стороне e? */
+    if (k === e.a || k === e.b) return false;
+    const p = V[e.a], q = V[e.b], o = V[k], dx = q[0] - p[0], dy = q[1] - p[1], l2 = dx * dx + dy * dy, t = ((o[0] - p[0]) * dx + (o[1] - p[1]) * dy) / l2;
+    return t > 0 && t < 1 && Math.hypot(o[0] - p[0] - dx * t, o[1] - p[1] - dy * t) < tol;
+  };
+  const n = E.length;
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const A = box[i], B = box[j], e = E[i], f = E[j];
+    if (A[0] > B[2] || B[0] > A[2] || A[1] > B[3] || B[1] > A[3]) continue;
+    let touch = false;
+    [[f.a, e], [f.b, e], [e.a, f], [e.b, f]].forEach(([k, s]) => { if (lies(k, s)) { s.on.add(k); touch = true; } });
+    if (touch || e.a === f.a || e.a === f.b || e.b === f.a || e.b === f.b) continue;
+    const p = V[e.a], q = V[e.b], r = V[f.a], s = V[f.b], rx = q[0] - p[0], ry = q[1] - p[1], sx = s[0] - r[0], sy = s[1] - r[1], den = rx * sy - ry * sx;
+    if (Math.abs(den) < 1e-12) continue;
+    const t = ((r[0] - p[0]) * sy - (r[1] - p[1]) * sx) / den, u = ((r[0] - p[0]) * ry - (r[1] - p[1]) * rx) / den;
+    if (t <= 0 || t >= 1 || u <= 0 || u >= 1) continue;
+    const k = vid(p[0] + rx * t, p[1] + ry * t);
+    if (k !== e.a && k !== e.b) e.on.add(k);
+    if (k !== f.a && k !== f.b) f.on.add(k);
+  }
+  const S = new Map(), D = tol * 1.6;
+  E.forEach(e => {
+    const p = V[e.a], dx = V[e.b][0] - p[0], dy = V[e.b][1] - p[1], at = k => (V[k][0] - p[0]) * dx + (V[k][1] - p[1]) * dy;
+    const L = [e.a, ...[...e.on].sort((a, b) => at(a) - at(b)), e.b];
+    for (let i = 0; i + 1 < L.length; i++) {
+      const a = L[i], b = L[i + 1], k = Math.min(a, b) + ',' + Math.max(a, b);
+      if (a === b) continue;
+      const was = S.get(k);
+      if (!was) S.set(k, {a, b, t: e.t});
+      else if (!was.t) was.t = e.t;
+    }
+  });
+  const from = new Map();
+  S.forEach(({a, b, t}) => {
+    const p = V[a], q = V[b], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, nx = -(q[1] - p[1]) / l * D, ny = (q[0] - p[0]) / l * D, mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+    const L = inside(mx + nx, my + ny), R = inside(mx - nx, my - ny);
+    if (L === R) return;
+    const [u, v] = L ? [a, b] : [b, a];
+    if (!from.has(u)) from.set(u, []);
+    from.get(u).push({u, v, t, used: false});
+  });
+  /* обойти по кругу; где сходятся несколько сторон, свернуть круче всего внутрь — чтобы участки, что касаются углами, не слиплись */
+  const out = [];
+  from.forEach(list => list.forEach(s0 => {
+    if (s0.used) return;
+    const ring = [];
+    for (let s = s0, guard = 0; s && !s.used && guard < 1e5; guard++) {
+      s.used = true;
+      ring.push([V[s.u][0], V[s.u][1], s.t]);
+      const next = (from.get(s.v) || []).filter(o => !o.used), dx = V[s.v][0] - V[s.u][0], dy = V[s.v][1] - V[s.u][1];
+      const turn = o => { const ex = V[o.v][0] - V[o.u][0], ey = V[o.v][1] - V[o.u][1]; return Math.atan2(dx * ey - dy * ex, dx * ex + dy * ey); };
+      s = s.v === s0.u ? null : next.length > 1 ? next.reduce((a, b) => turn(b) > turn(a) ? b : a) : next[0];
+    }
+    if (ring.length > 2) out.push(ring);
+  }));
+  return out;
+}
+const polyArea = r => { let s = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) s += r[j][0] * r[i][1] - r[i][0] * r[j][1]; return s / 2; };
+const polyHas = (r, x, y) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > y) !== (r[j][1] > y) && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
+
+/* Река, обведённая по частям, — одна. Участки «Вода», которые касаются краями или заходят друг на друга, складываются в один: на карте и
+   в 3D на стыке нет ни линии, ни берега. Править можно по-прежнему каждый кусок. → участки для показа: вместо кусков — общий, parts — из
+   чего он сложен. */
+function joinWater(areas) {
+  const W = areas.filter(f => f.k === 'w' && !f.proj && f.rings.length), P = r => { const o = []; for (let i = 0; i < r.length; i += 2) o.push([r[i], r[i + 1]]); return o; };
+  if (W.length < 2) return areas;
+  const tol = 0.6, near = (a, b) => a.box[0] < b.box[2] + tol && b.box[0] < a.box[2] + tol && a.box[1] < b.box[3] + tol && b.box[1] < a.box[3] + tol;
+  const R = new Map(W.map(f => [f, f.rings.map(P)])), skip = new Map();
+  /* кто с кем рядом: сначала — по рамкам; построенное после Петра обведено другим цветом и потому само по себе */
+  const group = new Map();
+  W.forEach(f => {
+    if (group.has(f)) return;
+    const G = [f];
+    group.set(f, G);
+    for (let i = 0; i < G.length; i++) W.forEach(o => { if (!group.has(o) && (o.era || '') === (f.era || '') && near(G[i], o)) { group.set(o, G); G.push(o); } });
+  });
+  new Set(group.values()).forEach(G => {
+    if (G.length < 2) return;
+    const has = (f, x, y) => R.get(f).reduce((n, r) => n + polyHas(r, x, y), 0) % 2 === 1;
+    const loops = polyBuild(G.flatMap(f => R.get(f)), (x, y) => G.some(f => has(f, x, y)), tol), outer = loops.filter(r => polyArea(r) > 0), holes = loops.filter(r => polyArea(r) < -1);
+    outer.forEach(r => {
+      const mine = G.filter(f => { const q = R.get(f)[0]; return q.filter(p => polyHas(r, p[0], p[1]) || r.some(o => Math.hypot(o[0] - p[0], o[1] - p[1]) < tol * 1.5)).length > q.length / 2; });
+      if (mine.length < 2) return;
+      const flat = q => Float64Array.from(q.flatMap(p => [p[0], p[1]])), first = mine[0], inR = q => polyHas(r, (q[0][0] + q[1][0]) / 2, (q[0][1] + q[1][1]) / 2);
+      const rings = [r, ...holes.filter(inR)].map(flat), box = mine.reduce((b, f) => [Math.min(b[0], f.box[0]), Math.min(b[1], f.box[1]), Math.max(b[2], f.box[2]), Math.max(b[3], f.box[3])], [Infinity, Infinity, -Infinity, -Infinity]);
+      mine.forEach(f => skip.set(f, null));
+      skip.set(first, Object.assign({}, first, {rings, box, cut: mine.flatMap(f => f.cut || []), parts: mine}));
+    });
+  });
+  return skip.size ? areas.map(f => skip.has(f) ? skip.get(f) : f).filter(Boolean) : areas;
+}
 /* LAYER-END */
 
 /* YARDS-BEGIN — дворы. Квартал («Поселение») делится на дворы, в больших кварталах — внутренние улочки с домами попроще. Одни и те же дворы
@@ -2230,19 +2342,100 @@ function yFront(P, min) {
 }
 const yAt = (F, s, d) => [F.t[0] * (F.s0 + s) + F.n[0] * (F.f0 + d), F.t[1] * (F.s0 + s) + F.n[1] * (F.f0 + d)];
 
+/* Квартал ring без вырезанного cut → простые многоугольники без дыр; у сторон, где разрезано, — метка межи. Огород посреди квартала —
+   дыра: квартал режется прямой через два её угла, с той стороны, где до края ближе всего. */
+function yRest(ring, cut) {
+  const boxes = cut.map(yBox), out = (x, z) => !cut.some((r, i) => x > boxes[i][0] && x < boxes[i][2] && z > boxes[i][1] && z < boxes[i][3] && yIn(r, x, z));
+  const ray = (P, x, z, dx, dz) => {                             /* сколько от точки до края P по направлению */
+    let best = Infinity;
+    P.forEach((p, i) => {
+      const q = P[(i + 1) % P.length], sx = q[0] - p[0], sz = q[1] - p[1], den = dx * sz - dz * sx;
+      if (Math.abs(den) < 1e-9) return;
+      const t = ((p[0] - x) * sz - (p[1] - z) * sx) / den, u = ((p[0] - x) * dz - (p[1] - z) * dx) / den;
+      if (t > 1e-6 && u >= 0 && u <= 1 && t < best) best = t;
+    });
+    return best;
+  };
+  const solve = (P, lev) => {
+    const b = yBox(P), near = cut.filter((r, i) => boxes[i][0] < b[2] && boxes[i][2] > b[0] && boxes[i][1] < b[3] && boxes[i][3] > b[1]);
+    if (!near.length) return [P];
+    const loops = polyBuild([P, ...near], (x, z) => yIn(P, x, z) && out(x, z), 0.3), holes = loops.filter(r => yArea(r) < -8);
+    return loops.filter(r => yArea(r) > 30).flatMap(r => {
+      const h = holes.find(o => yIn(r, (o[0][0] + o[1][0]) / 2, (o[0][1] + o[1][1]) / 2));
+      if (!h || lev > 9) return [r];
+      const c = yBox(h), size = Math.hypot(c[2] - c[0], c[3] - c[1]);
+      let best = null;
+      h.forEach((p, i) => h.forEach((q, j) => {
+        const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (j <= i || l < size * 0.45) return;
+        const dx = (q[0] - p[0]) / l, dz = (q[1] - p[1]) / l, off = [0.1, 0.3, 0.5, 0.7, 0.9].filter(k => !yIn(h, p[0] + dx * l * k, p[1] + dz * l * k)).length;      /* сколько пути между углами — мимо огорода */
+        const s = ray(r, q[0], q[1], dx, dz) + ray(r, p[0], p[1], -dx, -dz) + off * l / 5;
+        if (!best || s < best.s) best = {s, p, n: [-dz, dx]};
+      }));
+      return best ? yCut(r, best.p[0], best.p[1], best.n[0], best.n[1], Y_SIDE).flat().flatMap(o => solve(o, lev + 1)) : [r];
+    });
+  };
+  return solve(yArea(ring) > 0 ? ring : ring.slice().reverse(), 0);
+}
+/* Многоугольник с вогнутыми углами (квартал вокруг огорода) → полосы вдоль улиц: от вогнутого угла к краю напротив — межа, и из всех таких
+   берётся та, после которой куски ближе всего к прямоугольникам. */
+function yStrips(P, lev) {
+  /* чего не хватает куску до прямоугольника, повёрнутого лицом к улице */
+  const loss = q => {
+    const f = yFront(q), a = yArea(q);
+    if (!f) return a * 1.5 + 150;
+    const D = q.map(p => p[0] * f.n[0] + p[1] * f.n[1]);
+    return f.W * (Math.max(...D) - Math.min(...D)) - a;
+  }, n = P.length, w0 = loss(P);
+  if (lev > 8 || w0 < 200) return [P];
+  const dir = (p, q) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; };
+  const out = [];                                                  /* к улицам — под прямым углом */
+  P.forEach((p, i) => { if (!(p[2].i > 0.1)) return; const t = dir(p, P[(i + 1) % n]), d = [t[1], -t[0]]; if (!out.some(o => o[0] * d[0] + o[1] * d[1] > 0.97)) out.push(d); });
+  let best = null;
+  /* только вогнутые углы, и самые острые из них */
+  const bent = P.map((v, i) => { const a = dir(P[(i + n - 1) % n], v), b = dir(v, P[(i + 1) % n]); return {i, v, a, b, c: a[0] * b[0] + a[1] * b[1] < 0 ? -2 : a[0] * b[1] - a[1] * b[0], r: a[0] * b[1] - a[1] * b[0]}; }).filter(o => o.r < -0.2).sort((p, q) => p.c - q.c).slice(0, n > 70 ? 4 : 7);
+  bent.forEach(({i, v, a, b}) => {
+    const m = [a[0] - b[0], a[1] - b[1]], l = Math.hypot(...m) || 1, mid = [m[0] / l, m[1] / l];
+    [a, [-b[0], -b[1]], mid, ...out.filter(d => d[0] * mid[0] + d[1] * mid[1] > 0.3).slice(0, 3)].forEach(d => {
+      if (!yIn(P, v[0] + d[0] * 0.4, v[1] + d[1] * 0.4)) return;
+      let h = null;
+      P.forEach((p, j) => {
+        if (j === i || j === (i + n - 1) % n) return;
+        const q = P[(j + 1) % n], sx = q[0] - p[0], sz = q[1] - p[1], den = d[0] * sz - d[1] * sx;
+        if (Math.abs(den) < 1e-9) return;
+        const t = ((p[0] - v[0]) * sz - (p[1] - v[1]) * sx) / den, u = ((p[0] - v[0]) * d[1] - (p[1] - v[1]) * d[0]) / den;
+        if (t > 0.05 && u >= 0 && u <= 1 && (!h || t < h.t)) h = {t, j, x: p[0] + sx * u, z: p[1] + sz * u};
+      });
+      if (!h) return;
+      const A = [], B = [[h.x, h.z, P[h.j][2]]];
+      for (let k = i; ; k = (k + 1) % n) { A.push(P[k]); if (k === h.j) break; }
+      A.push([h.x, h.z, Y_SIDE]);
+      for (let k = (h.j + 1) % n; k !== i; k = (k + 1) % n) B.push(P[k]);
+      B.push([v[0], v[1], Y_SIDE]);
+      const parts = [yClean(A), yClean(B)];
+      if (parts.some(q => q.length < 3 || yArea(q) < 40)) return;
+      const w = loss(parts[0]) + loss(parts[1]) + h.t * 4;
+      if (!best || w < best.w) best = {w, parts};
+    });
+  });
+  return best && best.w < w0 * 0.93 ? best.parts.flatMap(q => yStrips(q, lev + 1)) : [P];
+}
+
 /* Квартал → дворы (lots), улочки (lanes) и пустыри (greens). env: tag(x, z, nx, nz) — что за стороной; keep — прямоугольники, занятые
-   зданиями-моделями ([угол, ось u, x0, x1, z0, z1]); rus — русские дворы (избы), узкие и глубокие. */
+   зданиями-моделями ([угол, ось u, x0, x1, z0, z1]); rus — русские дворы (избы), узкие и глубокие; pieces — квартал без вырезанного (yRest). */
 function yQuarter(ring, seed, env) {
   const r = yRng(seed), R = (a, b) => a + (b - a) * r(), lots = [], lanes = [], greens = [];
-  const thin = yThin(ring, 1.6), P0 = [];
-  const pos = yArea(thin) > 0 ? thin : thin.slice().reverse();
-  pos.forEach((p, i) => {                                         /* длинные стороны — кусками до 25 м: за разными кусками может быть разное */
-    const q = pos[(i + 1) % pos.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]), m = Math.max(1, Math.ceil(l / 25)), nx = (q[1] - p[1]) / (l || 1), nz = -(q[0] - p[0]) / (l || 1);
-    for (let k = 0; k < m; k++) {
-      const a = [p[0] + (q[0] - p[0]) * k / m, p[1] + (q[1] - p[1]) * k / m], c = [p[0] + (q[0] - p[0]) * (k + 0.5) / m, p[1] + (q[1] - p[1]) * (k + 0.5) / m];
-      P0.push([a[0], a[1], env.tag(c[0], c[1], nx, nz)]);
-    }
-  });
+  const tagged = pos => {                                         /* длинные стороны — кусками до 25 м: за разными кусками может быть разное */
+    const P0 = [];
+    pos.forEach((p, i) => {
+      const q = pos[(i + 1) % pos.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]), m = p[2] ? 1 : Math.max(1, Math.ceil(l / 25)), nx = (q[1] - p[1]) / (l || 1), nz = -(q[0] - p[0]) / (l || 1);
+      for (let k = 0; k < m; k++) {
+        const a = [p[0] + (q[0] - p[0]) * k / m, p[1] + (q[1] - p[1]) * k / m], c = [p[0] + (q[0] - p[0]) * (k + 0.5) / m, p[1] + (q[1] - p[1]) * (k + 0.5) / m];
+        P0.push([a[0], a[1], p[2] || env.tag(c[0], c[1], nx, nz)]);
+      }
+    });
+    return yClean(P0);
+  };
   /* вычесть прямоугольники моделей: каждый раз — прямая вдоль той стороны, за которой остаётся больше всего места */
   const minus = (P, rects, depth) => {
     const hit = rects.filter(q => yOverlap(P, q) > 12);
@@ -2342,7 +2535,10 @@ function yQuarter(ring, seed, env) {
     });
     b.forEach(q => fill(q, lev + 1));
   };
-  minus(yClean(P0), env.keep || [], 0).forEach(q => fill(q, 0));
+  const thin = env.pieces ? null : yThin(ring, 1.6);
+  /* вокруг вырезанного — полосами вдоль улиц */
+  const start = env.pieces ? env.pieces.flatMap(P => yStrips(tagged(P), 0)) : [tagged(yArea(thin) > 0 ? thin : thin.slice().reverse())];
+  start.flatMap(P => minus(P, env.keep || [], 0)).forEach(q => fill(q, 0));
   return {lots, lanes, greens};
 }
 /* прямоугольник модели: угол c, ось u, [x0, x1, z0, z1] в её осях → его стороны (точка и нормаль наружу) и углы */
@@ -3036,6 +3232,7 @@ function yardBuild(q) {
     l.ring.forEach((p, i) => {
       const p2 = l.ring[(i + 1) % l.ring.length], g = p[2], len = Math.hypot(p2[0] - p[0], p2[1] - p[1]);
       if (len < 0.3 || g.k === 'water') return;
+      if (g.own) return;                                        /* у огорода и церкви своя ограда */
       if (!(g.i > 0.1)) { inner(I, p, p2, g.k === 'green' ? 'rail' : back); return; }
       const sa = S(p), sb = S(p2), along = ((p2[0] - p[0]) * F.t[0] + (p2[1] - p[1]) * F.t[1]) / len;
       if (along < 0.7) { inner(I, p, p2, g.i >= 0.55 ? front : back); return; }
@@ -3078,13 +3275,13 @@ function yardGreen(P, id, rus, busy, inner) {
     }
   } else if (kind === 'orchard') {
     I.push({t: 'g', ring: P.map(p => [p[0], p[1]])});
-    for (let d = 3; d < F.E - 2; d += 6) for (let s = 3; s < F.W - 2; s += 6) { const u = s + r() * 1.6 - 0.8, v = d + r() * 1.6 - 0.8; if (r() > 0.14 && ok(u, v, 2)) { const p = yAt(F, u, v); I.push({t: 'v', x: p[0], z: p[1], r: 1.7 + r() * 0.8, sp: 'fruit', k: r()}); } }
+    for (let d = 3; d < F.E - 2; d += 6) for (let s = 3; s < F.W - 2; s += 6) { const u = s + r() * 1.6 - 0.8, v = d + r() * 1.6 - 0.8; if (r() > 0.14 && ok(u, v, 2.4)) { const p = yAt(F, u, v); I.push({t: 'v', x: p[0], z: p[1], r: 1.7 + r() * 0.8, sp: 'fruit', k: r()}); } }
   } else {
     if (kind === 'hay') I.push({t: 'm', ring: P.map(p => [p[0], p[1]])});
     for (let i = 0, n = 0, want = kind === 'hay' ? Math.min(7, 2 + a / 900) : 0; i < 40 && n < want; i++) { const s = r() * F.W, d = r() * F.E; if (ok(s, d, 4) && !I.some(o => o.n === 'hay' && Math.hypot(o.x - yAt(F, s, d)[0], o.z - yAt(F, s, d)[1]) < 9)) { put('hay', s, d); n++; } }
-    for (let i = 0, n = 0, want = Math.min(6, 1 + a / 500); i < 30 && n < want; i++) { const s = r() * F.W, d = r() * F.E; if (ok(s, d, 2.5)) { const p = yAt(F, s, d); I.push({t: 'v', x: p[0], z: p[1], r: 2 + r() * 1.2, sp: rus && r() < 0.5 ? 'birch' : 'broad', k: r()}); n++; } }
+    for (let i = 0, n = 0, want = Math.min(6, 1 + a / 500); i < 30 && n < want; i++) { const s = r() * F.W, d = r() * F.E, R = 2 + r() * 1.2; if (ok(s, d, R + 0.6)) { const p = yAt(F, s, d); I.push({t: 'v', x: p[0], z: p[1], r: R, sp: rus && r() < 0.5 ? 'birch' : 'broad', k: r()}); n++; } }
   }
-  if (a > 350) P.forEach((p, i) => { const q = P[(i + 1) % P.length]; if (p[2].k !== 'water') inner(I, p, q, 'rail'); });
+  if (a > 350) P.forEach((p, i) => { const q = P[(i + 1) % P.length]; if (p[2].k !== 'water' && !p[2].own) inner(I, p, q, 'rail'); });
   return {ring: P, kind, items: I, a, id};
 }
 
@@ -3157,18 +3354,15 @@ function yardSplit(q) {
     if (st && !(hit && d < 3)) return {k: 'street', i: st.i, n: st.n};
     if (k === 'w' && d < 15) return {k: 'water', i: 0.12};
     if (k === 't' && d < 12) return {k: 'market', i: 0.9};
-    if (hit && d < 2.6) return 'lgpmo'.includes(k) ? {k: 'green', i: 0.08} : {k: 'none', i: 0};
+    if (hit && d < 2.6) return 'lgpmo'.includes(k) ? {k: 'green', i: 0.08, own: k === 'o'} : {k: 'none', i: 0, own: k === 'c'};      /* own — у соседа своя ограда */
     return hit && d < 5.5 ? {k: 'street', i: 0.36} : hit ? {k: 'street', i: 0.6} : {k: 'open', i: 0.4};
   };
-  /* чужой участок внутри квартала (церковный двор, сад) — тоже занятое место; лишь задевающий край — нет */
-  env.areas.forEach(o => {
-    if (o.o < a.o || o === a || 'vh'.includes(o.f.k) || o.box[0] > b[2] || o.box[2] < b[0] || o.box[1] > b[3] || o.box[3] < b[1]) return;
-    const r = yAround(o.rings[0]), s = Math.abs(yArea(o.rings[0]));
-    if (s > 0.5 * Math.abs(yArea(r.cs)) && yOverlap(a.rings[0], r) > 0.6 * s) rects.push(r);
-  });
-  /* дыра в квартале (на плане там не поселение) — тоже; если в ней ничего не размечено, это площадь или проезд: к ней можно выйти */
-  a.rings.slice(1).forEach(h => { const r = yAround(h), s = Math.abs(yArea(h)); if (s > 150 && s > 0.45 * Math.abs(yArea(r.cs))) rects.push(env.top(...yMid(r.cs)) ? r : Object.assign(r, {tag: {k: 'open', i: 0.3}})); });
-  Object.assign(q, yQuarter(a.rings[0], q.id, {tag, keep: rects, rus: q.rus}));
+  /* Что нарисовано поверх квартала (огород, сад, церковь, река, другой квартал) или вырезано из него, — не его земля: вычитается точно по контуру */
+  const over = env.areas.filter(o => o.o > a.o && o !== a && !'hd'.includes(o.f.k) && o.box[0] < b[2] && o.box[2] > b[0] && o.box[1] < b[3] && o.box[3] > b[1]).map(o => o.rings[0]);
+  const holes = a.rings.slice(1), rest = holes.concat(over), base = rest.length ? yThin(a.rings[0], 1.6) : null;
+  const cut = rest.map(r => yThin(r, 1.2)).filter((r, i) => Math.abs(yArea(r)) > 120 && (i < holes.length || (r.some(p => yIn(base, p[0], p[1])) || base.some(p => yIn(r, p[0], p[1]))) && polyBuild([base, r], (x, z) => yIn(base, x, z) && yIn(r, x, z), 0.3).reduce((s, p) => s + yArea(p), 0) > 80));
+  const pieces = cut.length ? yRest(base, cut) : null;
+  Object.assign(q, yQuarter(a.rings[0], q.id, {tag, keep: rects, rus: q.rus, pieces}));
   q.lots.forEach((l, i) => { l.id = q.id + ':' + i; l.cls = l.a >= 2500 ? 1 : l.a >= 1150 ? 2 : l.a >= 420 ? 3 : 4; });
 }
 const YARD_SLOBODA = [930, 415, 1020, 365, 1170, 370, 1210, 490, 1215, 720, 1080, 725, 945, 700, 925, 530];
@@ -3257,6 +3451,28 @@ function terrAxisAt(ax, x, z) {
   const n = tLine(ax.pts, x, z);
   return [n.d, ax.lev ? ax.lev[n.i] + (ax.lev[n.i + 1] - ax.lev[n.i]) * n.t : TERR.slopeY * (ax.len - (ax.s[n.i] + (ax.s[n.i + 1] - ax.s[n.i]) * n.t))];
 }
+/* Уровень Яузы в любой точке её воды — среднее по оси вокруг (вес 1 / (d² + 45²)²). По ближайшей точке оси он прыгал бы на излучинах,
+   а один на весь участок — вставал бы ступенькой на стыке участков. → (x, z) => уровень */
+function terrSoft(ax) {
+  if (!ax.lev) return (x, z) => terrAxisAt(ax, x, z)[1];
+  const X = [], Z = [], L = [];
+  for (let i = 0; i + 1 < ax.pts.length; i++) {
+    const p = ax.pts[i], q = ax.pts[i + 1], m = Math.max(1, Math.round((ax.s[i + 1] - ax.s[i]) / 20));
+    for (let t = 0; t < m; t++) { X.push(p[0] + (q[0] - p[0]) * t / m); Z.push(p[1] + (q[1] - p[1]) * t / m); L.push(ax.lev[i] + (ax.lev[i + 1] - ax.lev[i]) * t / m); }
+  }
+  const n = X.length, fx = Float64Array.from(X), fz = Float64Array.from(Z), fl = Float64Array.from(L);
+  return (x, z) => {
+    let s = 0, w = 0;
+    for (let i = 0; i < n; i++) { const dx = fx[i] - x, dz = fz[i] - z, d = dx * dx + dz * dz + 2025, k = 1 / (d * d); s += fl[i] * k; w += k; }
+    return s / w;
+  };
+}
+/* где прямая z = const пересекает контур (ring и holes): по возрастанию, между первым и вторым — внутри, между третьим и четвёртым — внутри… */
+function tSpans(a, z) {
+  const xs = [];
+  [a.ring, ...(a.holes || [])].forEach(r => { for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > z) !== (r[j][1] > z)) xs.push(r[i][0] + (z - r[i][1]) * (r[j][0] - r[i][0]) / (r[j][1] - r[i][1])); });
+  return xs.sort((p, q) => p - q);
+}
 /* окрестность без русел: настоящая земля, а без неё — плато над Яузой без шума. → [высота, расстояние до оси] */
 function terrRegional(ax, x, z) {
   const {d, i, t} = tLine(ax.pts, x, z), s = ax.s[i] + (ax.s[i + 1] - ax.s[i]) * t;
@@ -3331,14 +3547,14 @@ function terrDemSampler(m, w, h, z, x0, y0) {
   };
 }
 /* Уровни воды. streams: [{id, w, pts}], waters: [{id, ring, holes}] — в метрах; reg(x, z) — высота окрестности.
-   Яуза — участки «Вода» у её оси: уровень по оси. Участок «Вода», обведённый вплотную к ней (разлив в устье притока), — её
+   Яуза — участки «Вода» у её оси: уровень по оси, вдоль русла он меняется плавно (soft). Участок «Вода», обведённый вплотную к ней (разлив в устье притока), — её
    залив: уровень тот же, иначе на стыке стояла бы ступенька воды. Речка, что кончается у Яузы, — её устьем; от устья вверх уровень растёт
    вслед за окрестностью (на inc ниже неё), но не медленнее gMin и не быстрее gMax. Что кончается на речке — впадает в неё на
    её уровне; пруд, которого речка касается, стоит на её самом низком уровне у него; речка, что кончается в пруду, впадает
    в него. Чего вода не достала, — сама по себе: устье — у нижнего конца. Внутри пруда речка — на уровне пруда.
-   → {st: {id: [уровень у каждой точки]}, wa: {id: уровень}, mouth: {id: индекс точки-устья}, yauza: {id: true}} */
+   → {st: {id: [уровень у каждой точки]}, wa: {id: уровень}, mouth: {id: индекс точки-устья}, yauza: {id: true}, soft: (x, z) => уровень Яузы} */
 function terrHydrology(ax, streams, waters, reg) {
-  const st = {}, wa = {}, mouth = {}, yauza = {};
+  const st = {}, wa = {}, mouth = {}, yauza = {}, soft = terrSoft(ax);
   const axisAt = (x, z) => terrAxisAt(ax, x, z);
   const ringDist = (a, x, z) => {
     let d = Infinity;
@@ -3374,9 +3590,9 @@ function terrHydrology(ax, streams, waters, reg) {
   streams.forEach(s => {                                           /* устья у Яузы */
     let best = null;
     for (const e of ends(s)) {
-      const p = s.pts[e], [d, lev] = axisAt(p[0], p[1]), ya = waters.find(a => yauza[a.id] && touchArea(a, p, s.w));
+      const p = s.pts[e], [d] = axisAt(p[0], p[1]), ya = waters.find(a => yauza[a.id] && touchArea(a, p, s.w));
       if (ya || d < 35) {
-        const L = ya ? wa[ya.id] : lev;
+        const L = soft(p[0], p[1]);
         if (!best || L < best.L) best = {s, e, L};
       }
     }
@@ -3432,7 +3648,7 @@ function terrHydrology(ax, streams, waters, reg) {
     if (yauza[a.id]) return;
     s.pts.forEach((p, i) => { if (tInArea(a, p[0], p[1])) st[s.id][i] = Math.min(st[s.id][i], wa[a.id]); });
   }));
-  return {st, wa, mouth, yauza};
+  return {st, wa, mouth, yauza, soft};
 }
 /* Растр высот (клетка cell м, квадрат ±half м вокруг середины сцены). reg — плато (на сетке 16 м), долины — от каждой
    воды: ближайшая «точка воды» с уровнем и склоном переносится от клетки к клетке (два прохода туда и обратно, дважды);
@@ -3469,21 +3685,20 @@ function terrRaster(ax, streams, waters, hyd, half, cell, nz) {
   });
   const AI = new Int32Array(N).fill(-1);
   waters.forEach((a, ai) => {
-    const L = hyd.wa[a.id], [A, W] = hyd.yauza[a.id] ? TERR.yauza : TERR.pond, k = cls(A, W);
+    const Y = hyd.yauza[a.id], L = hyd.wa[a.id], [A, W] = Y ? TERR.yauza : TERR.pond, k = cls(A, W);
     [a.ring, ...(a.holes || [])].forEach(r => r.forEach((p, i) => {
       const q = r[(i + 1) % r.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]), m = Math.max(1, Math.ceil(len));
       for (let t = 0; t < m; t++) {
         const x = p[0] + (q[0] - p[0]) * t / m, z = p[1] + (q[1] - p[1]) * t / m;
         if (!inBox(x, z)) continue;
-        SX.push(x); SZ.push(z); SL.push(L); SW.push(0); SC.push(k); SA.push(ai);
+        SX.push(x); SZ.push(z); SL.push(Y ? hyd.soft(x, z) : L); SW.push(0); SC.push(k); SA.push(ai);
       }
     }));
-    /* клетки внутри участка */
-    let bx0 = Infinity, bz0 = Infinity, bx1 = -Infinity, bz1 = -Infinity;
-    a.ring.forEach(p => { bx0 = Math.min(bx0, p[0]); bx1 = Math.max(bx1, p[0]); bz0 = Math.min(bz0, p[1]); bz1 = Math.max(bz1, p[1]); });
-    const i0 = Math.max(0, Math.floor((bx0 - x0) / cell)), i1 = Math.min(n - 1, Math.ceil((bx1 - x0) / cell));
-    const j0 = Math.max(0, Math.floor((bz0 - x0) / cell)), j1 = Math.min(n - 1, Math.ceil((bz1 - x0) / cell));
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (tInArea(a, x0 + i * cell, x0 + j * cell)) AI[j * n + i] = ai;
+    /* клетки внутри участка — по строкам */
+    for (let j = 0; j < n; j++) {
+      const xs = tSpans(a, x0 + j * cell);
+      for (let s = 0; s + 1 < xs.length; s += 2) for (let i = Math.max(0, Math.ceil((xs[s] - x0) / cell)), i1 = Math.min(n - 1, Math.floor((xs[s + 1] - x0) / cell)); i <= i1; i++) AI[j * n + i] = ai;
+    }
   });
   /* склон долины по расстоянию: таблица через 0,25 м до 400 м, дальше — прямая */
   const LUT = CLS.map(([A, W]) => { const t = new Float32Array(1601); for (let i = 0; i <= 1600; i++) { const d = i / 4; t[i] = A * (1 - Math.exp(-d / W)) + TERR.tail * d; } return t; });
@@ -3504,7 +3719,8 @@ function terrRaster(ax, streams, waters, hyd, half, cell, nz) {
       ee = dd - fw[k];
       v = ee < 0 ? fl[k] - TERR.bed : fl[k] + slope(fc[k], ee);
     }
-    if (v < V[c]) { V[c] = v; SRC[c] = k; EE[c] = ee; }
+    const s = SRC[c], near = ee < 0 && fa[k] >= 0 && s >= 0 && fa[s] === fa[k] && EE[c] < 0;      /* в одной и той же воде — ближний берег: вдоль реки уровень разный */
+    if (near ? ee > EE[c] : v < V[c]) { V[c] = v; SRC[c] = k; EE[c] = ee; }
   };
   for (let k = 0; k < SX.length; k++) {
     const i = Math.round((SX[k] - x0) / cell), j = Math.round((SZ[k] - x0) / cell);
@@ -3603,9 +3819,11 @@ function terrHeights(ras, X, streams, waters, hyd) {
   waters.forEach(a => {
     const L = hyd.wa[a.id];
     if (L === undefined) return;
-    let bx0 = Infinity, bz0 = Infinity, bx1 = -Infinity, bz1 = -Infinity;
-    a.ring.forEach(p => { bx0 = Math.min(bx0, p[0]); bx1 = Math.max(bx1, p[0]); bz0 = Math.min(bz0, p[1]); bz1 = Math.max(bz1, p[1]); });
-    each(bx0, bz0, bx1, bz1, (i, j) => { if (tInArea(a, X[i], X[j])) H[j * n + i] = Math.min(H[j * n + i], L - 0.2); });
+    const Y = hyd.yauza[a.id];
+    for (let j = 0; j < n; j++) {
+      const xs = tSpans(a, X[j]);
+      for (let s = 0; s + 1 < xs.length; s += 2) for (let i = first(xs[s]); i < n && X[i] <= xs[s + 1]; i++) H[j * n + i] = Math.min(H[j * n + i], (Y ? hyd.soft(X[i], X[j]) : L) - 0.2);
+    }
   });
   return H;
 }
@@ -4170,6 +4388,10 @@ if (!window.L) {
   /* Дворы на карте (YARDS): с масштаба 16 — дома и улочки внутри кварталов, крупнее — заборы, службы, гряды и деревья. Всё — один слой
      на том же холсте, что и разметка: тысячи мелочей карту не тормозят. Кварталы обставляются, когда попали на экран, — понемногу. */
   let yardSet = null;
+  /* Участки для показа: река, обведённая по частям, — одной фигурой (joinWater). Правится по-прежнему каждый кусок */
+  let joinedOf = null, joined = null;
+  const shownAreas = () => { if (joinedOf !== merged) { joined = joinWater(merged.areas); joinedOf = merged; } return joined; };
+  const wholeRiver = f => f.k === 'w' && !f.note && shownAreas().find(a => a.parts && a.parts.includes(f)) || f;      /* о куске рассказано своё (пруд, устье ручья) — он сам по себе */
   const yardModels = () => MODELS.filter(M => M.novel || inEra(M));     /* двор по роману место занимает всегда */
   const yardsNow = () => !yardSet || yardSet.of !== merged || yardSet.warp !== warp ? (yardSet = yardsOf(merged, yardModels(), warp, yardSet)) : yardSet;
   const yardLL = p => [YORG[0] - p[1] / Y_KZ, YORG[1] + p[0] / Y_KX];
@@ -4319,11 +4541,11 @@ if (!window.L) {
       for (let i = 0; i < r.length; i += 2) snapPts.push({u: r[i], v: r[i + 1], ll: L.latLng(warp.toMap(r[i], r[i + 1]))});
     };
     /* появилось после Петра — на плане под ним другое (дворы, проезд): сначала — чистая бумага, на ней — обычный цвет */
-    const items = merged.areas.filter(f => isLate(f) && f.k !== 'h').map(f => L.polygon(f.rings.concat(f.cut).map(ringLatLngs),
+    const items = shownAreas().filter(f => isLate(f) && f.k !== 'h').map(f => L.polygon(f.rings.concat(f.cut).map(ringLatLngs),
       {renderer: layerRenderer, interactive: false, stroke: false, fillColor: '#ebe2c6', fillOpacity: 0.88}));
-    items.push(...merged.areas.filter(f => !swapped(f)).map(f => {
+    items.push(...shownAreas().filter(f => !swapped(f)).map(f => {
       const mine = f.id[0] !== 'a';
-      if (mine) f.rings.forEach(addSnaps);
+      if (mine) (f.parts || [f]).forEach(q => q.rings.forEach(addSnaps));
       return L.polygon(f.rings.concat(f.cut).map(ringLatLngs), {
         renderer: layerRenderer, interactive: false, color: isLate(f) ? LATER_2D : KINDS[f.k].color, weight: mine ? 1.6 : f.proj ? 1.6 : 0.8, opacity: mine || f.proj ? 1 : 0.8,
         dashArray: f.proj ? '5 4' : null, fillColor: KINDS[f.k].color, fillOpacity: f.k === 'h' ? 0.85 : f.proj ? 0.25 : 0.45
@@ -4772,7 +4994,7 @@ if (!window.L) {
       } else if (f) {
         const mine = f.id[0] !== 'a';
         /* Площадь — только там, где участок явно один: соседние дворы на плане местами не разделены. */
-        let area = mine || ['v', 'g', 'p', 'l'].includes(f.k) ? areaOf(f) : 0;
+        let area = mine || ['v', 'g', 'p', 'l'].includes(f.k) ? areaOf(wholeRiver(f)) : 0;
         if (!mine && area > (f.k === 'v' ? 30000 : 300000)) area = 0;
         const late = isLate(f) && !f.proj;                           /* появилось после плана 1739 года — и слов «на плане» нет (задуманное по проекту на нём есть) */
         const told = f.note && (late || f.k === 'c');                /* поздний участок и церковь: вместо общих слов о виде — что здесь было */
@@ -4793,7 +5015,7 @@ if (!window.L) {
       /* бегунок «При Петре», а нажали туда, где потом построили дворец */
       const lm = vw || br || md || era === 'all' ? null : modelAtLL(ll, true);
       if (lm) html = html.replace('<small>', '<br>После Петра здесь построили <button type="button" class="lnk" data-place="' + lm.place + '">' + lm.n + '</button> (' + lm.later + ').<small>');
-      setHighlight(vw ? {view: vw} : md ? {model: md} : c ? {stream: c} : s ? {street: s} : yd ? {ring: yd.ring} : f ? {area: f} : null);
+      setHighlight(vw ? {view: vw} : md ? {model: md} : c ? {stream: c} : s ? {street: s} : yd ? {ring: yd.ring} : f ? {area: wholeRiver(f)} : null);
       whatPopup.setLatLng(ll).setContent(html).openOn(map);
     }).catch(() => toast('Не загрузилась разметка «Что было». Проверьте интернет.', 5000));
   }
@@ -7813,7 +8035,7 @@ if (!window.L) {
       : mat({color: '#24414b', roughness: 0.06, normalMap: dt.ripple, normalScale: new T.Vector2(0.22, 0.22), side: T.DoubleSide});
     if (!AR) water.normalMap.repeat.set(1 / 7, 1 / 7);
 
-    let areas = merged.areas.map(f => ({f, rings: f.rings.map(ringXZ), cut: (f.cut || []).map(ringXZ)})).filter(a => boxDist(a.rings[0]) < R);
+    let areas = shownAreas().map(f => ({f, rings: f.rings.map(ringXZ), cut: (f.cut || []).map(ringXZ)})).filter(a => boxDist(a.rings[0]) < R);
     /* речки и ручьи из разметки: ширина русла — своя у каждого (у реки по умолчанию — её) */
     const streams = merged.streams.map(r => ({id: r.id, pl: r.pl, w: r.w, pts: ringXZ(r.pts)})).filter(x => boxDist(x.pts) < R);
     /* Земля-картина: колея посередине улиц, трава у заборов, дворы, сады, огороды. Мелкая фактура — в шейдере, по метрам. */
@@ -7910,7 +8132,12 @@ if (!window.L) {
       const rest = r.map((p, k) => r[(i + n + k) % L]).slice(0, L - n), Zs = q[(i + L - 1) % L][1] < (z0 + z1) / 2 ? [z0, z1] : [z1, z0];
       return rest.concat(Zs.map(Z => m.toW(x0 - 1, Z)));
     }, ring);
-    areas.forEach(a => { if (a.f.k === 'w') a.rings = [straightBank(a.rings[0])].concat(a.rings.slice(1)); });
+    areas.forEach(a => {
+      if (a.f.k !== 'w') return;
+      a.rings = [straightBank(a.rings[0])].concat(a.rings.slice(1));
+      /* река из кусков: «в воде ли точка» — по кускам, в чьей рамке она лежит, — это быстрее, чем по всему длинному контуру */
+      if (a.f.parts) a.parts = a.f.parts.map(q => { const rings = q.rings.map(ringXZ); rings[0] = straightBank(rings[0]); return {rings, box: rings[0].reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])], [Infinity, Infinity, -Infinity, -Infinity])}; });
+    });
     const inCourt = (m, x, z) => {                                 /* во дворе модели: в одном из прямоугольников courtArea (или во всём) */
       if (!m.M.courtArea) return inModel(m, x, z, 0);
       const dx = x - m.c[0], dz = z - m.c[1], lx = dx * m.u[0] + dz * m.u[1], lz = -dx * m.u[1] + dz * m.u[0];
@@ -7944,7 +8171,7 @@ if (!window.L) {
       const base = demData ? (x, z) => demData.at(lat0 - z / kz, lon0 + x / kx) - demData.h0 : null;
       const half = GW * M.cell / 2, ax = terrAxis(ringXZ(YAUZA_AXIS), base);
       const all = merged.streams.map(r => ({id: r.id, w: r.w, pts: ringXZ(r.pts)}));
-      const pools = merged.areas.filter(f => f.k === 'w').map(f => ({id: f.id, ring: straightBank(ringXZ(f.rings[0])), holes: f.rings.slice(1).concat(f.cut || []).map(ringXZ)}));
+      const pools = shownAreas().filter(f => f.k === 'w').map(f => ({id: f.id, ring: straightBank(ringXZ(f.rings[0])), holes: f.rings.slice(1).concat(f.cut || []).map(ringXZ)}));
       const hyd = terrHydrology(ax, all, pools, (x, z) => terrRegional(ax, x, z)[0]);
       const hit = pts => {                                         /* задевает квадрат земли (с запасом) */
         let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
@@ -8041,14 +8268,14 @@ if (!window.L) {
     const gridStep = (x, z) => TER ? (BIRD ? 3 : 1.5) + Math.max(Math.abs(x), Math.abs(z)) / (BIRD ? 200 : 130) : 0;   /* как в terrGrid */
     const inSquare = pts => !TER || pts.some(p => Math.abs(p[0]) < TER.half && Math.abs(p[1]) < TER.half);
     /* Наложить плоский слой на землю: треугольники дробятся до max м по стороне, вершины ложатся на G + dy. g — в плоскости xz. */
-    const drape = (g, max, dy) => {
+    const drape = (g, max, dy, yAt) => {                          /* yAt(x, z) — своя высота вместо земли: вода Яузы */
       if (!TER) return g;
       const src = g.index ? g.toNonIndexed() : g, P0 = src.attributes.position.array, U0 = src.attributes.uv ? src.attributes.uv.array : null;
       const pos = [], uv = [], m2 = max * max;
       const split = (a, b, c, ua, ub, uc, depth) => {
         const d2 = (p, q) => (p[0] - q[0]) ** 2 + (p[2] - q[2]) ** 2, ab = d2(a, b), bc = d2(b, c), ca = d2(c, a), big = Math.max(ab, bc, ca);
         if (big <= m2 || depth > 14) {
-          [a, b, c].forEach(v => pos.push(v[0], G(v[0], v[2]) + dy, v[2]));
+          [a, b, c].forEach(v => pos.push(v[0], (yAt ? yAt(v[0], v[2]) : G(v[0], v[2])) + dy, v[2]));
           if (U0) uv.push(...ua, ...ub, ...uc);
           return;
         }
@@ -8064,7 +8291,7 @@ if (!window.L) {
       if (src !== g) src.dispose();
       g.dispose();
       const out = geo(new T.BufferGeometry()), nor = [];
-      for (let i = 0; i < pos.length; i += 3) nor.push(...upN(pos[i], pos[i + 2]));
+      for (let i = 0; i < pos.length; i += 3) nor.push(...(yAt ? [0, 1, 0] : upN(pos[i], pos[i + 2])));
       out.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
       out.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
       if (U0) out.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
@@ -8156,7 +8383,8 @@ if (!window.L) {
       return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
     };
     const onRoad = (x, z, pad) => roads.some(r => r.pts.some((p, i) => i > 0 && segD(x, z, r.pts[i - 1], p) < r.w / 2 + pad));
-    const insideArea = (a, x, z) => inPoly(a.rings[0], x, z) && !a.rings.slice(1).concat(a.cut).some(h => inPoly(h, x, z));
+    const insideArea = (a, x, z) => a.parts ? a.parts.some(q => x >= q.box[0] && x <= q.box[2] && z >= q.box[1] && z <= q.box[3] && inPoly(q.rings[0], x, z) && !q.rings.slice(1).some(h => inPoly(h, x, z))) && !a.cut.some(h => inPoly(h, x, z))
+      : inPoly(a.rings[0], x, z) && !a.rings.slice(1).concat(a.cut).some(h => inPoly(h, x, z));
     const B = batcher(), trees = [], fences = [];
     placed.forEach(m => m.walls.forEach(([x0, x1, z0, z1]) => B.blocks.push([m.toW(x0, z0), m.toW(x1, z0), m.toW(x1, z1), m.toW(x0, z1)])));   /* в здание не войти */
     /* в каменный пруд модели не войти, на пристани (open) — можно */
@@ -8180,8 +8408,32 @@ if (!window.L) {
     const CROP3 = {peas: {row: 0.9, step: 0.45}, potato: {row: 0.7, step: 0.35}, cabbage: {row: 0.6, step: 0.5}, tomato: {row: 0.8, step: 0.5}, cucumber: {row: 1, step: 0.45},
       herbs: {row: 0.6, step: 0.35}, flowers: {row: 0.4, step: 0.32}};          /* flowers — клумбы палисадников */
     const bedMats = {};
+    /* сверху огород засажен весь — в рисунке: 24 × 24 м, делянки по 8 м разной зелени, рядки вдоль, между делянками тропки. Кусты вокруг точки
+       видны, только когда спустились низко (birdTick): издали их круг выглядел бы пятном */
+    const cropTop = c => {
+      const S = 512, k = S / 24, q = document.createElement('canvas'), g = q.getContext('2d'), r = rng('сверху ' + c), row = CROP3[c].row, G0 = {cabbage: [104, 150, 112], peas: [98, 142, 66], potato: [82, 124, 60], tomato: [96, 134, 66], cucumber: [92, 140, 60], herbs: [112, 138, 88], flowers: [128, 138, 92]}[c];
+      q.width = q.height = S;
+      g.fillStyle = '#7a5f45';
+      g.fillRect(0, 0, S, S);
+      for (let p = 0; p < 3; p++) {
+        const f = [1, 0.87, 1.08][p], t = [0, 7, -3][p];
+        for (let z = p * 8 + 0.5 + row / 2; z < p * 8 + 7.6; z += row) for (let x = 0.7; x < 23.4; x += 0.42) {
+          const v = f * (0.86 + r() * 0.28), rad = row * k * (0.34 + r() * 0.12), cx = (x + r() * 0.16) * k, cy = (z + (r() - 0.5) * 0.12) * k;
+          g.fillStyle = 'rgba(40,30,18,.3)'; g.beginPath(); g.arc(cx + 1.5, cy + 2, rad, 0, 7); g.fill();
+          g.fillStyle = `rgb(${Math.round((G0[0] + t) * v)},${Math.round(G0[1] * v)},${Math.round((G0[2] - t) * v)})`; g.beginPath(); g.arc(cx, cy, rad, 0, 7); g.fill();
+        }
+      }
+      const tx = new T.CanvasTexture(q);
+      tx.colorSpace = T.SRGBColorSpace;
+      tx.wrapS = tx.wrapT = T.RepeatWrapping;
+      tx.anisotropy = 8;
+      tx.repeat.set(1 / 24, 1 / 24);
+      disposables.push(tx);
+      return mat({map: tx, depthWrite: false});
+    };
     const cropBeds = c => {
       if (bedMats[c]) return bedMats[c];
+      if (BIRD) return (bedMats[c] = cropTop(c));
       const m = mat({color: '#8a6e52', depthWrite: false}, tex.ridges), r = CROP3[c].row;
       m.map.repeat.set(1 / (8 * r), 1 / (8 * r));
       return (bedMats[c] = m);
@@ -8658,9 +8910,10 @@ if (!window.L) {
         : f.k === 'o' && f.crop ? cropBeds(f.crop)
         : mat({color: GROUND3[f.k] || STREET3, depthWrite: false}, f.k === 'o' ? tex.beds : 'vglplm'.includes(f.k) ? tex.grass : tex.ground);
       const g0 = geo(new T.ShapeGeometry(shape).rotateX(-Math.PI / 2));
-      const mesh = flat(f.k === 'w' ? g0 : drape(g0, BIRD ? 4 : 2.5, 0.03), f.k === 'w' ? m : onTop(m), f.k === 'w' && !AR ? -1500 : -1900 + i, GROUND_CLS[f.k] || 'earth');
+      const river = f.k === 'w' && !AR && TER && TER.hyd.yauza[f.id];      /* вода Яузы идёт за уровнем вдоль русла */
+      const mesh = flat(river ? drape(g0, 24, 0, TER.hyd.soft) : f.k === 'w' ? g0 : drape(g0, BIRD ? 4 : 2.5, 0.03), f.k === 'w' ? m : onTop(m), f.k === 'w' && !AR ? -1500 : -1900 + i, GROUND_CLS[f.k] || 'earth');
       mesh.userData.layer = f.k === 'w' ? 'water' : 'ground';
-      if (f.k === 'w' && !AR) mesh.position.y = TER ? TER.hyd.wa[f.id] : -0.32;   /* вода — ниже берега: с рельефом — на своём уровне */
+      if (f.k === 'w' && !AR) mesh.position.y = river ? 0 : TER ? TER.hyd.wa[f.id] : -0.32;   /* вода — ниже берега: с рельефом — на своём уровне */
     }
     /* AR: границы участков — ленты высотой полметра цветом вида участка. Лежащая на земле линия издали не видна,
        а стоящая лента видна с любого места. */
@@ -8739,13 +8992,15 @@ if (!window.L) {
     areas.forEach(a => {
       const k = a.f.k;
       if (!'gplomw'.includes(k) || boxDist(a.rings[0]) > 700) return;
-      const ring = a.rings[0], c = ring.reduce((s, p) => [s[0] + p[0] / ring.length, s[1] + p[1] / ring.length], [0, 0]);
+      (a.parts ? a.parts.map(q => q.rings[0]) : [a.rings[0]]).forEach(ring => {
+      const c = ring.reduce((s, p) => [s[0] + p[0] / ring.length, s[1] + p[1] / ring.length], [0, 0]);
       let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
       ring.forEach(p => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); });
       const long = Math.max(x1 - x0, z1 - z0), short = Math.min(x1 - x0, z1 - z0) || 1;
       const water = long > 1500 ? 'yauza' : long / short > 3 ? 'channel' : 'pond';
       const t = a.f.grove === 'birch' ? 'birch' : k;                /* берёзовая роща — не яблоневый сад */
       sample(ring, 60).concat(inPoly(ring, c[0], c[1]) ? [c] : []).forEach(p => feats.push({t, x: p[0], z: p[1], w: k === 'w' ? water : '', crop: k === 'o' ? a.f.crop || '' : ''}));
+      });
     });
 
     /* типы домов: встроенные, из файла и ваши; условные дома берут типы по их месту (в слободе, вне её, во дворах) */
@@ -10201,6 +10456,7 @@ if (!window.L) {
       const stakes = inst(new T.CylinderGeometry(0.012, 0.018, 1, 5).translate(0, 0.5, 0), mat({color: '#7b6650', roughness: 1}), 6000, 'field', false);
       const dots = inst(new T.IcosahedronGeometry(1, 0), mat({roughness: 0.55}), 24000, 'field', false);
       const meshes = [bushes, heads, stakes, dots], counts = new Map();
+      if (BIRD) scene.userData.crops = meshes;
       const put = (m, x, y, z, ry, sx, sy, sz, rgb) => {
         const n = counts.get(m) || 0;
         if (n >= m.instanceMatrix.count) return;
@@ -10408,7 +10664,7 @@ if (!window.L) {
     if (mini.mark) mini.mark.remove();
     mini.renderer = mini.renderer || L.canvas({padding: 0.3});
     const o = {renderer: mini.renderer, interactive: false};
-    const items = merged.areas.filter(f => !swapped(f)).map(f => L.polygon(f.rings.concat(f.cut).map(ringLatLngs), Object.assign({}, o, {
+    const items = shownAreas().filter(f => !swapped(f)).map(f => L.polygon(f.rings.concat(f.cut).map(ringLatLngs), Object.assign({}, o, {
       color: isLate(f) ? LATER_2D : KINDS[f.k].color, weight: f.k === 'h' ? 1 : 0.8, opacity: 0.9, dashArray: f.proj ? '5 4' : null,
       fillColor: KINDS[f.k].color, fillOpacity: f.k === 'h' ? 0.85 : f.proj ? 0.25 : 0.5})));
     items.push(new YardLayer(Object.assign({from: -0.4}, o)));
@@ -10956,6 +11212,8 @@ if (!window.L) {
       }
       const tufts = scene.userData.tufts;
       if (tufts && tufts.visible !== (b.d < 190)) { tufts.visible = b.d < 190; st.dirty = true; }
+      const crops = scene.userData.crops;
+      if (crops && crops[0].visible !== (b.d < 45)) { crops.forEach(m => { m.visible = b.d < 45; }); st.dirty = true; }
       if (b.d < 150 && Math.hypot(b.tx - b.gx, b.tz - b.gz) > 16) {
         b.gx = b.tx;
         b.gz = b.tz;
