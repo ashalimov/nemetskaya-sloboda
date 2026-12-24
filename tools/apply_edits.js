@@ -29,9 +29,9 @@ function applyEdits(d, e) {
     d.vp.push(row);
   }
   if (!d.vp.length) delete d.vp;
-  d.s = (d.s || []).filter(s => !del.has(s[0]));                   // улицы: [id, название, точки, дорога — у земли не пишется]
+  d.s = (d.s || []).filter(s => !del.has(s[0]));                   // улицы: [id, название, точки (до десятых), дорога, ширина проезда в метрах — если задана]; простая земля не пишется
   for (const s of e.st || []) {
-    if (!d.s.some(x => x[0] === s.id)) d.s.push([s.id, s.n || '', s.p.map(x => Math.round(x * q)), ...(s.r && s.r !== 'earth' ? [s.r] : [])]);
+    if (!d.s.some(x => x[0] === s.id)) d.s.push([s.id, s.n || '', s.p.map(x => Math.round(x * q * 10) / 10), ...(s.w ? [s.r || 'earth', s.w] : s.r && s.r !== 'earth' ? [s.r] : [])]);
   }
   d.br = (d.br || []).filter(b => !del.has(b[0]));                 // мосты: [id, вид, [x1, y1, x2, y2, …], арок — у каменного, если задано]; у настила точек бывает больше двух
   for (const b of e.br || []) {

@@ -12,9 +12,9 @@ function section(start, end) {
 const lib = new Function('FILE', section('/* MATH-BEGIN', '/* MATH-END') + section('/* LAYER-BEGIN', '/* LAYER-END') + section('/* YARDS-BEGIN', '/* YARDS-END') +
   section('const MODELS =', 'const maybeOff =') + `
   const warp = buildWarp(BASE_PAIRS), file = parseLayerFile(FILE);
-  return {warp, MODELS, YARDS, merged: era => mergeLayer(file, noEdits(), era), edited: (e, era) => mergeLayer(file, Object.assign(noEdits(), e), era), yardsOf, yardBuild, yArea, yIn, yBox, ySeg, yOverlap, yRect};`
+  return {warp, MODELS, YARDS, YARD_STREETS, marketLay, dockArms, ROADS, merged: era => mergeLayer(file, noEdits(), era), edited: (e, era) => mergeLayer(file, Object.assign(noEdits(), e), era), yardsOf, yardBuild, yArea, yIn, yBox, ySeg, yOverlap, yRect};`
 )(JSON.parse(fs.readFileSync(path.join(root, 'layer1739.json'), 'utf8')));
-const {MODELS, YARDS, warp, yardsOf, yardBuild, yArea, yIn, ySeg, yOverlap} = lib;
+const {MODELS, YARDS, warp, yardsOf, yardBuild, yArea, yIn, ySeg, yOverlap} = lib, TALL = ['tailor', 'dress', 'merchant', 'inn', 'goldsmith', 'watch'];      // two storeys in the sketches: a shop below, rooms above
 const models = era => MODELS.filter(M => era === 'all' || !M.later);
 const make = era => { const set = yardsOf(lib.merged(era), models(era), warp); set.list.forEach(yardBuild); return set; };
 let failed = 0;
@@ -60,10 +60,10 @@ test('houses and sheds stand inside their own yard and not on each other', () =>
   assert(n > 6000, n + ' buildings');
 });
 
-test('one storey is the rule; two only in the biggest yards of the rich, never three', () => {
+test('one storey is the rule; two only in the biggest yards of the rich and in the few houses drawn so in the catalogue, never three', () => {
   const houses = lots.flatMap(l => items(l, 'h').map(o => [l, o])), two = houses.filter(([, o]) => o.fl > 1);
   assert(houses.every(([, o]) => o.fl === 1 || o.fl === 2));
-  assert(two.every(([l]) => l.cls === 1), 'two storeys outside the first class: ' + two.filter(([l]) => l.cls > 1).map(([l]) => l.id));
+  assert(two.every(([l]) => l.cls === 1 || TALL.includes(l.kind)), 'two storeys outside the first class: ' + two.filter(([l]) => l.cls > 1 && !TALL.includes(l.kind)).map(([l]) => l.id + ' ' + l.kind));
   assert(two.length >= 8 && two.length < houses.length * 0.02, `${two.length} of ${houses.length}`);
 });
 
@@ -116,6 +116,77 @@ test('envoys live in Poslannikov lane, shops line Nemetskaya street, river yards
   const piers = lots.flatMap(l => items(l, 'd').map(o => [l.q, o.ring])).concat(all.list.flatMap(q => q.piers.map(P => [q, P])));
   assert(piers.length >= 25, 'piers ' + piers.length);
   piers.forEach(([q, P]) => { const e = [(P[1][0] + P[2][0]) / 2, (P[1][1] + P[2][1]) / 2], a = q.env.top(e[0], e[1]); assert(a && a.f.k === 'w', q.id + ': a landing stage ends on dry land'); });
+});
+
+test('an envoy: two gates with a half-circle drive between them, a carriage at the steps, a stable and a coach house aside', () => {
+  const envoys = lots.filter(l => l.kind === 'envoy');
+  envoys.forEach(l => {
+    const [A, B] = l.gates, drive = items(l, 'q').find(o => o.m === 'gravel' && o.qs.length > 12), house = items(l, 'h')[0], coach = items(l, 'p').find(o => o.n === 'coach');
+    assert.equal(l.gates.length, 2, l.id); assert(drive && coach && house, l.id + ': drive, carriage, house');
+    assert(Math.abs(A.s - B.s) > 9, l.id + ': the gates are ' + Math.abs(A.s - B.s).toFixed(1) + ' m apart');
+    const q = drive.qs, first = mid(q[0]), last = mid(q[q.length - 1]), gates = l.items.filter(o => o.t === 'gate').map(o => [(o.p[0] + o.q[0]) / 2, (o.p[1] + o.q[1]) / 2]), d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    assert(gates.some(g => d(g, first) < 4) && gates.some(g => d(g, last) < 4), l.id + ': the drive runs from gate to gate');
+    for (let i = 1; i < q.length; i++) assert(d(mid(q[i - 1]), mid(q[i])) < 3, l.id + ': the drive is broken');
+    assert(q.some(c => d(mid(c), [coach.x, coach.z]) < 3.5), l.id + ': the carriage stands on the drive');
+    const c = mid(house.cs); assert(q.some(s => d(mid(s), c) < 16), l.id + ': the drive passes the steps');
+    ['boxes', 'coach'].forEach(n => assert(items(l, 's').some(o => o.n === n), l.id + ': no ' + n));
+  });
+});
+
+test('the catalogue: every numbered yard is met on the map; its shops stand on a named street, a paved one or by a market', () => {
+  const numbered = Object.keys(YARDS).filter(k => YARDS[k].no), kinds = new Set(lots.map(l => l.kind));
+  assert.deepEqual(numbered.filter(k => !kinds.has(k)), []);
+  assert.equal(new Set(numbered.map(k => YARDS[k].no)).size, numbered.length, 'a number is used twice');
+  const markets = lib.merged('all').areas.filter(f => f.k === 't').map(f => all.env.areas.find(a => a.f.id === f.id)).filter(Boolean);
+  assert(markets.length >= 3);
+  const shops = lots.filter(l => YARDS[l.kind] && YARDS[l.kind].at === 'shop');
+  assert(shops.length > 100, 'shops ' + shops.length);
+  const lost = shops.filter(l => l.F.g.k === 'lane');
+  assert(lost.length < shops.length * 0.05, lost.length + ' shops in back lanes');
+  markets.slice(0, 3).forEach(m => {
+    const near = shops.filter(l => { const c = mid(l.ring); return yIn(m.rings[0], c[0], c[1]) || m.rings[0].some((p, i) => ySeg(c[0], c[1], p, m.rings[0][(i + 1) % m.rings[0].length]) < 62); });
+    assert(near.length >= 4, m.f.id + ': ' + near.length + ' shops around');
+  });
+});
+
+test('paving, lawns and pens stay inside their yard; footways run only along paved streets', () => {
+  const inside = (l, p, m) => yIn(l.ring, p[0], p[1]) || l.ring.some((a, k) => ySeg(p[0], p[1], a, l.ring[(k + 1) % l.ring.length]) < m);
+  let out = 0, n = 0;
+  lots.forEach(l => {
+    items(l, 'pen', 'n').forEach(o => (o.ring || o.cs).forEach(p => assert(inside(l, p, 0.6), l.id + ': a pen or a lawn sticks out')));
+    items(l, 'q').forEach(o => o.qs.forEach(c => { n++; const m = mid(c); if (!inside(l, m, 4.2)) out++; }));       /* from the gate the paving goes on to the street */
+  });
+  assert(out < n * 0.02, `${out} of ${n} pieces of paving outside`);
+  const E = all.env; let far = 0, all_ = 0;
+  lots.forEach(l => items(l, 'w').forEach(o => { all_++; const c = [(o.p[0] + o.q[0]) / 2, (o.p[1] + o.q[1]) / 2]; if (!E.near(E.roads, c[0], c[1], 14)) far++; }));
+  assert(all_ > 500 && far < all_ * 0.03, `${far} of ${all_} footways far from a street`);
+});
+
+test('markets: tents in threes facing the walks, a well in the middle, nothing on each other or outside', () => {
+  let marks = 0;
+  const again = make('all').env, lay = E => JSON.stringify(E.areas.filter(a => a.f.k === 't').map(a => lib.marketLay(a, E)));
+  assert(lay(again) === lay(all.env), 'the same market every time');
+  for (const set of [all, peter]) {
+    const env = set.env;
+    env.areas.filter(a => a.f.k === 't').forEach(a => {
+      const L = lib.marketLay(a, env), R = a.rings[0], tents = L.filter(o => o.n === 'tent' || o.n === 'stall'); marks++;
+      if (Math.abs(yArea(R)) > 600) assert(tents.length >= 6, `${a.f.id}: ${tents.length} tents`);
+      assert(L.filter(o => o.n === 'well').length <= 1);
+      L.forEach(o => assert(yIn(R, o.x, o.z), a.f.id + ': ' + o.n + ' outside'));
+      tents.forEach((o, i) => tents.slice(i + 1).forEach(u => assert(Math.hypot(o.x - u.x, o.z - u.z) > 2.2, a.f.id + ': tents on each other')));
+    });
+  }
+  assert(marks >= 6, marks + ' markets');
+});
+
+test('landing stages of the markup have narrow piers over the water; the one with fish cages has none', () => {
+  const docks = all.env.areas.filter(a => a.f.k === 'd');
+  assert(docks.length >= 3);
+  docks.forEach(a => {
+    const arms = lib.dockArms(a, all.env);
+    assert(a.f.fish ? !arms.length : arms.length >= 1, a.f.id + ': ' + arms.length);
+    arms.forEach(P => { const e = [(P[1][0] + P[2][0]) / 2, (P[1][1] + P[2][1]) / 2], t = all.env.top(e[0], e[1]); assert(t && t.f.k === 'w', a.f.id + ': a pier ends on dry land'); assert(Math.abs(Math.abs(yArea(P)) - 1.3 * 5.6) < 0.1); });
+  });
 });
 
 test('after an edit only the quarters around it are divided again', () => {

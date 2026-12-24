@@ -245,7 +245,7 @@ test('roads, crops and bridges: kept through cleaning, merging and baking; bad v
   assert.deepStrictEqual(e.br.map(b => [b.id, b.t]), [['bb1', 'stone'], ['bb2', 'log']]);   // unknown kind → log; one end only → dropped
   const m = L.mergeLayer(file, e);
   assert.strictEqual(m.streets.find(x => x.id === 'sr1').r, 'stone');
-  assert(file.streets.every(x => x.r === 'earth'));                               // streets in the file without a surface are earth
+  raw.s.forEach(s => assert.strictEqual(file.streets.find(x => x.id === s[0]).r, s[3] || 'earth'));   // streets in the file without a surface are earth
   assert.strictEqual(m.areas.find(a => a.id === 'uog1').crop, 'cabbage');
   assert.strictEqual(m.areas.find(a => a.id === o.id).crop, 'potato');
   assert.deepStrictEqual(m.bridges.filter(b => !(file.bridges || []).some(x => x.id === b.id)).map(b => b.id), ['bb1', 'bb2']);
@@ -267,6 +267,20 @@ test('roads, crops and bridges: kept through cleaning, merging and baking; bad v
   assert.strictEqual(baked2.crop && baked2.crop[o.id], undefined);
   assert.deepStrictEqual(baked2.br.filter(own).map(b => b[0]), ['bb2']);
   assert.strictEqual(L.parseEditsText(L.editsText(e)).br.length, 2);
+});
+
+test('streets: seven kinds of road, the width of the paving; both survive cleaning, merging and baking', () => {
+  const kinds = ['earth', 'mud', 'walks', 'stone', 'logs', 'planks', 'split'];
+  const e = L.cleanEdits({layer1739edits: 1, st: kinds.map((r, i) => ({id: 'sk' + i, n: '', p: [900.13, 600 + i * 20, 930.26, 600 + i * 20], r, w: 3 + i / 2}))
+    .concat([{id: 'swide', p: [900, 800, 930, 800], r: 'stone', w: 40}, {id: 'snone', p: [900, 820, 930, 820], r: 'logs'}])}, file);
+  assert.deepStrictEqual(e.st.slice(0, 7).map(s => [s.r, s.w]), kinds.map((r, i) => [r, 3 + i / 2]));
+  const m = L.mergeLayer(file, e), at = id => m.streets.find(s => s.id === id);
+  assert.strictEqual(at('swide').w, at('sk3') && L.mergeLayer(file, L.cleanEdits({layer1739edits: 1, st: [{id: 's', p: [900, 800, 930, 800], r: 'stone'}]}, file)).streets.find(s => s.id === 's').w);   // a silly width — the usual one of this road
+  assert(at('snone').w >= 2);
+  const baked = applyEdits(JSON.parse(JSON.stringify(raw)), e), file2 = L.parseLayerFile(baked);
+  kinds.forEach((r, i) => assert.deepStrictEqual([file2.streets.find(s => s.id === 'sk' + i).r, file2.streets.find(s => s.id === 'sk' + i).w], [r, 3 + i / 2]));
+  assert(Math.abs(file2.streets.find(s => s.id === 'sk0').pts[0] - 900.13) < 0.06);       // a tenth of a layer unit, about 17 cm
+  assert.strictEqual(L.editsCount(L.cleanEdits(e, file2)), 0);                            // the browser it came from has nothing left
 });
 
 test('bridges: a humped wooden one, a plank walkway and the arches of a stone one survive cleaning, merging and baking; arches only on stone, 1 to 7', () => {
