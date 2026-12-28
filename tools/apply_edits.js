@@ -39,12 +39,14 @@ function applyEdits(d, e) {
   }
   if (!d.br.length) delete d.br;
   // пояснения — у участков, участков русла, мостов и улиц: у убранных они уходят вместе с ними
-  const has = id => d.f.some(f => f[0] === id) || [d.rv, d.br, d.s].some(list => (list || []).some(x => x[0] === id));
+  // номер со звёздочкой — сразу о всех с таким началом: «uvs*» — uvs1, uvs2 … (куртины и аллеи садов)
+  const same = (x, id) => x === id || (String(id).endsWith('*') && String(x).replace(/\d+$/, '*') === id);
+  const has = id => d.f.some(f => same(f[0], id)) || [d.rv, d.br, d.s].some(list => (list || []).some(x => same(x[0], id)));
   if (d.notes) for (const id of Object.keys(d.notes)) if (!has(id)) delete d.notes[id];
   // дворы только с нарисованными домами, рощи и садки — тоже уходят вместе со своими участками
   if (d.own) { d.own = d.own.filter(id => d.f.some(f => f[0] === id && f[1] === 'v')); if (!d.own.length) delete d.own; }
   for (const key of ['grove', 'fish']) if (d[key]) {
-    for (const id of Object.keys(d[key])) if (!d.f.some(f => f[0] === id)) delete d[key][id];
+    for (const id of Object.keys(d[key])) if (!d.f.some(f => same(f[0], id))) delete d[key][id];
     if (!Object.keys(d[key]).length) delete d[key];
   }
   for (const [id, t] of Object.entries(e.types || {})) {          // типы домов из конструктора; null — убрать
@@ -76,6 +78,7 @@ function applyEdits(d, e) {
   }
   if (d.era) for (const id of Object.keys(d.era)) if (!has(id)) delete d.era[id];
   if (d.era && !Object.keys(d.era).length) delete d.era;
+  if (d.drawn) d.drawn = d.drawn.filter(has);                      // сады остаются (garden, drawn): их в редакторе не рисуют
   return d;
 }
 

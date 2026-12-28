@@ -12,7 +12,7 @@ extras.same = "length:FNV-1a"; the site takes them from that file, so it must be
 building (MODELS: with), the file named in its tex, or a file that one needs itself. For the wings of the Lefort Palace:
 python3 tools/glb_web.py lefort-wings.glb models/lefort-wings.glb.gz --share models/lefort-main.glb.gz
 For the Annenhof palaces (tex: 'golovin', and the Golovin estate needs the Lefort Palace, so both files are there):
-python3 tools/glb_web.py annenhof-summer.glb models/annenhof-summer.glb.gz --share models/lefort-main.glb.gz --share models/golovin-usadba.glb.gz
+python3 tools/glb_web.py annenhof-summer.glb models/annenhof-summer.glb.gz --share models/lefort-main.glb.gz --share models/golovin-1739.glb.gz
 --nodes / --without: take only these top nodes of the scene, or all but these, with just the meshes, materials and pictures they
 need. The chambers of place 2 came in one file with their first yard and stand here without it; Bidloo's garden stands without the
 river, which the site draws from the markup:

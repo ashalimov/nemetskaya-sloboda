@@ -23,7 +23,7 @@ const main = env.P(1040, 520);                                     /* the middle
 
 test('streets of the file: ids are unique, a known kind of road, a sensible width', () => {
   assert.equal(new Set(layer.s.map(s => s[0])).size, layer.s.length);
-  layer.s.forEach(s => { if (s[3]) assert(ROADS.includes(s[3]), s[0] + ' ' + s[3]); if (s[4]) assert(s[4] >= 2 && s[4] <= 12, s[0] + ' ' + s[4]); });
+  layer.s.forEach(s => { if (s[3]) assert(ROADS.includes(s[3]), s[0] + ' ' + s[3]); if (s[4]) assert(s[4] >= 2 && s[4] <= (s[3] === 'sand' ? 30 : 12), s[0] + ' ' + s[4]); });      /* garden avenues are wide */
   assert(layer.s.length > 90, layer.s.length + ' streets');
   ROADS.forEach(r => assert(merged.streets.some(s => s.r === r), 'no road of this kind: ' + r));
 });
@@ -45,7 +45,7 @@ test('streets do not run in water: rivers, brooks and ponds are crossed at bridg
     if (onBridge(p)) return;
     const a = env.top(p[0], p[1]);
     if (a && a.f.k === 'w') bad.push(s.id + ' in ' + a.f.id);
-    const r = env.streams.find(o => o.pts.some((q, i) => i > 0 && ySeg(p[0], p[1], o.pts[i - 1], q) < o.w));
+    const r = env.streams.find(o => o.pts.some((q, i) => i > 0 && ySeg(p[0], p[1], o.pts[i - 1], q) < (s.r === 'sand' ? o.w / 2 : o.w)));      /* a garden path may go along the very bank */
     if (r) bad.push(s.id + ' in a stream');
   }));
   assert.deepEqual([...new Set(bad)], []);
@@ -80,7 +80,8 @@ test('cards: every numbered yard, every road and every market has a text, source
     src(D.src);
     for (let i = 1; i <= (D.n || 2); i++) assert(fs.existsSync(path.join(root, `docs/dvory/img/${String(YARDS[k].no).padStart(2, '0')}-${i}.jpg`)), `${k}: no sketch ${i}`);
   });
-  ROADS.forEach(r => { const D = lib.ATLAS_ROAD[r]; assert(D && lib.ROAD_RU[r], 'no card: ' + r); src(D.src); assert(fs.existsSync(path.join(root, `docs/dorogi/img/${D.img}.jpg`)), r); });
+  ROADS.filter(r => r !== 'sand').forEach(r => { const D = lib.ATLAS_ROAD[r];      /* the garden avenue is not from the catalogue */
+    assert(D && lib.ROAD_RU[r], 'no card: ' + r); src(D.src); assert(fs.existsSync(path.join(root, `docs/dorogi/img/${D.img}.jpg`)), r); });
   Object.entries(lib.ATLAS_MARKET).forEach(([id, M]) => { assert(file.areas.some(a => a.id === id && a.k === 't'), id); src(M.src); });
   assert(fs.existsSync(path.join(root, 'docs/dvory/img/market.jpg')));
   assert.equal(Object.keys(lib.ATLAS_BATH).join(), 'a,b,c,d');
