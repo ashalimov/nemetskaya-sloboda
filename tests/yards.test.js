@@ -115,7 +115,23 @@ test('envoys live in Poslannikov lane, shops line Nemetskaya street, river yards
   assert(lots.filter(l => l.shop && l.F.g.n === 'Немецкая улица').length >= 12, 'shops ' + lots.filter(l => l.shop).length);
   const piers = lots.flatMap(l => items(l, 'd').map(o => [l.q, o.ring])).concat(all.list.flatMap(q => q.piers.map(P => [q, P])));
   assert(piers.length >= 25, 'piers ' + piers.length);
-  piers.forEach(([q, P]) => { const e = [(P[1][0] + P[2][0]) / 2, (P[1][1] + P[2][1]) / 2], a = q.env.top(e[0], e[1]); assert(a && a.f.k === 'w', q.id + ': a landing stage ends on dry land'); });
+  piers.forEach(([q, P]) => { const e = [(P[1][0] + P[2][0]) / 2, (P[1][1] + P[2][1]) / 2], a = q.env.top(e[0], e[1]); assert(a && a.f.k === 'w' || q.env.near(q.env.streams, e[0], e[1], 0), q.id + ': a landing stage ends on dry land'); });
+});
+
+test('baths of the catalogue: of logs, each of its own size, inside the yard; envoys and merchants have theirs, the public ones stand by the water', () => {
+  const size = {bathA: [6, 4], bathB: [10, 6], bathC: [12, 6], bathD: [16, 7]}, count = {}, d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  lots.forEach(l => items(l, 'h', 's', 'o').filter(o => size[o.n]).forEach(o => {
+    count[o.n] = (count[o.n] || 0) + 1;
+    const wd = [d(o.cs[0], o.cs[1]), d(o.cs[1], o.cs[2])].sort((x, y) => y - x);
+    assert(wd[0] < size[o.n][0] + 0.1 && wd[0] > size[o.n][0] - (o.n === 'bathD' ? 2.1 : 0.1) && Math.abs(wd[1] - size[o.n][1]) < 0.1, `${l.id} ${o.n}: ${wd.map(v => v.toFixed(1))}`);      /* the public bath is shorter in a narrow yard */
+    assert(o.n !== 'bathC' || l.kind === 'envoy', l.id); assert(o.n !== 'bathB' || l.kind === 'merchant', l.id); assert((o.n === 'bathD') === (l.kind === 'bath'), l.id);
+  }));
+  assert(count.bathA > 150 && count.bathB >= 8 && count.bathC === lots.filter(l => l.kind === 'envoy').length && count.bathD >= 1, JSON.stringify(count));
+  lots.filter(l => l.kind === 'bath').forEach(l => {
+    const c = mid(items(l, 's', 'h', 'o').find(o => o.n === 'bathD').cs), wet = [];
+    for (let a = 0; a < 64; a++) for (const r of [15, 30, 45, 60]) { const x = c[0] + Math.cos(a / 10.2) * r, z = c[1] + Math.sin(a / 10.2) * r, t = l.q.env.top(x, z); if (t && t.f.k === 'w' || l.q.env.near(l.q.env.streams, x, z, 0)) wet.push(r); }
+    assert(wet.length, l.id + ': a public bath far from water');
+  });
 });
 
 test('an envoy: two gates with a half-circle drive between them, a carriage at the steps, a stable and a coach house aside', () => {

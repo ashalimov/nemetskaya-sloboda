@@ -12,7 +12,7 @@ function section(start, end) {
 const lib = new Function('FILE', section('/* MATH-BEGIN', '/* MATH-END') + section('/* LAYER-BEGIN', '/* LAYER-END') + section('/* YARDS-BEGIN', '/* YARDS-END') + section('const MODELS =', 'const maybeOff =') +
   section('const ATLAS_SRC = {', 'const link = k =>') + section('const ROAD_RU =', 'const ROAD_TEXT') + `
   const warp = buildWarp(BASE_PAIRS), file = parseLayerFile(FILE), merged = mergeLayer(file, noEdits(), 'all');
-  return {warp, file, merged, env: yardEnv(merged, MODELS.filter(M => !M.maybe), warp), ROADS, ROAD_W, ROAD_RU, YARDS, YARD_STREETS, ATLAS_SRC, ATLAS_YARD, ATLAS_ROAD, ATLAS_MARKET, ySeg, yIn};`)(layer);
+  return {warp, file, merged, env: yardEnv(merged, MODELS.filter(M => !M.maybe), warp), ROADS, ROAD_W, ROAD_RU, YARDS, YARD_STREETS, ATLAS_SRC, ATLAS_YARD, ATLAS_ROAD, ATLAS_MARKET, ATLAS_BATH, ALBUM, ySeg, yIn};`)(layer);
 const {env, file, merged, ROADS, ROAD_W, YARDS, ySeg, yIn} = lib;
 let failed = 0;
 const test = (name, fn) => { try { fn(); console.log('ok   ', name); } catch (e) { failed++; console.log('FAIL ', name, '\n     ', e.message); } };
@@ -83,17 +83,34 @@ test('cards: every numbered yard, every road and every market has a text, source
   ROADS.forEach(r => { const D = lib.ATLAS_ROAD[r]; assert(D && lib.ROAD_RU[r], 'no card: ' + r); src(D.src); assert(fs.existsSync(path.join(root, `docs/dorogi/img/${D.img}.jpg`)), r); });
   Object.entries(lib.ATLAS_MARKET).forEach(([id, M]) => { assert(file.areas.some(a => a.id === id && a.k === 't'), id); src(M.src); });
   assert(fs.existsSync(path.join(root, 'docs/dvory/img/market.jpg')));
-  const used = new Set([lib.ATLAS_YARD, lib.ATLAS_ROAD, lib.ATLAS_MARKET].flatMap(G => Object.values(G)).flatMap(D => D.src).concat('uk1652'));
+  assert.equal(Object.keys(lib.ATLAS_BATH).join(), 'a,b,c,d');
+  Object.entries(lib.ATLAS_BATH).forEach(([k, D]) => { assert(D.lay.length > 20 && D.hist.length && D.made, 'no card: bath ' + k); src(D.src); D.pics.forEach(([f]) => assert(fs.existsSync(path.join(root, `docs/bani/img/${f}.jpg`)), f)); assert(fs.existsSync(path.join(root, `docs/bani/plan-${k}.svg`)), k); });
+  const used = new Set([lib.ATLAS_YARD, lib.ATLAS_ROAD, lib.ATLAS_MARKET, lib.ATLAS_BATH].flatMap(G => Object.values(G)).flatMap(D => D.src).concat('uk1652'));
   assert.deepEqual(Object.keys(lib.ATLAS_SRC).filter(k => !used.has(k)), [], 'sources nobody cites');
 });
 
-test('what is known of a place stays there: the pharmacy on the Upper market and the tobacco rooms across the square; a clockmaker and a silversmith in Poslannikov lane', () => {
+test('the album: a picture and a thumbnail for every scene, a text, a source, a place on the map; its buttons lead to yards and cards that exist', () => {
+  assert(lib.ALBUM.length === 25 && lib.ALBUM.filter(a => a.doc).length === 1);
+  lib.ALBUM.forEach((a, i) => {
+    const n = String(i).padStart(2, '0');
+    ['img', 'mini'].forEach(d => assert(fs.existsSync(path.join(root, `docs/album/${d}/${n}.jpg`)), d + n));
+    assert(a.t && a.y && a.where && a.text.length, n); assert(!a.src || /^https:/.test(a.src[1]), n);
+    assert(a.ll[0] > 55.755 && a.ll[0] < 55.78 && a.ll[1] > 37.65 && a.ll[1] < 37.7, n + ' ' + a.ll);
+    if (a.full) assert(fs.existsSync(path.join(root, a.full)), a.full);
+    if (a.atlas) assert(a.atlas === 'pier' || YARDS[a.atlas.replace('yard:', '')], a.atlas);
+    if (a.place) assert(html.includes(`{id: '${a.place}'`), a.place);
+  });
+});
+
+test('what is known of a place stays there: the pharmacy on the Upper market and the tobacco rooms across the square; a clockmaker and a silversmith in Poslannikov lane; the public bath by the Yauza, the merchant with a bath by the brook', () => {
   const set = html.match(/const YARD_SPOTS = (\[.*?\]);/s);
   const spots = new Function('return ' + set[1])(), M = env.areas.find(a => a.f.id === 'umy041az7jcqt').rings[0];
   const near = p => Math.min(...M.map((q, i) => ySeg(p[0], p[1], q, M[(i + 1) % M.length]))), lane = lib.YARD_STREETS.find(s => s.n === 'Посланников переулок'), way = [];
   for (let i = 0; i < lane.p.length; i += 2) way.push(env.P(lane.p[i], lane.p[i + 1]));
-  spots.forEach(o => { const p = env.P(o.p[0], o.p[1]), far = ['pharmacy', 'tobacco'].includes(o.k) ? near(p) : Math.min(...way.slice(1).map((q, i) => ySeg(p[0], p[1], way[i], q))); assert(YARDS[o.k] && !yIn(M, p[0], p[1]) && far < 45, o.k + ' ' + far.toFixed(0)); });
-  assert.deepEqual(spots.map(o => o.k).sort(), ['clock', 'goldsmith', 'pharmacy', 'tobacco', 'tobacco']);
+  const edge = (p, pts, shut) => Math.min(...pts.slice(shut ? 0 : 1).map((q, i) => shut ? ySeg(p[0], p[1], q, pts[(i + 1) % pts.length]) : ySeg(p[0], p[1], pts[i], q)));
+  const river = p => Math.min(...env.areas.filter(a => a.f.k === 'w').map(a => edge(p, a.rings[0], true))), brook = p => Math.min(...env.streams.map(s => edge(p, s.pts)));
+  spots.forEach(o => { const p = env.P(o.p[0], o.p[1]), far = o.k === 'bath' ? river(p) : o.k === 'merchant' ? brook(p) : ['pharmacy', 'tobacco'].includes(o.k) ? near(p) : Math.min(...way.slice(1).map((q, i) => ySeg(p[0], p[1], way[i], q))); assert(YARDS[o.k] && !yIn(M, p[0], p[1]) && far < 45, o.k + ' ' + far.toFixed(0)); });
+  assert.deepEqual(spots.map(o => o.k).sort(), ['bath', 'clock', 'goldsmith', 'merchant', 'pharmacy', 'tobacco', 'tobacco']);
 });
 
 console.log(failed ? failed + ' failed' : 'all passed');
