@@ -103,15 +103,15 @@ test('the album: a picture and a thumbnail for every scene, a text, a source, a 
   });
 });
 
-test('what is known of a place stays there: the pharmacy on the Upper market and the tobacco rooms across the square; a clockmaker and a silversmith in Poslannikov lane; the public bath by the Yauza, the merchant with a bath by the brook', () => {
+test('what is known of a place stays there: the tobacco rooms by the Upper market (the pharmacy across the square is a model of its own, tests/doma.test.js); a clockmaker and a silversmith in Poslannikov lane; the public bath by the Yauza, the merchant with a bath by the brook', () => {
   const set = html.match(/const YARD_SPOTS = (\[.*?\]);/s);
   const spots = new Function('return ' + set[1])(), M = env.areas.find(a => a.f.id === 'umy041az7jcqt').rings[0];
   const near = p => Math.min(...M.map((q, i) => ySeg(p[0], p[1], q, M[(i + 1) % M.length]))), lane = lib.YARD_STREETS.find(s => s.n === 'Посланников переулок'), way = [];
   for (let i = 0; i < lane.p.length; i += 2) way.push(env.P(lane.p[i], lane.p[i + 1]));
   const edge = (p, pts, shut) => Math.min(...pts.slice(shut ? 0 : 1).map((q, i) => shut ? ySeg(p[0], p[1], q, pts[(i + 1) % pts.length]) : ySeg(p[0], p[1], pts[i], q)));
   const river = p => Math.min(...env.areas.filter(a => a.f.k === 'w').map(a => edge(p, a.rings[0], true))), brook = p => Math.min(...env.streams.map(s => edge(p, s.pts)));
-  spots.forEach(o => { const p = env.P(o.p[0], o.p[1]), far = o.k === 'bath' ? river(p) : o.k === 'merchant' ? brook(p) : ['pharmacy', 'tobacco'].includes(o.k) ? near(p) : Math.min(...way.slice(1).map((q, i) => ySeg(p[0], p[1], way[i], q))); assert(YARDS[o.k] && !yIn(M, p[0], p[1]) && far < 45, o.k + ' ' + far.toFixed(0)); });
-  assert.deepEqual(spots.map(o => o.k).sort(), ['bath', 'clock', 'goldsmith', 'merchant', 'pharmacy', 'tobacco', 'tobacco']);
+  spots.forEach(o => { const p = env.P(o.p[0], o.p[1]), far = o.k === 'bath' ? river(p) : o.k === 'merchant' ? brook(p) : o.k === 'tobacco' ? near(p) : Math.min(...way.slice(1).map((q, i) => ySeg(p[0], p[1], way[i], q))); assert(YARDS[o.k] && !yIn(M, p[0], p[1]) && far < 45, o.k + ' ' + far.toFixed(0)); });
+  assert.deepEqual(spots.map(o => o.k).sort(), ['bath', 'clock', 'goldsmith', 'merchant', 'tobacco', 'tobacco']);
 });
 
 console.log(failed ? failed + ' failed' : 'all passed');

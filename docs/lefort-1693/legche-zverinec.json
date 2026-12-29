@@ -1,0 +1,17 @@
+{
+ "source": "Lefort-Menagerie.glb",
+ "yard": "Park_G*",
+ "own": [
+  "Park_Animals_Swans"
+ ],
+ "inside": [
+  [
+   -18.3,
+   -9.7,
+   -4.3,
+   4.3
+  ]
+ ],
+ "eye": 1.6,
+ "rays": 96
+}

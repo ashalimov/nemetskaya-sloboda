@@ -7,6 +7,7 @@
      drop    nodes to leave out, at any depth; "Name*" is a prefix (furnished rooms behind closed doors, trees the site plants itself)
      yard    "Name*" — these nodes are gathered into one, "Yard", all the others into "House"
      own     nodes that stay on their own, under their own names: what a visitor may take off (MODELS: maybe — the roof of the mission's gate)
+             What is seen of such a node only from the hall goes to one more, "<name> inside": the tables of Lefort's hall go away together with it
      turn    {"node": [X, Z], …} — these nodes make half a turn round the vertical through the point (a house whose door looked at the fence)
      move    [{node, part, from, to, along, wide, copy, gone}, …], after turn, one by one — what stands of the node within part, [X0, X1, Z0, Z1]
              (cut along its borders; without part, all of it), is carried so that the point from, [X, Z], gets to the point to. along: where its
@@ -277,12 +278,18 @@ const take = (node, mi, key, p, tris) => {
   if (!used.has(key)) used.set(key, new Set());
   used.get(key).add(mi);
 };
+/* a pane that looks into a room: the back of a double glass, seen from outside through another window. From inside it would be a dark sheet */
+const inward = (p, t) => {
+  const v = q => [0, 1, 2].map(k => p.P[p.I[t * 3 + q] * 3 + k]), [a, b, c] = [v(0), v(1), v(2)], e = b.map((x, k) => x - a[k]), f = c.map((x, k) => x - a[k]);
+  const n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...n) || 1, x = (a[0] + b[0] + c[0]) / 3 + n[0] / l * 0.3, z = (a[2] + b[2] + c[2]) / 3 + n[2] / l * 0.3;
+  return (R.inside || []).some(r => x > r[0] && x < r[1] && z > r[2] && z < r[3]);
+};
 let base = 0;
 parts.forEach((p, pi) => {
   const n = p.I.length / 3, A = [], B = [];
   for (let i = 0; i < n; i++) {
     const f = faces[faceOf[base + i]];
-    if (f.out) A.push(i); else if (f.hall && !GLASS(p)) B.push(i);
+    if (f.out && !(GLASS(p) && inward(p, i))) A.push(i); else if (f.hall && !GLASS(p)) B.push(i);
   }
   base += n;
   const key = GLASS(p) ? 'glass' : matName(p.mat) === 'doorway' ? 'doorway' : keyOf(p.mat);
@@ -291,7 +298,7 @@ parts.forEach((p, pi) => {
   const H = W ? A.filter(bed) : own ? A : [], rest = W ? A.filter(t => !bed(t)) : own ? [] : A;
   if (H.length) take(R.apart.name, p.mat, key, p, H);
   if (rest.length) take((R.own || []).includes(p.node) ? p.node : like(p.node, R.yard) ? 'Yard' : 'House', p.mat, key, p, rest);
-  if (B.length) take('Hall', p.mat, key, p, B);
+  if (B.length) take((R.own || []).includes(p.node) ? p.node + ' inside' : 'Hall', p.mat, key, p, B);
   count.out += A.length; count.hall += B.length; count.none += n - A.length - B.length;
 });
 
