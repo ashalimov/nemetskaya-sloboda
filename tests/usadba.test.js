@@ -7,7 +7,8 @@ const test = (name, fn) => { try { fn(); console.log('ok   ', name); } catch (e)
 const section = (a, b) => { const i = html.indexOf(a), j = html.indexOf(b, i + 1); assert(i >= 0 && j > i, a); return html.slice(i, j); };
 const MODELS = new Function(section('const MODELS =', 'const maybeOff =') + 'return MODELS;')(), get = id => MODELS.find(m => m.id === id), HOME = get('dva-yabloka'), ROOMS = get('dva-yabloka-dom');
 const {storeyMask, storeyY, storeySpot, STOREY} = new Function(section('/* STOREYS-BEGIN', '/* STOREYS-END') + 'return {storeyMask, storeyY, storeySpot, STOREY};')();
-const glb = m => { const b = gunzipSync(fs.readFileSync(path.join(ROOT, m.url.split('?')[0]))), n = b.readUInt32LE(12); return {J: JSON.parse(b.toString('utf8', 20, 20 + n)), bin: b.subarray(28 + n)}; };
+const glbLoosen = new Function(section('/* TIGHT-BEGIN', '/* TIGHT-END') + 'return glbLoosen;')();
+const glb = m => { const b = gunzipSync(fs.readFileSync(path.join(ROOT, m.url.split('?')[0]))), n = b.readUInt32LE(12), g = {J: JSON.parse(b.toString('utf8', 20, 20 + n)), bin: new Uint8Array(b.subarray(28 + n))}; glbLoosen(g.J, g.bin); return g; };
 const triangles = (g, skip) => {                                  // all triangles of the file, nine numbers each, without the nodes to skip
   const {J, bin} = g, out = [], read = (i, A, k) => { const a = J.accessors[i], v = J.bufferViews[a.bufferView], o = (v.byteOffset || 0) + (a.byteOffset || 0); return new A(bin.buffer.slice(bin.byteOffset + o, bin.byteOffset + o + a.count * k * A.BYTES_PER_ELEMENT)); };
   J.scenes[0].nodes.map(i => J.nodes[i]).filter(n => n.name !== skip).forEach(n => J.meshes[n.mesh].primitives.forEach(p => {
@@ -34,6 +35,21 @@ test('the plan of the yard lies inside its fence, in known colours', () => {
   Y.kinds.forEach(k => assert(new RegExp('\\b' + k + ': \\[').test(looks), 'no colour for ' + k));
   my.flat.forEach(([k, d, ...rs]) => rs.forEach(r => { for (let i = 0, x = 0, z = 0; i < r.length; i += 2) { x += r[i] / 10; z += r[i + 1] / 10; assert(inside(x, z), Y.kinds[k] + ' ' + [x, z]); } }));
   assert(my.flat.some(f => Y.kinds[f[0]] === 'roofs') && Buffer.from(my.trees, 'base64').length === 26 * 7);
+});
+
+test('the tight packing is undone: every number back in its place', () => {
+  // four vertices and two triangles written by hand, as tools/glb_web.py --tight does
+  const xyz = [[1.5, -2, 0.25], [1.5, 0, 0.25], [-3, 0, 100], [-3, -2, 99.875]], I = [0, 1, 2, 0, 2, 3], g = 8192, bin = new Uint8Array(64), J = {bufferViews: [{byteOffset: 0, byteLength: 48, extensions: {SLOBODA_tight: {k: 'float', n: 3, g}}}, {byteOffset: 48, byteLength: 12, extensions: {SLOBODA_tight: {k: 'index', s: 2}}}]};
+  [0, 1, 2].forEach(k => xyz.forEach((v, i) => { const d = v[k] * g - (i ? xyz[i - 1][k] * g : 0), z = d < 0 ? -d * 2 - 1 : d * 2; [0, 1, 2, 3].forEach(b => { bin[k * 16 + b * 4 + i] = Math.floor(z / 256 ** b) % 256; }); }));
+  I.reduce((top, x, i) => { bin[48 + i] = top - x; return Math.max(top, x + 1); }, 0);
+  glbLoosen(J, bin);
+  assert.deepStrictEqual([...new Float32Array(bin.buffer, 0, 12)], xyz.flat()); assert.deepStrictEqual([...new Uint16Array(bin.buffer, 48, 6)], I);
+  // and the files themselves: vertices inside the box the file names, no index past the end
+  [home, rooms].forEach(({J, bin}) => J.meshes.forEach(m => m.primitives.forEach(p => {
+    const a = J.accessors[p.attributes.POSITION], P = new Float32Array(bin.buffer, J.bufferViews[a.bufferView].byteOffset, a.count * 3), i = J.accessors[p.indices], Q = new (i.componentType === 5125 ? Uint32Array : Uint16Array)(bin.buffer, J.bufferViews[i.bufferView].byteOffset, i.count);
+    for (let k = 0; k < P.length; k++) if (!(P[k] >= a.min[k % 3] - 1e-4 && P[k] <= a.max[k % 3] + 1e-4)) assert.fail(m.name + ': vertex ' + (k / 3 | 0) + ' is off');
+    for (let k = 0; k < Q.length; k++) if (Q[k] >= a.count) assert.fail(m.name + ': index ' + k);
+  })));
 });
 
 test('the files hold what the page asks for: the closed doors apart, the rooms apart', () => {

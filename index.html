@@ -5406,6 +5406,36 @@ function storeySpot(S, X, Z, y) {
 }
 /* STOREYS-END */
 
+/* TIGHT-BEGIN */
+/* Плотная упаковка геометрии (glb_web.py --tight, расширение SLOBODA_tight): числа записаны разностями и по байтам врозь — gzip сжимает их втрое лучше, потерь нет.
+   Здесь каждый такой кусок файла разворачивается на своём месте в обычные числа glTF: длина у него та же. bin — двоичная часть файла (Uint8Array).
+   index — номера вершин, отсчитанные назад от самой новой (0 — следующая новая); float — n чисел на вершину, разности с предыдущей вершиной в долях 1/g. */
+function glbLoosen(J, bin) {
+  (J.bufferViews || []).forEach(v => {
+    const t = v.extensions && v.extensions.SLOBODA_tight;
+    if (!t) return;
+    const o = bin.byteOffset + (v.byteOffset || 0), src = new Uint8Array(bin.buffer.slice(o, o + v.byteLength));
+    if (t.k === 'index') {
+      const n = v.byteLength / t.s, out = t.s === 4 ? new Uint32Array(bin.buffer, o, n) : new Uint16Array(bin.buffer, o, n);
+      for (let i = 0, top = 0; i < n; i++) {
+        const back = src[i] | src[n + i] << 8 | (t.s === 4 ? src[2 * n + i] << 16 | src[3 * n + i] << 24 : 0), x = top - back;
+        out[i] = x;
+        if (!back) top++;
+      }
+      return;
+    }
+    const n = v.byteLength / 4 / t.n, out = new Float32Array(bin.buffer, o, n * t.n);
+    for (let k = 0; k < t.n; k++) {
+      for (let i = 0, x = 0, b = k * n * 4; i < n; i++, b++) {
+        const z = src[b] | src[b + n] << 8 | src[b + 2 * n] << 16 | src[b + 3 * n] << 24;
+        x += z >>> 1 ^ -(z & 1);
+        out[i * t.n + k] = x / t.g;
+      }
+    }
+  });
+}
+/* TIGHT-END */
+
 
 const parsDat = n => n % 10 === 1 && n % 100 !== 11 ? 'паре' : 'парам';
 
@@ -7944,8 +7974,8 @@ if (!window.L) {
     return c.p;
   }
   /* Разобрать .glb: JSON, двоичный кусок и картинки (JPEG, PNG, WebP — раскодирует браузер). Сжатие геометрии (Draco, meshopt)
-     и KTX2 не поддержаны — такой файл не грузится. */
-  const GLB_EXT = ['KHR_texture_transform', 'KHR_materials_emissive_strength', 'KHR_mesh_quantization', 'EXT_texture_webp'];
+     и KTX2 не поддержаны — такой файл не грузится; своя плотная упаковка — glbLoosen. */
+  const GLB_EXT = ['KHR_texture_transform', 'KHR_materials_emissive_strength', 'KHR_mesh_quantization', 'EXT_texture_webp', 'SLOBODA_tight'];
   async function glbRead(buf, base) {
     const dv = new DataView(buf);
     if (buf.byteLength < 20 || dv.getUint32(0, true) !== 0x46546C67 || dv.getUint32(4, true) !== 2) throw new Error('не glTF 2.0 (.glb)');
@@ -7960,6 +7990,7 @@ if (!window.L) {
     const bad = (J.extensionsRequired || []).filter(e => !GLB_EXT.includes(e));
     if (bad.length) throw new Error('не поддержано: ' + bad.join(', '));
     if ((J.bufferViews || []).some(v => v.buffer)) throw new Error('внешние буферы не поддержаны');
+    glbLoosen(J, bin);
     const view = i => { const v = J.bufferViews[i]; return new Uint8Array(bin.buffer, bin.byteOffset + (v.byteOffset || 0), v.byteLength); };
     const imgs = await Promise.all((J.images || []).map(async im => {
       const same = im.extras && im.extras.same;                  /* та же картинка, что в уже загруженном файле (длина:хеш) — не качаем дважды */

@@ -1,20 +1,21 @@
 """Усадьба «Два яблока» — выдумка, шутка создателей карты: архив Dva-Yabloka-1739-Complete-III → yab1.glb. Геометрия — как в архиве, сделано вот что:
    — двери, через которые ходят, открыты (open_doors); закрытые створки уличных дверей — отдельным узлом Shut: их видно, пока комнаты не загружены;
-   — второй этаж (810 тыс. треугольников) упрощён с допуском 1–3,5 мм (fewer, simp.cpp), бисер мельче 16 мм выброшен;
+   — второй этаж (810 тыс. треугольников) остаётся весь, до последней грани и бусины: он и задуман самым подробным местом карты. simp.cpp с нулевым
+     допуском только раздаёт гладкие нормали (fewer); круглые яблоки и лепестки в саду — восьмигранники;
    — каждому треугольнику — материал сайта (assign), картины и карты — на одном листе (sheet);
    — рисунок для карты — в usadby.json (plan), остальные дворы там не меняются: сначала plan2d.py, потом этот файл с ключом --plan.
        g++ -O2 -o /tmp/usadby/simp tools/usadby/simp.cpp
        SRC=архивы/ OUT=/tmp/usadby/ python3 tools/usadby/yabloki.py [--plan usadby.json]
-       node --max-old-space-size=6000 tools/glb_light.js /tmp/usadby/yab1.glb /tmp/usadby/yab2.glb tools/usadby/yabloki.json      (8 минут)
-       python3 tools/glb_web.py /tmp/usadby/yab2.glb models/dva-yabloka.glb.gz 512 --pack --nodes House,Yard,Shut
-       python3 tools/glb_web.py /tmp/usadby/yab2.glb models/dva-yabloka-dom.glb.gz 1600 --pack --share models/dva-yabloka.glb.gz --nodes Hall,Through"""
+       node --max-old-space-size=6500 tools/glb_light.js /tmp/usadby/yab1.glb /tmp/usadby/yab2.glb tools/usadby/yabloki.json      (четверть часа)
+       python3 tools/glb_web.py /tmp/usadby/yab2.glb models/dva-yabloka.glb.gz 512 --tight 8192 --nodes House,Yard,Shut
+       python3 tools/glb_web.py /tmp/usadby/yab2.glb models/dva-yabloka-dom.glb.gz 4096 --tight 8192 --share models/dva-yabloka.glb.gz --nodes Hall,Through"""
 import subprocess,sys; sys.dont_write_bytecode=True
 from prep import *; from PIL import Image
 from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
 IN=SRC+'Dva-Yabloka/Dva-Yabloka-Interiors.glb'
 # --- материалы усадьбы: шероховатость у каждого своя, чтобы облегчитель их не слил
 CLS.update({'Paving':(.93,0,None),'Garden walk':(.962,0,'#e3cda3'),'Garden sand':(.96,0,'#dcc499'),'Court loam':(.98,0,'#cfb285'),'Track':(.985,0,'#c9ac7f'),'House roof':(.62,.12,None),'Basin pond water':(.12,0,'#5f9a92'),'Greenhouse glass':(.16,.04,'#bfe3ea'),
- 'Inside':(.875,0,None),'Gallery':(.6,0,None),'silk':(.88,0,None),'cloth':(.75,0,None),'leather':(.57,0,None),'gold':(.3,.62,None),'brass':(.36,.6,None),'steel':(.42,.6,None),'marble':(.27,.05,None),'Crystal':(.12,.1,'#e3f1f3'),'Paint':(.56,0,None),'walnut':(.36,0,None),'Iron':(.55,.35,None),'Orangery leaves':(.9,0,None),'Earth':(1,0,None),'Lamp glow':(.51,0,None)})
+ 'Inside':(.875,0,None),'Gallery':(.6,0,None),'silk':(.88,0,None),'cloth':(.75,0,None),'leather':(.57,0,None),'gold':(.3,.62,None),'brass':(.36,.6,None),'steel':(.42,.6,None),'marble':(.27,.05,None),'Crystal':(.08,.14,None),'Paint':(.56,0,None),'walnut':(.36,0,None),'Iron':(.55,.35,None),'Orangery leaves':(.9,0,None),'Earth':(1,0,None),'Lamp glow':(.51,0,None)})
 # --- чтение и упрощение
 def rd():
     J,B,_=G.load(IN); nodes=[];mats=[m['name'] for m in J['materials']]; N=[];M=[];T=[];C=[];U=[];H=[]
@@ -34,9 +35,9 @@ def size(T,L):
     k=L.max()+1; lo=np.full((k,3),1e9); hi=np.full((k,3),-1e9)
     for d in range(3): np.minimum.at(lo[:,d],L,T[:,:,d].min(1)); np.maximum.at(hi[:,d],L,T[:,:,d].max(1))
     return np.sort(hi-lo,1)[:,::-1],(lo+hi)/2
-def simp(T,grp,col,tol,U,H,crease=40):
+def simp(T,grp,col,tol,U,H,crease=40,grid=5000):
     d=np.dtype([('g','<i4'),('c','<i4'),('t','<f8'),('x','<f8',9),('u','<f4',6),('h','<i4')]); a=np.zeros(len(T),d); a['g']=grp; a['c']=col; a['t']=tol; a['x']=T.reshape(-1,9); a['u']=U.reshape(-1,6); a['h']=H
-    open(OUT+'s.in','wb').write(struct.pack('<i',len(T))+a.tobytes()); subprocess.run([OUT+'simp',OUT+'s.in',OUT+'s.out',str(crease)],check=True)
+    open(OUT+'s.in','wb').write(struct.pack('<i',len(T))+a.tobytes()); subprocess.run([OUT+'simp',OUT+'s.in',OUT+'s.out',str(crease),str(grid)],check=True)
     b=open(OUT+'s.out','rb').read(); n=struct.unpack('<i',b[:4])[0]; o=np.frombuffer(b[4:],np.dtype([('s','<i4'),('x','<f8',9),('u','<f4',6),('n','<f4',9)])); assert len(o)==n
     return o['s'].astype(int),o['x'].reshape(-1,3,3).astype(float),o['u'].reshape(-1,3,2).astype(float),o['n'].reshape(-1,3,3).astype(float)
 # --- двери и мелочь
@@ -97,12 +98,9 @@ def open_doors(S):
       ('прачечная','Laundry_0',(15.2,15.75),(.13,2.3),(1.518,2.47),15.48,1.5185,95),('кладовая','Laundry_0',(15.2,15.75),(.13,2.3),(4.756,5.708),15.48,4.7565,95)):
         q,L,lo,hi,ok=pieces(S,[nd],X,Y,Z); ok&=hi[:,1]>.2; t=q[ok[L]]; print(nm,len(t),np.round([lo[ok].min(0),hi[ok].max(0)],2).tolist()); assert 60<len(t)<300; shut(S,t); S.O[t]=2; turn(S.T,t,hx,hz,a)
 def fewer(S):
-    """второй этаж: бисер долой, лепка и ткань — проще; яблоки и лепестки — восьмигранники"""
-    up=S.node(*IN1); w=np.flatnonzero(up); T,M,N=S.T[w],S.M[w],S.N[w]; L=comps(T,M*100+N+S.O[w].astype(int)*1000000); s,_=size(T,L); nm=np.array(S.mats)
-    tiny=(s[:,0]<.016)|((s[:,1]<.0025)&(s[:,0]<.03)); k=~tiny[L]; cl=np.unique(np.round(S.C[w]*255).astype(int),axis=0,return_inverse=True)[1].ravel()
-    tol=np.where(np.isin(nm[M],['brass','gold','glass','metal']),.0032,np.where(np.isin(nm[M],['fabric','velvet','silk']),.0035,.0025))
-    tol=np.minimum(tol,np.maximum(s[L,0]*.035,.0012))              # мелочь — точнее: допуск не больше 3,5% размера
-    i,X,U,Nn=simp(T[k],L[k],cl[k],tol[k],S.U[w][k],S.H[w][k]); a=w[k][i]; S.add(a,X,U); n=len(S.T); m=n-len(a); S.S=np.zeros((n,3,3)); S.S[m:]=Nn; keep=np.ones(n,bool); keep[w]=False; S.S=S.S[keep]; S.keep(keep); print('второй этаж',len(w),'→',len(a))
+    """второй этаж — весь, до последней грани: simp с нулевым допуском только раздаёт гладкие нормали; яблоки и лепестки в саду — восьмигранники"""
+    up=S.node(*IN1); w=np.flatnonzero(up); T,M,N=S.T[w],S.M[w],S.N[w]; L=comps(T,M*100+N+S.O[w].astype(int)*1000000); cl=np.unique(np.round(S.C[w]*255).astype(int),axis=0,return_inverse=True)[1].ravel()
+    i,X,U,Nn=simp(T,L,cl,np.zeros(len(T)),S.U[w],S.H[w],grid=50000); a=w[i]; S.add(a,X,U); n=len(S.T); m=n-len(a); S.S=np.zeros((n,3,3)); S.S[m:]=Nn; keep=np.ones(n,bool); keep[w]=False; S.S=S.S[keep]; S.keep(keep); print('второй этаж',len(w),'→',len(a))
     # шарики из 20 граней: у яблок, лепестков и листьев снаружи
     out=S.node(*[q for q in S.nodes if q.startswith(('Garden_','Gazebo','Glass','Bath','Laundry','Staff'))]); w=np.flatnonzero(out); L=comps(S.T[w],S.N[w]*10000+np.unique(np.round(S.C[w]*255).astype(int),axis=0,return_inverse=True)[1].ravel()); s,c=size(S.T[w],L); n=np.bincount(L); lo,hi=bbox(S.T[w],L); ball=(n==20)&(s[:,0]<.2)
     first=np.full(len(n),-1); first[L[::-1]]=w[::-1]; b=np.flatnonzero(ball); O=np.array([[1,0,0],[0,1,0],[-1,0,0],[0,-1,0],[0,0,1],[0,0,-1]],float); Fc=np.array([[0,1,4],[1,2,4],[2,3,4],[3,0,4],[1,0,5],[2,1,5],[3,2,5],[0,3,5]])
@@ -115,20 +113,22 @@ def sheet(S):
         t=m['pbrMetallicRoughness'].get('baseColorTexture')
         if t is None: continue
         im=J['images'][J['textures'][t['index']]['source']]; v=J['bufferViews'][im['bufferView']]; o=v.get('byteOffset',0); img[m['name']]=(im['name'],B[o:o+v['byteLength']])
-    tile={'wood','silk','fabric','velvet','leather'}; pics=[k for k in img if k not in tile]; W=1536; rows=[]; at={}
+    tile={'wood','silk','fabric','velvet','leather'}; pics=[k for k in img if k not in tile]; W=2048; rows=[]; at={}
     I={k:Image.open(io.BytesIO(img[k][1])).convert('RGB') for k in pics}; use={}
-    for k in pics:                                                 # сколько метров картина на стене — столько и точек
+    for k in pics:                                                 # чем больше картина на стене, тем больше точек; сверх того, что в архиве, не растягиваем
         w=(S.M==S.mats.index(k)); U=S.U[w]; T=S.T[w]; e=np.linalg.norm(T[:,1]-T[:,0],axis=1).max(); use[k]=(U.min((0,1)).round(2).tolist(),U.max((0,1)).round(2).tolist(),round(float(e),2))
-    ln=lambda k:max(150,min(460,round(190*use[k][2]))); szs={}
-    for k in pics: i=I[k]; q=ln(k)/max(i.size); q*=1.5 if k in('rug','moscow','globe') else 1; szs[k]=(max(8,round(i.width*q)),max(8,round(i.height*q)))
-    x=y=h=0
-    for k in sorted(pics,key=lambda k:-szs[k][1]):
-        w,hh=szs[k]
-        if x+w+4>W: x=0; y+=h; h=0
-        at[k]=(x+2,y+2,w,hh); x+=w+4; h=max(h,hh+4)
-    H=y+h; H=int(np.ceil(H/64)*64); sh=Image.new('RGB',(W,H))
+    up={k for k in pics if S.node(*IN1)[S.M==S.mats.index(k)].any()}; ln=lambda k:{'rug':1024,'moscow':660,'globe':640}.get(k) or max(256,min(860,round((400 if k in up else 230)*use[k][2]))); szs={}      # второй этаж — подробнее
+    for k in pics: i=I[k]; q=min(1,ln(k)/max(i.size)); szs[k]=(max(8,round(i.width*q)),max(8,round(i.height*q)))
+    free=[(0,0,W,10**6)]; H=0                                       # укладка: каждую — как можно выше, свободные места — прямоугольниками
+    for k in sorted(pics,key=lambda k:-szs[k][0]*szs[k][1]):
+        w,hh=szs[k][0]+4,szs[k][1]+4; x,y=min((y+hh,x,y) for x,y,X,Y in free if X-x>=w and Y-y>=hh)[1:]; at[k]=(x+2,y+2,w-4,hh-4); H=max(H,y+hh); q=[]
+        for a,b,X,Y in free:
+            if x>=X or x+w<=a or y>=Y or y+hh<=b: q.append((a,b,X,Y)); continue
+            q+=[r for r in((a,b,x,Y),(x+w,b,X,Y),(a,b,X,y),(a,y+hh,X,Y)) if r[2]>r[0] and r[3]>r[1]]
+        free=[r for n,r in enumerate(q) if not any((o[0]<=r[0] and o[1]<=r[1] and o[2]>=r[2] and o[3]>=r[3]) and (o!=r or m<n) for m,o in enumerate(q))]
+    H=int(np.ceil(H/64)*64); sh=Image.new('RGB',(W,H))
     for k,(x,y,w,h) in at.items(): i=I[k].resize((w,h),Image.LANCZOS); sh.paste(i.resize((w+4,h+4)),(x-2,y-2)); sh.paste(i,(x,y))
-    b=io.BytesIO(); sh.save(b,'JPEG',quality=88); print('лист картин',sh.size,len(b.getvalue())//1024,'КБ',{k:v for k,v in use.items() if v[0]!=[0,0] or v[1]!=[1,1]}); return img,at,(W,H),b.getvalue()
+    b=io.BytesIO(); sh.save(b,'JPEG',quality=90); print('лист картин',sh.size,len(b.getvalue())//1024,'КБ',{k:v for k,v in use.items() if v[0]!=[0,0] or v[1]!=[1,1]}); return img,at,(W,H),b.getvalue()
 # --- материалы и запись
 UV2=UVM|{'Garden walk','Paving','Basin pond water'}
 def hsva(c):
@@ -204,6 +204,7 @@ def emit(dst,S,R,col,n,names,texs,at=None,WH=None):
         if k in mi: return mi[k]
         ro,me,_=CLS[k]; d={'name':k,'doubleSided':True,'pbrMetallicRoughness':{'baseColorFactor':[1,1,1,1],'metallicFactor':me,'roughnessFactor':ro}}
         if k=='Lamp glow': d['emissiveFactor']=[.6,.4,.14]
+        if k=='Crystal': d['pbrMetallicRoughness']['baseColorFactor']=[1,1,1,.62]; d['alphaMode']='BLEND'
         if k=='panes': d['pbrMetallicRoughness']['baseColorFactor']=[1,1,1,.35]; d['alphaMode']='BLEND'
         if k=='Greenhouse glass': d['pbrMetallicRoughness']['baseColorFactor']=[1,1,1,.24]; d['alphaMode']='BLEND'
         if k in texs:
@@ -224,7 +225,7 @@ def emit(dst,S,R,col,n,names,texs,at=None,WH=None):
             tot+=len(w); Ps=T.reshape(-1,3); sm=np.abs(S.S[w]).sum((1,2))>0; Nf=np.repeat(n[w],3,0).reshape(-1,3,3); Nf[sm]=S.S[w][sm]; Ns=Nf.reshape(-1,3); Cs=np.repeat(col[w],3,0); u=None
             if k in UV2: A=np.abs(np.repeat(n[w],3,0)); u=np.stack([np.where(A[:,1]>.5,Ps[:,0],np.where(A[:,0]>A[:,2],Ps[:,2],Ps[:,0])),np.where(A[:,1]>.5,Ps[:,2],Ps[:,1])],1)
             elif k in texs: u=U[w].reshape(-1,2)
-            K=np.concatenate([np.round(Ps*2000),np.round(Ns*24),np.round(Cs*4095)]+([np.round(u*1000)] if u is not None else []),1).astype(np.int64); _,f,inv=np.unique(K,axis=0,return_index=True,return_inverse=True); inv=inv.ravel(); Pv=Ps[f].astype(np.float32); at_={}
+            K=np.concatenate([np.round(Ps*50000),np.round(Ns*48),np.round(Cs*4095)]+([np.round(u*1000)] if u is not None else []),1).astype(np.int64); _,f,inv=np.unique(K,axis=0,return_index=True,return_inverse=True); inv=inv.ravel(); Pv=Ps[f].astype(np.float32); at_={}
             accs.append({'bufferView':put(Pv.tobytes(),34962),'componentType':5126,'count':len(Pv),'type':'VEC3','min':[float(x) for x in Pv.min(0)],'max':[float(x) for x in Pv.max(0)]}); at_['POSITION']=len(accs)-1
             if u is not None: accs.append({'bufferView':put(u[f].astype(np.float32).tobytes(),34962),'componentType':5126,'count':len(Pv),'type':'VEC2'}); at_['TEXCOORD_0']=len(accs)-1
             cq=np.concatenate([np.round(np.clip(Cs[f],0,1)*65535).astype(np.uint16),np.full((len(f),1),65535,np.uint16)],1); accs.append({'bufferView':put(cq.tobytes(),34962),'componentType':5123,'normalized':True,'count':len(Pv),'type':'VEC4'}); at_['COLOR_0']=len(accs)-1
@@ -233,8 +234,6 @@ def emit(dst,S,R,col,n,names,texs,at=None,WH=None):
     D={'asset':{'version':'2.0','generator':S.J['asset'].get('generator','')+' · usad'},'scene':0,'scenes':[{'nodes':list(range(len(nodes)))}],'nodes':nodes,'meshes':mesh,'materials':mats,'accessors':accs,'bufferViews':views,'buffers':[{'byteLength':off}],**({'textures':tex,'images':imgs} if imgs else {})}
     j=json.dumps(D,ensure_ascii=False,separators=(',',':')).encode(); j+=b' '*(-len(j)%4); b=b''.join(bufs); open(dst,'wb').write(struct.pack('<III',0x46546C67,2,28+len(j)+len(b))+struct.pack('<II',len(j),0x4E4F534A)+j+struct.pack('<II',len(b),0x004E4942)+b)
     print(dst.split('/')[-1],'треугольников',tot,'узлов',len(nodes),'материалов',len(mats),'%.1f МБ'%((28+len(j)+len(b))/1e6))
-def small(b,w,q=84):
-    i=Image.open(io.BytesIO(b)).convert('RGB'); i=i.resize((w,round(i.height*w/i.width)),Image.LANCZOS); o=io.BytesIO(); i.save(o,'JPEG',quality=q); return o.getvalue()
 # --- рисунок для карты
 def plan(dst):
     """Вид сверху: каждому месту — то, что там выше всего; формат — как у остальных дворов (plan2d.py)"""
@@ -277,6 +276,6 @@ def plan(dst):
 if __name__=='__main__':
     S=Sc(); open_doors(S); fewer(S); img,at,WH,G_=sheet(S); R,col,n,a,L=assign(S)
     for k in dict.fromkeys(R): w=R==k; print('  %-18s %7d  %9.1f м²  %s'%(k,w.sum(),a[w].sum(),dict(sorted(((S.nodes[i],int(c)) for i,c in zip(*np.unique(S.N[w],return_counts=True))),key=lambda e:-e[1])[:5])))
-    TX={'walnut':('wood',small(img['wood'][1],512),'image/jpeg'),'silk':('silk',small(img['silk'][1],384),'image/jpeg'),'cloth':('weave',small(img['fabric'][1],384),'image/jpeg'),'leather':('leather',small(img['leather'][1],384),'image/jpeg'),'Gallery':('gallery',G_,'image/jpeg')}
+    TX={'walnut':('wood',img['wood'][1],'image/jpeg'),'silk':('silk',img['silk'][1],'image/jpeg'),'cloth':('weave',img['fabric'][1],'image/jpeg'),'leather':('leather',img['leather'][1],'image/jpeg'),'Gallery':('gallery',G_,'image/jpeg')}
     HOUSE=IN0+IN1+VLT; emit(OUT+'yab1.glb',S,R,col,n,lambda q:'Inside' if q in HOUSE else 'Bath' if q.startswith('Bath') else 'Front' if q in OUTER else 'Garden',TX,at,WH)
     if '--plan' in sys.argv: S.O[S.O<3]=0; emit(OUT+'yab0.glb',S,R,col,n,lambda q: None if q in HOUSE else q,{}); plan(sys.argv[sys.argv.index('--plan')+1])

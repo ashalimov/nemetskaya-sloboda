@@ -6,7 +6,7 @@ transparent pixels, usually white, is taken from the leaves around: the small co
 mix that white in, and far trees would turn pale. The result is gzipped: the site unpacks .glb.gz itself,
 so a phone downloads about half as much (floats of the geometry pack well, JPEG does not).
 
-Usage: python3 tools/glb_web.py source.glb models/name.glb.gz [MAX] [--share models/main.glb.gz]... [--nodes a,b | --without a,b] [--pack]
+Usage: python3 tools/glb_web.py source.glb models/name.glb.gz [MAX] [--share models/main.glb.gz]... [--nodes a,b | --without a,b] [--pack | --tight N]
 --share (may be repeated): pictures that are byte for byte the same as in that (already web) file are left out and marked
 extras.same = "length:FNV-1a"; the site takes them from that file, so it must be loaded before the model: it is the model's main
 building (MODELS: with), the file named in its tex, or a file that one needs itself. For the wings of the Lefort Palace:
@@ -20,7 +20,12 @@ python3 tools/glb_web.py anna-mons.glb models/anna-mons.glb.gz --share models/le
 --pack: a fifth off a file full of leaves and fences. Normals and tangents become signed bytes (KHR_mesh_quantization: to half a
 degree), coordinates are rounded to a millimetre (1/1024 m, still floats). Nothing changes to the eye:
 python3 tools/glb_web.py bidloo.glb models/bidloo.glb.gz --share models/lefort-main.glb.gz --without river_context --pack
-Needs Pillow; pictures with transparency and --pack need NumPy."""
+--tight N: instead of --pack, for a model of hundreds of thousands of small faces. Nothing is left out, coordinates are rounded to 1/N of a
+metre (8192 — an eighth of a millimetre), and the numbers are written so that gzip packs them three times better: vertices and picture
+coordinates as differences from the previous vertex, indices counted back from the newest vertex, every number byte by byte. Such a
+file is opened only by the site itself (extension SLOBODA_tight, glbLoosen in index.html), other programs will refuse it:
+python3 tools/glb_web.py yab2.glb models/dva-yabloka.glb.gz 512 --tight 8192 --nodes House,Yard,Shut
+Needs Pillow; pictures with transparency, --pack and --tight need NumPy."""
 import gzip
 import io
 import json
@@ -190,7 +195,48 @@ def pack(J, binc):
     return out
 
 
-def web_copy(src, max_px=1024, share=frozenset(), nodes=None, without=False, packed=False):
+def tight(J, binc, grid):
+    """Geometry as differences, byte planes one after another (see --tight). Returns {buffer view: its new bytes}, of the same length."""
+    import numpy as np
+
+    def planes(x, size):                                       # all the lowest bytes, then all the next ones, …
+        return np.frombuffer(x.astype(f'<u{size}').tobytes(), np.uint8).reshape(-1, size).T.tobytes()
+    out = {}
+    for m in J['meshes']:
+        for pr in m['primitives']:
+            for name, i in list(pr['attributes'].items()) + [('indices', pr.get('indices'))]:
+                a = J['accessors'][i] if i is not None else None
+                if not a or a['bufferView'] in out:
+                    continue
+                v, off = J['bufferViews'][a['bufferView']], J['bufferViews'][a['bufferView']].get('byteOffset', 0) + a.get('byteOffset', 0)
+                if name == 'indices' and a['componentType'] in (5123, 5125):
+                    size = 2 if a['componentType'] == 5123 else 4
+                    x = np.frombuffer(binc, f'<u{size}', count=a['count'], offset=off).astype(np.int64)
+                    back = np.maximum.accumulate(np.concatenate([[0], x[:-1] + 1])) - x
+                    if (back < 0).any():                         # vertices are not in the order of their first use: leave as is
+                        continue
+                    out[a['bufferView']], how = planes(back, size), {'k': 'index', 's': size}
+                elif a['componentType'] == 5126 and a['type'] in ('VEC2', 'VEC3') and not v.get('byteStride'):
+                    k, g = int(a['type'][3]), grid if name == 'POSITION' else grid * 2
+                    x = np.round(np.frombuffer(binc, '<f4', count=a['count'] * k, offset=off).reshape(-1, k).astype(np.float64) * g).astype(np.int64)
+                    if name == 'POSITION':
+                        a['min'], a['max'] = [float(q) for q in x.min(0) / g], [float(q) for q in x.max(0) / g]
+                    d = np.diff(x, axis=0, prepend=np.zeros((1, k), np.int64))
+                    z = (d << 1) ^ (d >> 63)
+                    if np.abs(x).max() >= 1 << 24 or z.max() >= 1 << 32:
+                        raise SystemExit('--tight: coordinates are too big for this grid')
+                    out[a['bufferView']], how = b''.join(planes(z[:, c], 4) for c in range(k)), {'k': 'float', 'n': k, 'g': g}
+                else:
+                    continue
+                if len(out[a['bufferView']]) != v['byteLength']:
+                    raise SystemExit('--tight: every attribute must have a buffer view of its own')
+                v['extensions'] = {'SLOBODA_tight': how}
+    for key in ('extensionsUsed', 'extensionsRequired'):
+        J[key] = sorted(set(J.get(key, [])) | {'SLOBODA_tight'})
+    return out
+
+
+def web_copy(src, max_px=1024, share=frozenset(), nodes=None, without=False, packed=False, grid=0):
     b = open(src, 'rb').read()
     if b[:4] != b'glTF' or struct.unpack_from('<I', b, 4)[0] != 2:
         raise SystemExit(src + ': not a glTF 2.0 binary (.glb)')
@@ -202,7 +248,7 @@ def web_copy(src, max_px=1024, share=frozenset(), nodes=None, without=False, pac
     if nodes:
         prune(J, nodes, without)
     views = J.get('bufferViews', [])
-    small = pack(J, binc) if packed else {}
+    small = tight(J, binc, grid) if grid else pack(J, binc) if packed else {}
     images = {im['bufferView']: k for k, im in enumerate(J.get('images', [])) if 'bufferView' in im}
     normal = {J['textures'][m['normalTexture']['index']]['source'] for m in J.get('materials', []) if 'normalTexture' in m}
     chunks, off = [], 0
@@ -280,9 +326,14 @@ if __name__ == '__main__':
     packed = '--pack' in args
     if packed:
         args.remove('--pack')
+    grid = 0
+    if '--tight' in args:
+        i = args.index('--tight')
+        grid = int(args[i + 1])
+        del args[i:i + 2]
     if len(args) < 2:
         raise SystemExit(__doc__)
-    glb = web_copy(args[0], int(args[2]) if len(args) > 2 else 1024, share, nodes, without, packed)
+    glb = web_copy(args[0], int(args[2]) if len(args) > 2 else 1024, share, nodes, without, packed, grid)
     dst = args[1]
     data = gzip.compress(glb, 9, mtime=0) if dst.endswith('.gz') else glb
     open(dst, 'wb').write(data)

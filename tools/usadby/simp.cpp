@@ -23,11 +23,11 @@ struct K{long long x,y,z;int g;bool operator==(const K&o)const{return x==o.x&&y=
 struct KH{size_t operator()(const K&k)const{size_t h=k.x*73856093LL^k.y*19349663LL^k.z*83492791LL^(size_t)k.g*2654435761u;return h^(h>>17);}};
 struct E{double c;int u,v,su,sv;bool operator<(const E&o)const{return c>o.c;}};
 int main(int ac,char**av){
- FILE*f=fopen(av[1],"rb");int nT;if(!f||fread(&nT,4,1,f)!=1)return 1;
+ double gr=ac>4?atof(av[4]):5000;FILE*f=fopen(av[1],"rb");int nT;if(!f||fread(&nT,4,1,f)!=1)return 1;
  vector<Tri>T(nT);vector<V3>P;unordered_map<K,int,KH>ids;ids.reserve(nT*2);
  for(int i=0;i<nT;i++){int g,c,h;double tol,x[9];float uv[6];size_t r=fread(&g,4,1,f)+fread(&c,4,1,f)+fread(&tol,8,1,f)+fread(x,8,9,f)+fread(uv,4,6,f)+fread(&h,4,1,f);if(r!=19)return 2;
   Tri&t=T[i];t.grp=g;t.col=c;t.src=i;t.hasuv=h;t.dead=false;t.tol=tol;for(int k=0;k<6;k++)t.uv[k]=uv[k];
-  for(int k=0;k<3;k++){K q{llround(x[k*3]*5000),llround(x[k*3+1]*5000),llround(x[k*3+2]*5000),g};auto it=ids.find(q);if(it==ids.end()){ids.emplace(q,(int)P.size());t.v[k]=P.size();P.push_back({x[k*3],x[k*3+1],x[k*3+2]});}else t.v[k]=it->second;}
+  for(int k=0;k<3;k++){K q{llround(x[k*3]*gr),llround(x[k*3+1]*gr),llround(x[k*3+2]*gr),g};auto it=ids.find(q);if(it==ids.end()){ids.emplace(q,(int)P.size());t.v[k]=P.size();P.push_back({x[k*3],x[k*3+1],x[k*3+2]});}else t.v[k]=it->second;}
   if(t.v[0]==t.v[1]||t.v[1]==t.v[2]||t.v[0]==t.v[2])t.dead=true;}
  fclose(f);int nV=P.size();vector<vector<int>>A(nV);vector<Q>q(nV);vector<char>lock(nV,0);vector<int>st(nV,0);vector<double>tol(nV,1e9);
  auto nrm=[&](const Tri&t){return cr(sub(P[t.v[1]],P[t.v[0]]),sub(P[t.v[2]],P[t.v[0]]));};

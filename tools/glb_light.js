@@ -23,7 +23,8 @@
              "Through", together with the open leaves: the site keeps it in the file of the rooms. through: [[x0, y0, z0, x1, y1, z1], …] — the
              doorways themselves: rays at random hardly ever find a way out through one, so some are aimed at them
      veil    ["Name*"] — nodes that only hide and do not go to the file: the earth round a cellar
-     clear   [material, …] — glass one sees through (a greenhouse): it stays, keeps its transparency and hides nothing
+     clear   [material, …] — glass one sees through (a greenhouse, the crystals of a chandelier): it keeps its transparency and hides nothing
+     grid    coordinates are rounded to 1/grid of a metre (default 1024: a millimetre); carved frames and candlesticks need 8192
      glass   material of the window panes. From outside they become dark one-sided panes (material "pane"), from inside there is no glass
              at all: the yard is seen through the window, and the rooms behind other windows need not exist
      doors   [[[x, y, z], [x, y, z], [x, y, z], [x, y, z]], …] — open doorways closed from outside with a dark sheet (counter-clockwise as seen
@@ -70,7 +71,7 @@ const parts = [];                                                /* {node, mat, 
     if (n.matrix || n.translation || n.rotation || n.scale) throw new Error('node ' + n.name + ' has a transform: not supported');
     if (n.mesh !== undefined) J.meshes[n.mesh].primitives.forEach(p => parts.push({node: n.name, mat: p.material, P: read(p.attributes.POSITION),
       U: p.attributes.TEXCOORD_0 === undefined ? null : read(p.attributes.TEXCOORD_0), C: colours(p.attributes.COLOR_0), I: read(p.indices),
-      always: J.materials[p.material].alphaMode === 'MASK' || clear(p.material) || any(R.leaves && R.leaves.shut, n.name)}));
+      always: J.materials[p.material].alphaMode === 'MASK' || any(R.leaves && R.leaves.shut, n.name)}));
     walk(n.children || []);
   });
 })(J.scenes[J.scene || 0].nodes);
@@ -336,6 +337,7 @@ parts.forEach((p, pi) => {
 });
 
 /* ---------- write ---------- */
+const GRID = R.grid || 1024;
 const chunks = [], views = [], accs = [];
 let off = 0;
 const view = (ta, extra) => {
@@ -378,8 +380,8 @@ const meshes = new Map();
         const v = p.I[t * 3 + q];
         if (!at.has(v)) {
           at.set(v, P.length / 3);
-          for (let d = 0; d < 3; d++) P.push(Math.round(p.P[v * 3 + d] * 1024) / 1024);
-          if (hasU) U.push(Math.round(p.U[v * 2] * 2048) / 2048, Math.round(p.U[v * 2 + 1] * 2048) / 2048);
+          for (let d = 0; d < 3; d++) P.push(Math.round(p.P[v * 3 + d] * GRID) / GRID);
+          if (hasU) U.push(Math.round(p.U[v * 2] * GRID * 2) / GRID / 2, Math.round(p.U[v * 2 + 1] * GRID * 2) / GRID / 2);
           C.push(...(p.C ? [0, 1, 2].map(d => Math.round(Math.min(1, p.C[v * 3 + d]) * c[d])) : c.slice(0, 3)), 0);
         }
         I.push(at.get(v));
