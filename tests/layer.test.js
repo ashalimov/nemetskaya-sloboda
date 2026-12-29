@@ -167,7 +167,7 @@ test('known places read as expected', () => {
   for (const [x, y, k, what] of cases) assert.strictEqual(kindAt(x, y), k, what);
 });
 
-// сады: garden — ряды и деревья точками, клумбы, ограды, вазы и беседки, газоны; куртины — uvs*, аллеи — svs* и sns*
+// сады: garden — ограда, вазы, беседка и газон Верхнего сада; куртины — uvs*, аллеи — svs*. Сад у Яузы — в park1739.json (tests/park.test.js)
 const half = r => { const out = []; for (let i = 0; i < r.length; i += 2) out.push([r[i] / (d.q || 2), r[i + 1] / (d.q || 2)]); return out; };
 const seg = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t); };
 test('the Upper Garden: 94 groves of the plan, five stars and a round place; its avenues run between the groves, not over them', () => {
@@ -181,18 +181,16 @@ test('the Upper Garden: 94 groves of the plan, five stars and a round place; its
   groves.forEach((f, i) => mids.forEach((m, j) => assert(i === j || !inRing(f[2], ...m), f[0] + ' lies over ' + groves[j][0])));
 });
 
-test('the gardens by the palaces: rows, beds, fences and single trees are well formed, on the sheet and not in water; streams of the garden end in its pond', () => {
-  const g = d.garden, water = d.f.filter(f => f[1] === 'w' && (d.era || {})[f[0]] !== 'peter');
+test('the Upper Garden has its fence, vases, a pavilion and one lawn; nothing is left of the lower garden of 28 December, and a browser that has drawn a part of it gives it up', () => {
+  const g = d.garden, on = r => half(r).every(([x, y]) => x > 1150 && x < SHEET && y > 480 && y < 1200);
   assert.deepStrictEqual(Object.keys(g).sort(), ['beds', 'fences', 'lawns', 'props', 'rows', 'trees']);
-  const on = r => half(r).every(([x, y]) => x > 1150 && x < SHEET && y > 480 && y < 1200), wet = r => half(r).some(([x, y]) => water.some(f => inRing(f[2], x, y)));
-  g.rows.forEach(([step, sp, r]) => assert(step >= 4 && step <= 20 && ['lime', 'lime2', 'grove', 'apple'].includes(sp) && r.length >= 4 && on(r) && !wet(r), 'row ' + r));
-  g.trees.forEach(([sp, r]) => assert(['lime', 'lime2', 'grove', 'apple'].includes(sp) && r.length > 20 && on(r) && !wet(r), 'trees ' + sp));
-  assert(g.beds.length > 30 && g.beds.filter(b => b[1] === b[2] && b[1] < 20).length === 4 && g.beds.every(([r, w, l, c]) => r.length === 4 && on(r) && w > 4 && w < 60 && l > 4 && l < 80 && [0, 1, 2].includes(c)), 'beds');
-  assert(g.fences.every(([r]) => r.length >= 4 && on(r)) && g.lawns.length === 2 && g.lawns.every(([r]) => r.length >= 8), 'fences and lawns');
-  assert(g.props.every(([t, r]) => ['vase', 'pavilion'].includes(t) && r.length === 4 && on(r)), 'vases and pavilions');
-  /* the channel by the octagonal island: as its owner drew it — at Peter's time; later — two parts, between them the pond of the 3D model */
-  assert.deepStrictEqual(['rmxt0plib6ah0', 'rmxt0qrh8c6vm'].map(id => d.era[id]), ['peter', 'peter']);
-  assert.deepStrictEqual(d.rv.filter(r => /^rnsad\d$/.test(r[0])).length, 2);
+  assert.deepStrictEqual([g.beds.length, g.rows.length, g.trees.length, g.lawns.length, g.fences.length], [0, 0, 0, 1, 5]);
+  assert(g.fences.every(([r]) => r.length >= 4 && on(r)) && g.lawns[0][0].length === 8, 'fences and the lawn');
+  assert.deepStrictEqual(g.props.map(p => p[0]).sort(), ['pavilion', 'vase', 'vase', 'vase', 'vase', 'vase']);
+  assert(g.props.every(([, r]) => r.length === 4 && on(r)), 'vases and pavilions');
+  const old = ['umxt0rzl36mpn', 'rmxt0plib6ah0', 'rmxt0qrh8c6vm'], ids = [].concat(d.f, d.s, d.br, d.rv).map(r => r[0]);
+  assert(!ids.some(i => /^(uns|sns|unh|rnsad|bnsad)/.test(i) || old.includes(i)), 'old lower garden');
+  assert(old.every(i => d.gone.includes(i)), 'drawn by the owner of the site: known as taken away');
 });
 
 test('the street of the settlement comes to the Palace bridge that stands at the time', () => {

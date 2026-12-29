@@ -214,5 +214,25 @@ test('baked-in pairs: valid, fit closely, and a browser holding the same pairs d
   assert.deepStrictEqual(R.cleanPairs(R.parsePairs(R.pairsText(base)).concat([[100, 100, 55.77, 37.66]])).length, 0 + 1);
 });
 
+test('the Upper Garden lies straight: a rectangle, the avenue goes on along the axis of the palace, small bends of the plan stay; own pairs still work there', () => {
+  const R = load(math), w = R.buildWarp(R.BASE_PAIRS), L = JSON.parse(fs.readFileSync(require('path').join(__dirname, '..', 'layer1739.json'), 'utf8'));
+  const half = r => { const o = []; for (let i = 0; i < r.length; i += 2) o.push([r[i] / 2, r[i + 1] / 2]); return o; };
+  const xz = ([u, v]) => { const ll = w.toMap(u, v); return [(ll[1] - 37.7) * 62624, -(ll[0] - 55.76) * 110574]; }, len = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const C = half(L.garden.lawns[0][0]).map(xz), side = C.map((p, i) => len(p, C[(i + 1) % 4]));
+  C.forEach((p, i) => {
+    const a = C[(i + 3) % 4], b = C[(i + 1) % 4], ang = Math.acos(((a[0] - p[0]) * (b[0] - p[0]) + (a[1] - p[1]) * (b[1] - p[1])) / len(a, p) / len(b, p)) * 180 / Math.PI;
+    assert(Math.abs(ang - 90) < 1, 'corner ' + i + ': ' + ang.toFixed(1) + '°');
+  });
+  assert(Math.abs(side[0] / side[2] - 1) < 0.01 && Math.abs(side[1] / side[3] - 1) < 0.01, 'sides ' + side.map(x => x.toFixed(0)));
+  const main = L.s.filter(s => s[1] === 'Главная аллея').flatMap(s => half(s[2])).map(xz).sort((a, b) => a[0] - b[0]), A = main[0], B = main[main.length - 1], l = len(A, B);
+  const off = Math.max(...main.map(p => Math.abs((p[0] - A[0]) * (B[1] - A[1]) - (p[1] - A[1]) * (B[0] - A[0])) / l));
+  assert(l > 1300 && off < 2, `main avenue ${l.toFixed(0)} m, off its line by ${off.toFixed(1)} m`);
+  const P = [1394.6193, 713.3607], Q = [1380.9194, 738.9952], c = xz(P), q = xz(Q), n = len(c, q), ax = [(q[0] - c[0]) / n, (q[1] - c[1]) / n];      // the Summer palace: its middle and a point on its long axis
+  main.forEach(p => assert(Math.abs((p[0] - c[0]) * ax[0] + (p[1] - c[1]) * ax[1]) < 4, 'the avenue leaves the axis of the palace'));
+  assert(w.mesh.ok, 'the plan is not folded');
+  const u = 1700, v = 850, was = w.toMap(u, v), to = [was[0] + 0.0002, was[1] + 0.0003], w2 = R.buildWarp(R.BASE_PAIRS.concat([[u, v, ...to]])), got = w2.toMap(u, v);
+  assert(dist(got, to) < dist(was, to) * 0.35, 'an own pair in the garden: ' + dist(got, to).toFixed(1) + ' of ' + dist(was, to).toFixed(1) + ' m');
+});
+
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
 process.exit(failures ? 1 : 0);
