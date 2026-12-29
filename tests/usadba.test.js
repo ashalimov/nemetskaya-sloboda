@@ -44,6 +44,8 @@ test('the tight packing is undone: every number back in its place', () => {
   I.reduce((top, x, i) => { bin[48 + i] = top - x; return Math.max(top, x + 1); }, 0);
   glbLoosen(J, bin);
   assert.deepStrictEqual([...new Float32Array(bin.buffer, 0, 12)], xyz.flat()); assert.deepStrictEqual([...new Uint16Array(bin.buffer, 48, 6)], I);
+  const cells = [[250, 1], [3, 0], [3, 255]], b = new Uint8Array(6); [0, 1].forEach(k => cells.forEach((c, i) => { b[k * 3 + i] = c[k] - (i ? cells[i - 1][k] : 0) & 255; }));
+  glbLoosen({bufferViews: [{byteLength: 6, extensions: {SLOBODA_tight: {k: 'byte', n: 2}}}]}, b); assert.deepStrictEqual([...b], cells.flat());
   // and the files themselves: vertices inside the box the file names, no index past the end
   [home, rooms].forEach(({J, bin}) => J.meshes.forEach(m => m.primitives.forEach(p => {
     const a = J.accessors[p.attributes.POSITION], P = new Float32Array(bin.buffer, J.bufferViews[a.bufferView].byteOffset, a.count * 3), i = J.accessors[p.indices], Q = new (i.componentType === 5125 ? Uint32Array : Uint16Array)(bin.buffer, J.bufferViews[i.bufferView].byteOffset, i.count);
@@ -57,6 +59,20 @@ test('the files hold what the page asks for: the closed doors apart, the rooms a
   assert(names(home).includes(HOME.shut) && !names(home).includes('Hall'), names(home).join());
   H.nodes.forEach(n => assert(names(rooms).includes(n), n));
   assert(names(rooms).includes('Through'));
+});
+
+test('the light of the rooms: a cell for every corner of the house, bright at the windows, lamps in the cellar, and folds for every vertex', () => {
+  const {J, bin} = rooms, g = J.nodes.find(n => n.name === 'Hall').extras.glow, v = J.bufferViews[g.view], [nx, ny, nz] = g.dim, b = H.box[0], V = new Uint8Array(bin.buffer, v.byteOffset, v.byteLength);
+  assert.strictEqual(V.length, nx * ny * nz * 4); assert(g.org[0] <= -7.7 && g.org[0] + nx * g.step >= 7.7 && g.org[2] <= b[2] + 0.2 && g.org[2] + nz * g.step >= b[3] - 0.2 && g.org[1] <= -3.13 && g.org[1] + ny * g.step >= 9);
+  const at = (x, y, z) => V[((Math.floor((z - g.org[2]) / g.step) * ny + Math.floor((y - g.org[1]) / g.step)) * nx + Math.floor((x - g.org[0]) / g.step)) * 4];
+  const light = {study: at(4.6, 6.2, 5), window: at(7.2, 6.4, 4.4), living: at(0, 6.4, 3), dining: at(5, 2.4, 4), cellar: at(5, -1.2, 3), under: at(4.6, 5.2, 4.2)};
+  if (process.argv[2]) console.log('      ', JSON.stringify(light));
+  Object.entries(light).forEach(([k, a]) => assert(a > 60, k + ': ' + a)); assert(light.window > light.study, 'the window is brighter');
+  const mats = J.materials.map(m => m.name); J.meshes.forEach(m => m.primitives.forEach(p => {
+    const s = p.attributes._SHADE; if (s === undefined) { assert(/^(Crystal|Greenhouse glass)$/.test(mats[p.material]), m.name + ' ' + mats[p.material]); return; }
+    const a = J.accessors[s]; assert.strictEqual(a.count, J.accessors[p.attributes.POSITION].count); assert(new Uint8Array(bin.buffer, J.bufferViews[a.bufferView].byteOffset, a.count).every(x => x < 32));
+  }));
+  assert(H.glow && H.glow.k > 0 && ROOMS.hall === H && !home.J.nodes.some(n => n.extras && n.extras.glow));
 });
 
 test('every storey has room to walk: at least a fifth of its floor', () => {

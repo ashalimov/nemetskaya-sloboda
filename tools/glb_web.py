@@ -155,10 +155,15 @@ def prune(J, names, without):
                 s['source'] = new['images'][s['source']]
         if 'sampler' in t:
             t['sampler'] = new['samplers'][t['sampler']]
-    keep = {x['bufferView'] for k in ('accessors', 'images') for x in J.get(k, []) if 'bufferView' in x}
+    keep = {x['bufferView'] for k in ('accessors', 'images') for x in J.get(k, []) if 'bufferView' in x} | {g['view'] for g in glows(J)}
     for i, v in enumerate(J['bufferViews']):
         if i not in keep:
             v['_drop'] = True
+
+
+def glows(J):
+    """The light of the rooms (tools/glb_glow.py): kept in extras.glow of a node, with a buffer view of its own."""
+    return [n['extras']['glow'] for n in J.get('nodes', []) if 'glow' in n.get('extras', {})]
 
 
 def pack(J, binc):
@@ -201,7 +206,13 @@ def tight(J, binc, grid):
 
     def planes(x, size):                                       # all the lowest bytes, then all the next ones, …
         return np.frombuffer(x.astype(f'<u{size}').tobytes(), np.uint8).reshape(-1, size).T.tobytes()
+
     out = {}
+    for g in glows(J):                                         # four bytes of a cell, each as the difference from the cell before
+        v = J['bufferViews'][g['view']]
+        x = np.frombuffer(binc, np.uint8, count=v['byteLength'], offset=v.get('byteOffset', 0)).reshape(-1, 4)
+        v['extensions'] = {'SLOBODA_tight': {'k': 'byte', 'n': 4}}
+        out[g['view']] = np.diff(x, axis=0, prepend=np.zeros((1, 4), np.uint8)).T.tobytes()
     for m in J['meshes']:
         for pr in m['primitives']:
             for name, i in list(pr['attributes'].items()) + [('indices', pr.get('indices'))]:
@@ -301,6 +312,8 @@ def web_copy(src, max_px=1024, share=frozenset(), nodes=None, without=False, pac
     for im in J.get('images', []):
         if 'bufferView' in im:
             im['bufferView'] = remap[im['bufferView']]
+    for g in glows(J):
+        g['view'] = remap[g['view']]
     newbin = b''.join(chunks)
     newbin += b'\0' * ((-len(newbin)) % 4)
     J['buffers'] = [{'byteLength': len(newbin)}]

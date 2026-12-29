@@ -5409,7 +5409,7 @@ function storeySpot(S, X, Z, y) {
 /* TIGHT-BEGIN */
 /* Плотная упаковка геометрии (glb_web.py --tight, расширение SLOBODA_tight): числа записаны разностями и по байтам врозь — gzip сжимает их втрое лучше, потерь нет.
    Здесь каждый такой кусок файла разворачивается на своём месте в обычные числа glTF: длина у него та же. bin — двоичная часть файла (Uint8Array).
-   index — номера вершин, отсчитанные назад от самой новой (0 — следующая новая); float — n чисел на вершину, разности с предыдущей вершиной в долях 1/g. */
+   index — номера вершин, отсчитанные назад от самой новой (0 — следующая новая); float — n чисел на вершину, разности с предыдущей вершиной в долях 1/g; byte — n байтов, тоже разности. */
 function glbLoosen(J, bin) {
   (J.bufferViews || []).forEach(v => {
     const t = v.extensions && v.extensions.SLOBODA_tight;
@@ -5422,6 +5422,11 @@ function glbLoosen(J, bin) {
         out[i] = x;
         if (!back) top++;
       }
+      return;
+    }
+    if (t.k === 'byte') {
+      const n = v.byteLength / t.n, out = new Uint8Array(bin.buffer, o, v.byteLength);
+      for (let k = 0; k < t.n; k++) for (let i = 0, x = 0; i < n; i++) out[i * t.n + k] = x = x + src[k * n + i] & 255;
       return;
     }
     const n = v.byteLength / 4 / t.n, out = new Float32Array(bin.buffer, o, n * t.n);
@@ -7194,7 +7199,7 @@ if (!window.L) {
      список прямоугольников), walk — где по нему ходить, at и pt — куда встать, войдя, и наклон взгляда, to — куда смотреть (нет — вдоль −X), out
      и outPt — то же на выходе. Дом в несколько этажей: floors и stairs — полы и лестницы (storeyMask), b — чей это этаж: номер прямоугольника в box, g — на него входят с улицы;
      doors — входы: {b, at, to, out, y}, far — за сколько метров до них показать кнопку, up — балкон: {y — с какой высоты он есть, box, ai — слова о нём для ИИ}; у этажа могут быть свои
-     ai и light. btn — кнопка в 3D, glass — материал стёкол; для ИИ: ai — что вокруг, year — год, not — чего на кадре быть не должно, where — где это (нет — в Немецкой слободе). */
+     ai и light. glow — свет, рассчитанный заранее (roomGlow): k и day — сила и цвет летом, kw и winter — зимой, kl и lamp — у фонарей ниже low. btn — кнопка в 3D, glass — материал стёкол; для ИИ: ai — что вокруг, year — год, not — чего на кадре быть не должно, where — где это (нет — в Немецкой слободе). */
   const MODELS = [
     {id: 'lefort', n: 'Лефортовский дворец', url: 'models/lefort-main.glb.gz', at: [1187.8, 519.8], to: [1187.8, 532], d: 21, drop: 1.5,
      place: 'lefort', foot: [[-40.3, 40.3, -11.3, 13.3]], hide: ['a30'],   /* знак главного корпуса на плане */
@@ -7780,6 +7785,7 @@ if (!window.L) {
     {id: 'dva-yabloka-dom', n: 'усадьбу', url: 'models/dva-yabloka-dom.glb.gz', with: 'dva-yabloka', quiet: true, indoor: true, near: 420, at: [1316.66711, 911.20534], to: [1328.68715, 893.57986], d: 14, drop: 0, walls: [], feats: [], ai: '',
      way: [[-0.6, 0.6, 5.9, 9.8], [-0.6, 0.6, -10.4, -5.9], [11.2, 11.8, -46.6, -42.2], [-21.2, -19.3, 4.9, 5.4], [14.8, 16.3, 1.85, 2.25], [14.8, 16.3, 5.05, 5.45]],
      hall: {nodes: ['Hall'], y: 0.72, year: 1739, where: 'in a small country house outside the German Quarter', btn: 'Внутрь', far: 13, pt: -2, outPt: 5,
+       glow: {k: 1.6, day: '#fff4e0', kw: 1.4, winter: '#f4f5ff', kl: 1.35, lamp: '#ffcf96', low: 0.45},
        box: [[-7.9, 7.9, -6.95, 6.95], [8.05, 16.95, -51.65, -44.75], [-25.95, -20.05, 0.05, 6.95], [15.45, 19.55, -0.75, 6.45]], up: {y: 4, box: [-2.45, 2.45, 6.9, 8.85], ai: 'the wrought-iron balcony on the upper floor of a small yellow country house, about 5 m above the ground'},
        doors: [{b: 0, at: [0, 3.6], to: [0, -4], out: [0, 12.2], y: 0.72}, {b: 0, at: [0, -5.4], to: [0, 3], out: [0, -12.4], y: 0.72}, {b: 1, at: [11.4, -46.6], to: [10.6, -49.5], out: [11.4, -40.6], y: 0.12},
          {b: 2, at: [-21.2, 4.9], to: [-23.6, 3.6], out: [-17.6, 5.2], y: 0.12}, {b: 3, at: [16.2, 2.05], to: [18.6, 2.5], out: [13.6, 2.1], y: 0.12}],
@@ -8166,8 +8172,13 @@ if (!window.L) {
         Object.entries(ATTR).forEach(([k, n]) => { if (p.attributes[k] !== undefined) g.setAttribute(n, acc(p.attributes[k])); });
         if (p.indices !== undefined) g.setIndex(acc(p.indices));
         if (!g.attributes.normal) g.computeVertexNormals();
+        if (p.attributes._SHADE !== undefined) {                 /* складки и резьба комнат — в альфу цвета */
+          const a = acc(p.attributes._SHADE), c = g.attributes.color, raw = c && c.normalized && c.array instanceof Uint16Array ? c.array : null, n = a.count, q = new Uint16Array(n * 4).fill(65535);
+          for (let i = 0; i < n; i++) { for (let k = 0; c && k < 3; k++) q[i * 4 + k] = raw ? raw[i * c.itemSize + k] : c.getComponent(i, k) * 65535; q[i * 4 + 3] = a.array[i] * 65535 / 31; }
+          g.setAttribute('color', new T.BufferAttribute(q, 4, true));
+        }
         geos.push(g);
-        const mesh = new T.Mesh(g, material(p.material, p.attributes.COLOR_0 !== undefined, p.attributes.TANGENT === undefined));
+        const mesh = new T.Mesh(g, material(p.material, !!g.attributes.color, p.attributes.TANGENT === undefined));
         mesh.castShadow = mesh.receiveShadow = true;
         o.add(mesh);
       });
@@ -8192,7 +8203,8 @@ if (!window.L) {
       const names = Object.keys(list[0].geometry.attributes), nv = list.reduce((n, m) => n + m.geometry.attributes.position.count, 0);
       const ni = list.reduce((n, m) => n + (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count), 0);
       const g = new T.BufferGeometry(), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni), dst = {};
-      names.forEach(n => { const k = list[0].geometry.attributes[n].itemSize; dst[n] = new Float32Array(nv * k); g.setAttribute(n, new T.BufferAttribute(dst[n], k)); });
+      const fine = list[0].geometry.attributes.color && list[0].geometry.attributes.color.itemSize === 4;      /* цвет с альфой — по два байта на число: в комнатах миллион вершин */
+      names.forEach(n => { const k = list[0].geometry.attributes[n].itemSize, s = n === 'color' && fine; dst[n] = new (s ? Uint16Array : Float32Array)(nv * k); g.setAttribute(n, new T.BufferAttribute(dst[n], k, s)); });
       let vo = 0, io = 0;
       list.forEach(m => {
         const src = m.geometry, cnt = src.attributes.position.count, same = m.matrixWorld.equals(m4.identity());
@@ -8200,6 +8212,11 @@ if (!window.L) {
         nm.getNormalMatrix(m4);
         names.forEach(n => {
           const a = src.attributes[n], k = a.itemSize, d = dst[n];
+          if (n === 'color' && fine) {
+            if (a.normalized && a.array instanceof Uint16Array) d.set(a.array.subarray(0, cnt * 4), vo * 4);
+            else for (let i = 0; i < cnt * 4; i++) d[vo * 4 + i] = Math.min(1, a.getComponent(i >> 2, i & 3)) * 65535;
+            return;
+          }
           for (let i = 0; i < cnt; i++) {
             const o = (vo + i) * k;
             d[o] = a.getX(i); if (k > 1) d[o + 1] = a.getY(i); if (k > 2) d[o + 2] = a.getZ(i); if (k > 3) d[o + 3] = a.getW(i);
@@ -8252,7 +8269,57 @@ if (!window.L) {
   }
   /* Зал внутри здания-модели (hall): неба оттуда не видно, поэтому отражений и рассеянного света меньше; стёкла изнутри светлые, а их
      переплёт тёмный — картинка стекла та же, что снаружи, но «на просвет». */
-  function hallLook(T, inner, H, keep) {
+  /* Свет комнат, рассчитанный заранее (tools/glb_glow.py): сетка клеток на весь дом, в каждой — сколько света приходит и с какой стороны. В комнатах он заменяет рассеянный свет сцены,
+     а солнце из окон ложится как раньше, по теням. В альфе вершин — складки и резьба (_SHADE): насколько открыто вокруг. L — hall.glow: сила и цвета.
+     Глаз привыкает к полутьме, поэтому яркость — в степени 0,55. Нет WebGL 2 — комнаты освещены по-старому. */
+  function roomGlow(T, G, L, WIN, keep) {
+    const nd = G.J.nodes.find(n => n.extras && n.extras.glow), g = nd && nd.extras.glow;
+    if (!g || !v3.renderer || !v3.renderer.capabilities.isWebGL2) return null;
+    const t = new T.Data3DTexture(G.view(g.view), g.dim[0], g.dim[1], g.dim[2]);
+    t.format = T.RGBAFormat;
+    t.type = T.UnsignedByteType;
+    t.minFilter = t.magFilter = T.LinearFilter;
+    t.needsUpdate = true;
+    keep.push(t);
+    const c = (s, k) => ({value: new T.Color(s).multiplyScalar(k * Math.PI)});
+    return {glowMap: {value: t}, glowOrg: {value: new T.Vector3(...g.org)}, glowSize: {value: new T.Vector3(...g.dim).multiplyScalar(g.step)}, glowStep: {value: g.step}, glowRange: {value: g.range},
+      glowDay: c(WIN ? L.winter : L.day, WIN ? L.kw : L.k), glowLamp: c(L.lamp, L.kl), glowLow: {value: L.low}};
+  }
+  function glowOn(m, U) {
+    m.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, U);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 glowP, glowN;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  glowP = position;\n  glowN = normal;');
+      sh.fragmentShader = 'precision highp sampler3D;\n' + sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 glowP, glowN;
+uniform sampler3D glowMap;
+uniform vec3 glowOrg, glowSize, glowDay, glowLamp;
+uniform float glowStep, glowRange, glowLow;
+/* складка темнеет, но свет в ней отскакивает от того же цвета: белая лепка сереет едва, тёмное дерево — вполне (приближение Хименеса) */
+vec3 glowFold(float o, vec3 c) { return max(vec3(o), ((o * (2.0404 * c - .3324) - 4.7951 * c + .6417) * o + 2.7552 * c + .6903) * o); }`).replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+  {
+    float fold = 1.;
+    #ifdef USE_COLOR_ALPHA
+      fold = vColor.a;
+    #endif
+    vec3 gn = normalize(glowN) * (gl_FrontFacing ? 1. : -1.), gq = (glowP - glowOrg) / glowSize;
+    if (all(greaterThan(gq, vec3(0.))) && all(lessThan(gq, vec3(1.)))) {
+      vec4 g = texture(glowMap, gq + gn * glowStep / glowSize);
+      float e = pow(exp2((g.r - 1.) * glowRange) * max(.1, 1. + dot(g.gba * 2.0565 - 1., gn)), .55);
+      vec3 room = (glowP.y < glowLow ? glowLamp : glowDay) * e;
+      irradiance = vec3(0.);
+      iblIrradiance = room;
+      radiance = mix(radiance * 2.4 * e, room / PI, .45);
+      reflectedLight.directDiffuse *= .5;                     /* глаз в комнате открыт шире: солнце на паркете не должно выгорать добела */
+      reflectedLight.directSpecular *= .12;
+    }
+    irradiance *= glowFold(fold, material.diffuseColor);
+    iblIrradiance *= glowFold(fold, material.diffuseColor);
+    radiance *= glowFold(fold, max(material.specularColor, vec3(.4)));
+  }`);
+    };
+    m.customProgramCacheKey = () => 'sloboda-glow';
+  }
+  function hallLook(T, inner, H, keep, glow) {
     const day = map => {
       const im = map.image, c = document.createElement('canvas'), g = c.getContext('2d', {willReadFrequently: true});
       c.width = 256;
@@ -8277,6 +8344,7 @@ if (!window.L) {
       const glass = m.material.name === H.glass && m.material.map;
       m.material = glass ? new T.MeshBasicMaterial({map: day(m.material.map), toneMapped: false}) : m.material.clone();
       if (!glass) m.material.envMapIntensity = 0.5;
+      if (glow && !m.material.transparent) glowOn(m.material, glow);
       m.castShadow = false;
       keep.push(m.material);
     });
@@ -11371,7 +11439,7 @@ if (!window.L) {
       const c = P(M.at[0], M.at[1]), q = P(M.to[0], M.to[1]), l = Math.hypot(q[0] - c[0], q[1] - c[1]) || 1, u = [(q[0] - c[0]) / l, (q[1] - c[1]) / l];
       const toW = (X, Z) => [c[0] + u[0] * X - u[1] * Z, c[1] + u[1] * X + u[0] * Z];
       let obj;
-      try { obj = glbObject(T, M.shut && roomsOf(M) ? withoutNodes(withoutMaybe(M, data), [M.shut]) : withoutMaybe(M, data), disposables, {merge: true, texs: modelTexs, inner: M.hall && M.hall.nodes, apart: M.beds && M.beds.node}); if (M.hall) hallLook(T, obj.userData.inner, M.hall, disposables); if (M.indoor) hallLook(T, obj, M.hall, disposables); if (M.dress || M.pool) dressGarden(T, obj, tex, dt, disposables, WIN, !M.dress); } catch (e) { console.warn('Модель ' + M.n + ':', e.message); return; }
+      try { obj = glbObject(T, M.shut && roomsOf(M) ? withoutNodes(withoutMaybe(M, data), [M.shut]) : withoutMaybe(M, data), disposables, {merge: true, texs: modelTexs, inner: M.hall && M.hall.nodes, apart: M.beds && M.beds.node}); const glow = M.hall && M.hall.glow ? roomGlow(T, data, M.hall.glow, WIN, disposables) : null; if (M.hall) hallLook(T, obj.userData.inner, M.hall, disposables, glow); if (M.indoor) hallLook(T, obj, M.hall, disposables, glow); if (M.dress || M.pool) dressGarden(T, obj, tex, dt, disposables, WIN, !M.dress); } catch (e) { console.warn('Модель ' + M.n + ':', e.message); return; }
       const b3 = new T.Box3().setFromObject(obj), bb = [b3.min.x, b3.max.x, b3.min.z, b3.max.z], box = [bb[0] - 1.2, bb[1] + 1.2, bb[2] - 1.2, bb[3] + 1.2];
       if (boxDist([toW(box[0], box[2]), toW(box[1], box[2]), toW(box[1], box[3]), toW(box[0], box[3])]) > (BIRD ? R : 700)) return;
       const hd = M.d / 2, s = Z => -(M.drop || 0) * Math.min(1, Math.max(0, (hd - Z) / (2 * hd)));

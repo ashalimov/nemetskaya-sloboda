@@ -7,8 +7,10 @@
        g++ -O2 -o /tmp/usadby/simp tools/usadby/simp.cpp
        SRC=архивы/ OUT=/tmp/usadby/ python3 tools/usadby/yabloki.py [--plan usadby.json]
        node --max-old-space-size=6500 tools/glb_light.js /tmp/usadby/yab1.glb /tmp/usadby/yab2.glb tools/usadby/yabloki.json      (четверть часа)
-       python3 tools/glb_web.py /tmp/usadby/yab2.glb models/dva-yabloka.glb.gz 512 --tight 8192 --nodes House,Yard,Shut
-       python3 tools/glb_web.py /tmp/usadby/yab2.glb models/dva-yabloka-dom.glb.gz 4096 --tight 8192 --share models/dva-yabloka.glb.gz --nodes Hall,Through"""
+       g++ -O3 -march=native -shared -fPIC -pthread -o /tmp/usadby/bake.so tools/bake.cpp
+       python3 tools/glb_glow.py /tmp/usadby/bake.so /tmp/usadby/yab1.glb /tmp/usadby/yab2.glb /tmp/usadby/yab3.glb tools/usadby/yabloki.json      (свет в комнатах, 5 минут)
+       python3 tools/glb_web.py /tmp/usadby/yab3.glb models/dva-yabloka.glb.gz 512 --tight 8192 --nodes House,Yard,Shut
+       python3 tools/glb_web.py /tmp/usadby/yab3.glb models/dva-yabloka-dom.glb.gz 4096 --tight 8192 --share models/dva-yabloka.glb.gz --nodes Hall,Through"""
 import subprocess,sys; sys.dont_write_bytecode=True
 from prep import *; from PIL import Image
 from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
