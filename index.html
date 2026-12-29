@@ -5329,6 +5329,83 @@ function terrHole(pos, uv, idx, holes) {
 }
 /* TERRAIN-END */
 
+/* STOREYS-BEGIN */
+/* Дом-модель в несколько этажей (hall.floors): где в нём можно ходить, видно по самой модели. Этаж — сетка клеток по 10 см: клетка занята, если ближе PAD от неё на высоте
+   человека стоит мебель, стена или перила; ходят там, куда можно дойти от from. tris — треугольники дома подряд, по девять чисел (x, y, z трёх вершин) в осях модели;
+   F: y — пол, box — [x0, x1, z0, z1], from — откуда начинают, holes — проёмы в полу, add — где пройти можно всегда: порог, узкий балкон. */
+const STOREY = {C: 0.1, PAD: 0.26, LOW: 0.3, HIGH: 1.7, STEP: 0.46};
+function storeyMask(tris, F) {
+  const {C, PAD, LOW, HIGH} = STOREY, [x0, x1, z0, z1] = F.box, nx = Math.ceil((x1 - x0) / C), nz = Math.ceil((z1 - z0) / C), busy = new Uint8Array(nx * nz);
+  const lo = F.y + LOW, hi = F.y + HIGH, put = (x, z) => { const i = Math.floor((x - x0) / C), j = Math.floor((z - z0) / C); if (i >= 0 && j >= 0 && i < nx && j < nz) busy[j * nx + i] = 1; };
+  const half = (P, y, s) => {                                      /* часть многоугольника выше (s = 1) или ниже (s = −1) высоты y */
+    const out = [];
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], b = P[(i + 1) % P.length], u = s * (a[1] - y), w = s * (b[1] - y);
+      if (u >= 0) out.push(a);
+      if (u * w < 0) { const t = u / (u - w); out.push([a[0] + (b[0] - a[0]) * t, y, a[2] + (b[2] - a[2]) * t]); }
+    }
+    return out;
+  };
+  for (let t = 0; t < tris.length; t += 9) {
+    const ay = tris[t + 1], by = tris[t + 4], cy = tris[t + 7];
+    if (ay < lo && by < lo && cy < lo || ay > hi && by > hi && cy > hi) continue;
+    const X0 = Math.min(tris[t], tris[t + 3], tris[t + 6]), X1 = Math.max(tris[t], tris[t + 3], tris[t + 6]), Z0 = Math.min(tris[t + 2], tris[t + 5], tris[t + 8]), Z1 = Math.max(tris[t + 2], tris[t + 5], tris[t + 8]);
+    if (X1 < x0 || X0 > x1 || Z1 < z0 || Z0 > z1) continue;
+    let P = [[tris[t], ay, tris[t + 2]], [tris[t + 3], by, tris[t + 5]], [tris[t + 6], cy, tris[t + 8]]];
+    if (Math.min(ay, by, cy) < lo) P = half(P, lo, 1);
+    if (Math.max(ay, by, cy) > hi) P = half(P, hi, -1);
+    P.forEach((a, i) => {                                          /* края — точками через полклетки */
+      const b = P[(i + 1) % P.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[2] - a[2]) / C * 2));
+      for (let k = 0; k < n; k++) put(a[0] + (b[0] - a[0]) * k / n, a[2] + (b[2] - a[2]) * k / n);
+    });
+    if (P.length < 3 || X1 - X0 < C || Z1 - Z0 < C) continue;
+    for (let j = Math.max(0, Math.floor((Z0 - z0) / C)); j <= Math.min(nz - 1, Math.floor((Z1 - z0) / C)); j++) {      /* нутро — строками */
+      const z = z0 + (j + 0.5) * C, q = [];
+      P.forEach((a, i) => { const b = P[(i + 1) % P.length]; if ((a[2] > z) !== (b[2] > z)) q.push(a[0] + (b[0] - a[0]) * (z - a[2]) / (b[2] - a[2])); });
+      if (q.length > 1) for (let x = Math.min(...q); x < Math.max(...q); x += C) put(x, z);
+    }
+  }
+  const r = Math.ceil(PAD / C), near = [], ok = new Uint8Array(nx * nz).fill(1);
+  for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (Math.hypot(i, j) * C <= PAD) near.push([i, j]);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) if (busy[j * nx + i]) near.forEach(([a, b]) => { const u = i + a, w = j + b; if (u >= 0 && w >= 0 && u < nx && w < nz) ok[w * nx + u] = 0; });
+  const rect = (R, v) => { for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = x0 + (i + 0.5) * C, z = z0 + (j + 0.5) * C; if (x > R[0] && x < R[1] && z > R[2] && z < R[3]) ok[j * nx + i] = v; } };
+  (F.holes || []).forEach(R => rect(R, 0));
+  (F.add || []).forEach(R => rect(R, 1));
+  const way = new Uint8Array(nx * nz), s = Math.floor((F.from[1] - z0) / C) * nx + Math.floor((F.from[0] - x0) / C), Q = ok[s] ? [s] : [];
+  if (Q.length) way[s] = 1;
+  while (Q.length) {
+    const k = Q.pop(), i = k % nx, j = (k - i) / nx;
+    [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]].forEach(([a, b]) => { const m = b * nx + a; if (a >= 0 && b >= 0 && a < nx && b < nz && ok[m] && !way[m]) { way[m] = 1; Q.push(m); } });
+  }
+  return {x0, z0, nx, nz, way};
+}
+/* Высота пола в точке, если на него можно ступить с высоты y: пол этажа или лестница, что ближе по высоте; нельзя — null. stairs — наклонные полосы
+   [x0, x1, z0, z1, высота в начале, в конце, вдоль чего: 0 — x, 1 — z]. */
+function storeyY(S, X, Z, y) {
+  let best = null, bd = STOREY.STEP;
+  const at = v => { const d = Math.abs(v - y); if (d < bd) { bd = d; best = v; } };
+  S.stairs.forEach(r => { if (X >= r[0] && X <= r[1] && Z >= r[2] && Z <= r[3]) at(r[4] + (r[5] - r[4]) * (r[6] ? (Z - r[2]) / (r[3] - r[2]) : (X - r[0]) / (r[1] - r[0]))); });
+  S.floors.forEach(F => {
+    const i = Math.floor((X - F.mask.x0) / STOREY.C), j = Math.floor((Z - F.mask.z0) / STOREY.C);
+    if (i >= 0 && j >= 0 && i < F.mask.nx && j < F.mask.nz && F.mask.way[j * F.mask.nx + i] || (F.add || []).some(r => X > r[0] && X < r[1] && Z > r[2] && Z < r[3])) at(F.y);
+  });
+  return best;
+}
+/* Ближайшее место, где можно стоять, на этаже с высотой y (или на ближайшем к ней): [X, Z, высота] */
+function storeySpot(S, X, Z, y) {
+  let best = null;
+  S.floors.forEach(F => {
+    const M = F.mask, off = Math.abs(F.y - y) * 4 + (X < F.box[0] - 1 || X > F.box[1] + 1 || Z < F.box[2] - 1 || Z > F.box[3] + 1 ? 50 : 0);
+    for (let k = 0; k < M.way.length; k++) {
+      if (!M.way[k]) continue;
+      const i = k % M.nx, x = M.x0 + (i + 0.5) * STOREY.C, z = M.z0 + ((k - i) / M.nx + 0.5) * STOREY.C, d = Math.hypot(x - X, z - Z) + off;
+      if (!best || d < best[3]) best = [x, z, F.y, d];
+    }
+  });
+  return best && best.slice(0, 3);
+}
+/* STOREYS-END */
+
 
 const parsDat = n => n % 10 === 1 && n % 100 !== 11 ? 'паре' : 'парам';
 
@@ -5950,7 +6027,7 @@ if (!window.L) {
   };
   const parkGet = () => parkLoad || (parkLoad = fetch('park1739.json', {cache: 'no-cache'}).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
     .then(J => (park = parkRead(J))).catch(e => { console.warn('Рисунок сада не загрузился:', e && e.message); parkLoad = null; return null; }));
-  /* Дворы-модели (дом Лефорта, зверинец, двор Гордона, аптека Грегори) — тоже рисунком: usadby.json сделан по самим моделям, вид сверху в их осях. Формат — как у сада.
+  /* Дворы-модели (дом Лефорта, зверинец, двор Гордона, аптека Грегори, усадьба на лугу) — тоже рисунком: usadby.json сделан по самим моделям, вид сверху в их осях. Формат — как у сада.
      Не загрузился — на карте остаются контуры зданий. */
   let yards3 = null, yards3Load = null;
   const yards3Get = () => yards3Load || (yards3Load = fetch('usadby.json', {cache: 'no-cache'}).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
@@ -6148,7 +6225,7 @@ if (!window.L) {
   const PARK_2D = {lawn: ['#a5bd74', 0.5], grove: ['#7da152', 0.6], sand: ['#f0e1b7', 0.96, '#cdb27c'], water: ['#7ba6bb', 0.97, '#3f718f'], rim: ['#a5744a', 0.95], turf: ['#93b965', 0.92], hedge: ['#3a6b38', 0.95],
     red: ['#c8503a', 0.95], yellow: ['#e9b843', 0.95], blue: ['#6d7cc4', 0.95], white: ['#f7f0e2', 0.95], gold: ['#e2b15c', 0.95], rust: ['#c0603f', 0.95], cream: ['#f3e6b0', 0.95], court: ['#dcc49b', 0.92], stone: ['#efe5cc', 1, '#a4957a'],
     plot: ['#b9cd8e', 1], track: ['#cfa973', 0.96], soil: ['#a8825a', 0.95], herb: ['#6f9a4c', 0.95], fence: ['#6b4a2b', 1], roofw: ['#8f7350', 1, '#4e3b24'],
-    wood: ['#a86f3d', 1, '#5b3a1c'], foam: ['#d9ecec', 1], roofr: ['#b0452f', 1, '#5b1c14'], roofg: ['#3f7f73', 1, '#1d463e'], roofb: ['#315f94', 1, '#16324f'], cone: ['#2f6048', 1], field: ['#c9b26a', 0.8]};
+    wood: ['#a86f3d', 1, '#5b3a1c'], foam: ['#d9ecec', 1], roofr: ['#b0452f', 1, '#5b1c14'], roofg: ['#3f7f73', 1, '#1d463e'], roofb: ['#315f94', 1, '#16324f'], roofs: ['#59657a', 1, '#2b3340'], rose: ['#d9849a', 0.95], cone: ['#2f6048', 1], field: ['#c9b26a', 0.8]};
   const ParkLayer = L.Path.extend({
     initialize(o) { L.setOptions(this, o); this._pxBounds = L.bounds([-1e7, -1e7], [1e7, 1e7]); },
     _project() {}, _reset() { this._update(); }, _update() { if (this._map) this._updatePath(); },
@@ -6670,7 +6747,7 @@ if (!window.L) {
     /* под зданием — светлая подложка с каймой: оно читается и на красном, и на тёмно-зелёном */
     builtShapes = L.layerGroup(builtNow().filter(M => !ownPonds(M)).flatMap(poolsLL).flatMap(r => [L.polygon(r, Object.assign({className: 'halo1739'}, look, {stroke: false, fillOpacity: 0.85})),
       L.polygon(r, Object.assign({className: 'pool1739'}, look, {fillOpacity: 0.55}))])
-      .concat(builtNow().filter(M => !M.open).flatMap(M => [L.polygon(modelFootLL(M), Object.assign({className: 'halo1739'}, look, {weight: 5, opacity: 0.7, fillOpacity: 0.6})),
+      .concat(builtNow().filter(M => !M.open && !M.quiet).flatMap(M => [L.polygon(modelFootLL(M), Object.assign({className: 'halo1739'}, look, {weight: 5, opacity: 0.7, fillOpacity: 0.6})),
         L.polygon(modelFootLL(M), Object.assign({className: 'built1739' + (M.later ? ' later1739' : '')}, look))]))).addTo(map);
     spreadPins();
   }
@@ -7080,9 +7157,14 @@ if (!window.L) {
      over — мост-модель вместо условного моста разметки (br): стоит на его концах, на карте остаётся линия разметки. L — полдлины, w — между перилами, side — сдвиг поперёк,
      up и top — подъём настила и где он кончается, rail — перила.
      way — где пройти сквозь стены самой модели: ступени крыльца, открытая дверь; у зала это ещё и ход наружу.
+     indoor — комнаты дома отдельным файлом (with — сам дом): грузятся и рисуются, только когда вы рядом на земле, сверху их нет; пока их нет, двери дома закрыты: створки — узел
+     shut у самого дома. way у комнат — где пройти сквозь его стены. hole — где под домом погреб: там земля не рисуется, если есть комнаты.
+     quiet — здание без подписей: на карте нет ни точки, ни контура, ни подсказки, о том, что файл не загрузился, тоже не говорим.
      hall — зал внутри: nodes — узлы файла, которые видны только изнутри (free — где ходить, если убрано maybe), y — пол над нулём модели, box — где зал (в осях модели; зал крестом —
      список прямоугольников), walk — где по нему ходить, at и pt — куда встать, войдя, и наклон взгляда, to — куда смотреть (нет — вдоль −X), out
-     и outPt — то же на выходе, btn — кнопка в 3D, glass — материал стёкол; для ИИ: ai — что вокруг, year — год, not — чего на кадре быть не должно, where — где это (нет — в Немецкой слободе). */
+     и outPt — то же на выходе. Дом в несколько этажей: floors и stairs — полы и лестницы (storeyMask), b — чей это этаж: номер прямоугольника в box, g — на него входят с улицы;
+     doors — входы: {b, at, to, out, y}, far — за сколько метров до них показать кнопку, up — балкон: {y — с какой высоты он есть, box, ai — слова о нём для ИИ}; у этажа могут быть свои
+     ai и light. btn — кнопка в 3D, glass — материал стёкол; для ИИ: ai — что вокруг, year — год, not — чего на кадре быть не должно, where — где это (нет — в Немецкой слободе). */
   const MODELS = [
     {id: 'lefort', n: 'Лефортовский дворец', url: 'models/lefort-main.glb.gz', at: [1187.8, 519.8], to: [1187.8, 532], d: 21, drop: 1.5,
      place: 'lefort', foot: [[-40.3, 40.3, -11.3, 13.3]], hide: ['a30'],   /* знак главного корпуса на плане */
@@ -7652,12 +7734,41 @@ if (!window.L) {
      court: 'the wide sandy forecourt along the main front of the Slobodskoy Palace', courtArea: [[24, 38, -123, 123]],
      feats: [[22, 0], [0, 30], [0, -30], [20, 72], [20, -72], [0, 113.5], [0, -113.5], [-22, 0], [-4, 72]],
      ai: 'the Slobodskoy Palace in 1797: a long neoclassical residence with pale yellow walls and white trim, an Ionic six-column entrance portico with a pediment, two long galleries, ' +
-       'end pavilions, a rooftop belvedere and a domed chapel behind the northern gallery'}
+       'end pavilions, a rooftop belvedere and a domed chapel behind the northern gallery'},
+    /* Усадьба «Два яблока»: выдумка, шутка создателей карты, а не реконструкция. Стоит на месте условного дома на лугу (umxhfsf9ryhge), фасадом туда же, куда смотрел он.
+       Подписей у неё нет нигде: ни точки, ни карточки, ни контура, ни строки под 3D (quiet). Вторым файлом — комнаты, погреб и баня: они грузятся, когда вы рядом. */
+    {id: 'dva-yabloka', n: 'усадьбу', url: 'models/dva-yabloka.glb.gz', quiet: true, at: [1316.66711, 911.20534], to: [1328.68715, 893.57986], d: 14, lev: -20, drop: 0, raise: -0.04, ease: 9, cell: 0.25, dress: true, lay: true, mown: true, shut: 'Shut', hole: [1.75, 7.85, -5.95, 6.1],
+     pad: [-42, 22, -56, 12], clear: [[-44, 24, -58, 14]], fenced: [[-42, 22, -56, 12]], courtArea: [[-40.4, 20.4, -30.4, 10.4], [-20.4, 20.4, -54.4, -30.4]], court: 'the sandy forecourt and formal garden of a small yellow country house',
+     cls: {'Garden sand': 'road', 'Garden walk': 'road', Paving: 'road', 'Court loam': 'earth', Track: 'road', 'Garden turf': 'grass', 'Garden soil': 'field', 'Clipped hedge': 'tree', 'Lime leaves': 'tree', 'Red apples': 'tree', 'Meadow flowers': 'grass', Herbs: 'grass', Beasts: 'animal', 'Basin pond water': 'water'},
+     floor: [[-1.7, 1.7, 6.9, 8.32, 0.72], [-1.76, 1.76, 8.32, 8.64, 0.58], [-1.83, 1.83, 8.64, 8.96, 0.43], [-1.89, 1.89, 8.96, 9.28, 0.29], [-1.96, 1.96, 9.28, 9.6, 0.14],
+       [-1.7, 1.7, -8.97, -6.9, 0.72], [-1.76, 1.76, -9.29, -8.97, 0.58], [-1.83, 1.83, -9.61, -9.29, 0.43], [-1.89, 1.89, -9.93, -9.61, 0.29], [-1.96, 1.96, -10.25, -9.93, 0.14],
+       [9.92, 12.93, -44.8, -43.17, 0.49], [10.3, 12.55, -43.17, -42.93, 0.4], [10.24, 12.6, -42.93, -42.69, 0.31], [10.2, 12.65, -42.69, -42.42, 0.22], [-1.9, 1.9, -51.2, -47, 0.29]],
+     way: [[13.9, 14.7, -3.2, -1.2], [-0.25, 0.25, -47.7, -46.4], [8.75, 9.05, -8.4, -1.6], [12.7, 12.95, 5.4, 8.6]],
+     feats: [[0, 0], {at: [2, -26], id: 'sad', r: 60, ai: 'a small formal garden with clipped box beds full of flowers, a round stone basin, two rows of young lime trees and an orchard'}, {at: [0, -48.8], id: 'besedka', r: 45, ai: 'a wooden garden pavilion with carved posts and a pointed roof'},
+       {at: [-35, 1], id: 'karetnik', r: 45, ai: 'a timber coach house with its wide doors open and a coach inside'}, {at: [-36, -13], id: 'konyushnya', r: 45, ai: 'a timber stable and a fenced paddock with horses'}, {at: [14, -4], id: 'oranzhereya', r: 35, ai: 'a small glass orangery with citrus trees in tubs'}],
+     ai: 'a small two-storey yellow plastered country house in the early 18th-century manner, with white corner stones and window surrounds, a wrought-iron balcony over the front door, a dark hipped sheet-metal roof and a low parapet, between a two-storey service wing and a brick-and-plaster garden wall'},
+    {id: 'dva-yabloka-dom', n: 'усадьбу', url: 'models/dva-yabloka-dom.glb.gz', with: 'dva-yabloka', quiet: true, indoor: true, near: 420, at: [1316.66711, 911.20534], to: [1328.68715, 893.57986], d: 14, drop: 0, walls: [], feats: [], ai: '',
+     way: [[-0.6, 0.6, 5.9, 9.8], [-0.6, 0.6, -10.4, -5.9], [11.2, 11.8, -46.6, -42.2], [-21.2, -19.3, 4.9, 5.4], [14.8, 16.3, 1.85, 2.25], [14.8, 16.3, 5.05, 5.45]],
+     hall: {nodes: ['Hall'], y: 0.72, year: 1739, where: 'in a small country house outside the German Quarter', btn: 'Внутрь', far: 13, pt: -2, outPt: 5,
+       box: [[-7.9, 7.9, -6.95, 6.95], [8.05, 16.95, -51.65, -44.75], [-25.95, -20.05, 0.05, 6.95], [15.45, 19.55, -0.75, 6.45]], up: {y: 4, box: [-2.45, 2.45, 6.9, 8.85], ai: 'the wrought-iron balcony on the upper floor of a small yellow country house, about 5 m above the ground'},
+       doors: [{b: 0, at: [0, 3.6], to: [0, -4], out: [0, 12.2], y: 0.72}, {b: 0, at: [0, -5.4], to: [0, 3], out: [0, -12.4], y: 0.72}, {b: 1, at: [11.4, -46.6], to: [10.6, -49.5], out: [11.4, -40.6], y: 0.12},
+         {b: 2, at: [-21.2, 4.9], to: [-23.6, 3.6], out: [-17.6, 5.2], y: 0.12}, {b: 3, at: [16.2, 2.05], to: [18.6, 2.5], out: [13.6, 2.1], y: 0.12}],
+       floors: [{b: 0, g: 1, y: 0.72, box: [-7.7, 7.7, -6.8, 6.9], from: [0, 2.5], holes: [[4.15, 5.35, -5.15, -3.3]], add: [[-0.5, 0.5, 4, 8.2], [-0.5, 0.5, -8.8, -5.8], [-1, -0.4, 0.28, 0.84], [3.9, 5, -5.44, -5.16]]},
+         {b: 0, y: 4.95, box: [-7.7, 7.7, -6.8, 6.9], from: [0, 4], holes: [[-4.64, -0.92, -1.18, 1.18]], add: [[-0.98, -0.4, -0.84, -0.28], [-0.45, 0.45, 5.6, 7.42], [-2.1, 2.1, 7.16, 7.42], [-2.12, -1.3, 7.16, 8.35], [1.3, 2.12, 7.16, 8.35]]},
+         {b: 0, y: -3.13, ai: 'the vaulted brick wine cellar of a small country house: rows of oak barrels, racks of bottles and a round table with candles, wine glasses and a book', light: 'dim warm light of lanterns and candles', box: [1.9, 7.8, -5.7, 6], from: [4.7, -0.75], add: [[4.4, 5, -1.75, -0.6]]},
+         {b: 1, g: 1, y: 0.12, ai: 'a log bath-house: a tea room with a samovar on a carved table, a washing room with a big wooden tub and a steam room with birch benches and a stove', light: 'soft daylight through small windows', box: [8.1, 16.9, -51.6, -44.9], from: [11.4, -46.9], add: [[11.2, 11.8, -46.4, -43.2]]},
+         {b: 2, g: 1, y: 0.12, ai: 'a plain service wing: a kitchen with a tiled stove, a table with cups and plates and a small bedroom', light: 'soft daylight through the windows', box: [-25.9, -20.1, 0.1, 6.9], from: [-21, 4.6], add: [[-21.1, -20.55, 3.5, 4.4], [-21.3, -19.4, 4.9, 5.4]]},
+         {b: 2, y: 3.32, ai: 'plain upstairs bedrooms of a service wing: wooden beds with quilts, chests and small pictures on whitewashed walls', light: 'soft daylight through the windows', box: [-25.9, -20.1, 0.1, 6.9], from: [-22, 4.2], holes: [[-22.5, -20, 0.1, 3.62]], add: [[-22.2, -21.65, 3.56, 4.3]]},
+         {b: 3, g: 1, y: 0.12, ai: 'a small laundry with a tiled floor: a stove with a copper cauldron, wooden tubs, a stone trough and linen on a rail, next to it a larder with shelves of pots', light: 'soft daylight through the windows', box: [15.5, 19.5, -0.7, 6.4], from: [16.3, 2.4], add: [[14.9, 16.3, 1.85, 2.25], [14.9, 16.3, 5.05, 5.45]]}],
+       stairs: [[-3.64, -0.95, 0.3, 0.82, 2.7, 0.72, 0], [-4.5, -3.64, -0.85, 0.85, 2.7, 2.7, 0], [-3.64, -0.95, -0.82, -0.3, 2.7, 4.95, 0], [4.4, 5, -5.45, -1.75, 0.72, -3.13, 1],
+         [-21.1, -20.55, 1.28, 3.61, 1.735, 0.12, 1], [-22.2, -20.55, 0.45, 1.28, 1.735, 1.735, 0], [-22.2, -21.65, 1.28, 3.61, 1.735, 3.32, 1]],
+       not: 'an altar, a television, radiators, plastic furniture', light: 'soft summer daylight through the tall sash windows',
+       ai: 'a small 18th-century country house: panelled rooms with parquet and Persian rugs, brass chandeliers with candles, tiled stoves, gilt-framed old paintings and tall windows onto a garden'}}
   ];
   /* Спорная часть модели (maybe): убранную помнит этот браузер. Узел убирается из копии сцены файла — сам файл в памяти цел. */
   const maybeOff = new Set(MODELS.filter(M => M.maybe && store('maybe-' + M.id) === '0').map(M => M.id));
-  const withoutMaybe = (M, d) => !M.maybe || !maybeOff.has(M.id) ? d
-    : {...d, J: {...d.J, scenes: d.J.scenes.map(c => ({...c, nodes: c.nodes.filter(i => ![].concat(M.maybe.node).includes(d.J.nodes[i].name))}))}};
+  const withoutNodes = (d, names) => ({...d, J: {...d.J, scenes: d.J.scenes.map(c => ({...c, nodes: c.nodes.filter(i => !names.includes(d.J.nodes[i].name))}))}});
+  const withoutMaybe = (M, d) => !M.maybe || !maybeOff.has(M.id) ? d : withoutNodes(d, [].concat(M.maybe.node));
   /* Двор по роману (novel) стоит сразу; убрали — до закрытия 3D. */
   const novelOff = new Set(), shown = M => inEra(M) && !novelOff.has(M.id);
   const aiOf = M => M.ai + (M.maybe && !maybeOff.has(M.id) ? M.maybe.ai : '');
@@ -7808,7 +7919,7 @@ if (!window.L) {
      near — у дворов и садов: издали их не видно за домами, а файлы немаленькие. */
   const modelsNear = (p, bird) => {
     const far = M => { const c = M.mid || M.at; return Math.hypot(c[0] - p[0], c[1] - p[1]) * 3; };
-    return MODELS.filter(M => shown(M) && (bird || far(M) < (M.near || 1200))).sort((a, b) => far(a) - far(b));
+    return MODELS.filter(M => shown(M) && (bird ? !M.indoor : far(M) < (M.near || 1200))).sort((a, b) => far(a) - far(b));
   };
   const modelCache = new Map();                                  /* url → {g: разобранный файл, p: промис загрузки} */
   const modelReady = M => (modelCache.get(M.url) || {}).g || null;
@@ -8092,6 +8203,22 @@ if (!window.L) {
     }
     return out;
   }
+  /* этажи дома (hall.floors) вместе с тем, где по ним ходить: по треугольникам самого дома (objs — группы three.js в осях модели) */
+  function storeysOf(H, objs) {
+    const S = H.floors.map(F => [F.box[0], F.box[1], F.box[2], F.box[3], F.y + STOREY.LOW, F.y + STOREY.HIGH]), out = [];
+    objs.forEach(obj => obj.traverse(m => {
+      if (!m.isMesh) return;
+      const p = m.geometry.attributes.position, idx = m.geometry.index, n = idx ? idx.count : p.count;
+      for (let t = 0; t < n; t += 3) {
+        const a = idx ? idx.getX(t) : t, b = idx ? idx.getX(t + 1) : t + 1, c = idx ? idx.getX(t + 2) : t + 2;
+        const xa = p.getX(a), xb = p.getX(b), xc = p.getX(c), ya = p.getY(a), yb = p.getY(b), yc = p.getY(c), za = p.getZ(a), zb = p.getZ(b), zc = p.getZ(c);
+        const x0 = Math.min(xa, xb, xc), x1 = Math.max(xa, xb, xc), y0 = Math.min(ya, yb, yc), y1 = Math.max(ya, yb, yc), z0 = Math.min(za, zb, zc), z1 = Math.max(za, zb, zc);
+        if (S.some(q => x1 >= q[0] && x0 <= q[1] && z1 >= q[2] && z0 <= q[3] && y1 >= q[4] && y0 <= q[5])) out.push(xa, ya, za, xb, yb, zb, xc, yc, zc);      /* только то, что на высоте человека на каком-нибудь этаже */
+      }
+    }));
+    const tris = new Float32Array(out);
+    return {floors: H.floors.map(F => ({...F, mask: storeyMask(tris, F)})), stairs: H.stairs || []};
+  }
   /* Зал внутри здания-модели (hall): неба оттуда не видно, поэтому отражений и рассеянного света меньше; стёкла изнутри светлые, а их
      переплёт тёмный — картинка стекла та же, что снаружи, но «на просвет». */
   function hallLook(T, inner, H, keep) {
@@ -8115,7 +8242,7 @@ if (!window.L) {
       keep.push(t);
       return t;
     };
-    inner.children.forEach(m => {
+    inner.children.filter(q => q.isMesh).forEach(m => {
       const glass = m.material.name === H.glass && m.material.map;
       m.material = glass ? new T.MeshBasicMaterial({map: day(m.material.map), toneMapped: false}) : m.material.clone();
       if (!glass) m.material.envMapIntensity = 0.5;
@@ -10780,9 +10907,9 @@ if (!window.L) {
   /* Садовая модель (dress) приходит без картинок, только с цветами: рисунки — свои, сайта, по имени материала. [рисунок, шероховатость, рельеф] */
   /* Земля дворов-моделей (lay) — листами друг на друге: утоптанная, песок, газон и колея, гряды, вода. Чем больше число, тем позже рисуется лист; глубину он не пишет, как и дороги:
      иначе листы мерцали бы друг с другом и с землёй на перегибах склона */
-  const LAY = {'Garden lawn': 0, 'Court loam': 1, 'Garden sand': 2, 'Garden turf': 3, Track: 3, 'Garden soil': 4, 'Pond water': 5};
+  const LAY = {'Garden lawn': 0, 'Court loam': 1, 'Garden sand': 2, Paving: 2.5, 'Garden turf': 3, Track: 3, 'Garden walk': 3.5, 'Garden soil': 4, 'Pond water': 5};
   function dressGarden(T, obj, tex, dt, keep, win, pond) {             /* pond — отделать только воду прудов */
-    const GT = gardenTextures(T), KT = kitTextures(T), LOOK = {'Garden sand': [GT.sand, 0.96], 'Court loam': [GT.sand, 0.98], Track: [GT.sand, 0.98], 'Garden soil': [GT.sand, 0.98], 'Garden turf': ['grass', 0.97], 'Garden lawn': ['grass', 0.97], 'Clipped hedge': [GT.hedge, 0.96], 'Box border': [GT.hedge, 0.96], 'Fir cones': [GT.hedge, 0.95],
+    const GT = gardenTextures(T), KT = kitTextures(T), LOOK = {'Garden sand': [GT.sand, 0.96], 'Garden walk': [GT.sand, 0.96], Paving: [GT.sand, 0.9], 'Court loam': [GT.sand, 0.98], Track: [GT.sand, 0.98], 'Garden soil': [GT.sand, 0.98], 'Garden turf': ['grass', 0.97], 'Garden lawn': ['grass', 0.97], 'Clipped hedge': [GT.hedge, 0.96], 'Box border': [GT.hedge, 0.96], 'Fir cones': [GT.hedge, 0.95],
       'Red flowers': [GT.red, 0.95], 'Yellow flowers': [GT.yellow, 0.95], 'Blue flowers': [GT.blue, 0.95], 'White flowers': [GT.white, 0.95], 'Buff stone': ['stone', 0.94], Limestone: ['stone', 0.92], 'Cream stone': ['plaster', 0.9], 'Dark timber': ['wood', 0.88], 'Bridge boards': ['planks', 0.85],
       Timber: ['board', 0.84], 'Red timber': ['board', 0.8], 'Painted posts': ['plaster', 0.85], 'Ochre plaster': ['plaster', 0.92], 'Verdigris roof': ['shingle', 0.7], 'Lime leaves': [GT.hedge, 0.95], 'Cascade steps': ['stone', 0.9]}, seen = new Set();
     obj.traverse(o => {
@@ -11083,6 +11210,8 @@ if (!window.L) {
     placed.forEach(({obj, M}) => obj.traverse(o => {
       const m = o.material, n = m && m.name || '';
       if (!o.isMesh || !n) return;
+      if (M.indoor && /^(herbs|clipped hedge|meadow flowers|lime leaves|red apples)$/i.test(n)) { o.visible = false; return; }      /* зелень сада, видная только из окон */
+      if (M.indoor || o.parent === obj.userData.inner || M.shut && /^(walnut|cloth|silk|marble|Paint|Inside|Gallery|gold|brass)$/.test(n)) { o.userData.bare = true; return; }      /* в домах снега нет, на порогах тоже */
       if (/hospital-1707/.test(M.url) ? n === 'wood' : /hospital-1730/.test(M.url) && n === 'metal') o.userData.roofY = Math.round(obj.position.y + 8);      /* крыша госпиталя: гонт дощечками, после пожара — рёбра на кровле */
       if (GONE_W.test(n)) { o.visible = false; return; }
       if (/^(earth|grass|field)$/.test(o.userData.cls)) o.userData.snow = /paving|cobble|flag/i.test(n) ? [0.8, 1.6] : [0.96, 2.4];      /* земля модели */
@@ -11204,17 +11333,21 @@ if (!window.L) {
       for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) out.push([x0 + (x1 - x0) * i / nx, x0 + (x1 - x0) * (i + 1) / nx, z0 + (z1 - z0) * j / nz, z0 + (z1 - z0) * (j + 1) / nz]);
       return out;
     };
+    const roomsOf = M => AR || BIRD ? null : MODELS.find(I => I.indoor && I.with === M.id && shown(I) && modelReady(I));      /* комнаты загружены — двери дома открыты */
     MODELS.forEach(M => {
-      const data = !M.over && shown(M) && !(AR && M.novel) && modelReady(M), main = M.with && placed.find(m => m.M.id === M.with);
+      const data = !M.over && shown(M) && !(AR && M.novel) && !(M.indoor && (AR || BIRD)) && modelReady(M), main = M.with && placed.find(m => m.M.id === M.with);
       if (!data || (M.with && !main)) return;
       const c = P(M.at[0], M.at[1]), q = P(M.to[0], M.to[1]), l = Math.hypot(q[0] - c[0], q[1] - c[1]) || 1, u = [(q[0] - c[0]) / l, (q[1] - c[1]) / l];
       const toW = (X, Z) => [c[0] + u[0] * X - u[1] * Z, c[1] + u[1] * X + u[0] * Z];
       let obj;
-      try { obj = glbObject(T, withoutMaybe(M, data), disposables, {merge: true, texs: modelTexs, inner: M.hall && M.hall.nodes, apart: M.beds && M.beds.node}); if (M.hall) hallLook(T, obj.userData.inner, M.hall, disposables); if (M.dress || M.pool) dressGarden(T, obj, tex, dt, disposables, WIN, !M.dress); } catch (e) { console.warn('Модель ' + M.n + ':', e.message); return; }
+      try { obj = glbObject(T, M.shut && roomsOf(M) ? withoutNodes(withoutMaybe(M, data), [M.shut]) : withoutMaybe(M, data), disposables, {merge: true, texs: modelTexs, inner: M.hall && M.hall.nodes, apart: M.beds && M.beds.node}); if (M.hall) hallLook(T, obj.userData.inner, M.hall, disposables); if (M.indoor) hallLook(T, obj, M.hall, disposables); if (M.dress || M.pool) dressGarden(T, obj, tex, dt, disposables, WIN, !M.dress); } catch (e) { console.warn('Модель ' + M.n + ':', e.message); return; }
       const b3 = new T.Box3().setFromObject(obj), bb = [b3.min.x, b3.max.x, b3.min.z, b3.max.z], box = [bb[0] - 1.2, bb[1] + 1.2, bb[2] - 1.2, bb[3] + 1.2];
       if (boxDist([toW(box[0], box[2]), toW(box[1], box[2]), toW(box[1], box[3]), toW(box[0], box[3])]) > (BIRD ? R : 700)) return;
       const hd = M.d / 2, s = Z => -(M.drop || 0) * Math.min(1, Math.max(0, (hd - Z) / (2 * hd)));
       placed.push({M, main, c, mid: M.mid ? P(M.mid[0], M.mid[1]) : c, u, toW, s, bb, box, obj, Y0: 0, walls: (M.walls ? M.walls.flatMap(cut16) : (M.way || []).reduce((l, w) => l.flatMap(r => rectMinus(r, [w[0] - 0.62, w[1] + 0.62, w[2] - 0.62, w[3] + 0.62])), modelWalls(obj, bb, s, M.cell, M.lay && SOFT_WALL))).concat((M.solid || []).flatMap(cut16))});
+      if (!M.indoor) return;
+      main.walls = (M.way || []).reduce((l, w) => l.flatMap(r => rectMinus(r, [w[0] - 0.62, w[1] + 0.62, w[2] - 0.62, w[3] + 0.62])), main.walls);
+      if (M.hall.floors) placed[placed.length - 1].storeys = storeysOf(M.hall, [main.obj, obj]);
     });
     /* Нижний сад из макета (park1739.json) в координатах сцены: пруды и каналы (basins — выпуклые куски; o — куда на воде можно встать: остров, мостик), дорожки, луг и рощи
        (ground), поворотные мосты. Пруд есть, когда стоит его модель: иначе в земле осталась бы дыра. lv — высоты: луга у Яузы, двора Головина, верхней террасы 1724 года */
@@ -11288,15 +11421,17 @@ if (!window.L) {
     const onModel = (x, z, pad) => placed.some(m => inModel(m, x, z, pad));
     /* зал внутри здания-модели, в котором точка (внутрь попадают кнопкой: стены не пускают). В AR в здания не заходим. */
     const halls = AR ? [] : placed.filter(m => m.M.hall), toAxes = (m, x, z) => { const dx = x - m.c[0], dz = z - m.c[1]; return [dx * m.u[0] + dz * m.u[1], -dx * m.u[1] + dz * m.u[0]]; };
-    const hallAt = (x, z) => halls.find(m => {
-      const [X, Z] = toAxes(m, x, z), B = m.M.hall.box;
-      return (Array.isArray(B[0]) ? B : [B]).some(b => X > b[0] && X < b[1] && Z > b[2] && Z < b[3]);
+    const hallAt = (x, z) => halls.find(m => {                     /* floorY — на какой высоте вы в доме; балкон — только сверху, под ним — улица */
+      const [X, Z] = toAxes(m, x, z), B = m.M.hall.box, up = m.M.hall.up;
+      return (Array.isArray(B[0]) ? B : [B]).concat(up && m.floorY > up.y ? [up.box] : []).some(b => X > b[0] && X < b[1] && Z > b[2] && Z < b[3]);
     }) || null;
+    /* высота пола, на котором окажешься, войдя в дом с улицы */
+    const hallEntry = (m, x, z) => { const [X, Z] = toAxes(m, x, z), F = m.M.hall.floors.filter(f => f.g); return (F.find(f => X > f.box[0] - 0.5 && X < f.box[1] + 0.5 && Z > f.box[2] - 0.5 && Z < f.box[3] + 0.5) || F[0]).y; };
     /* стены построенного после Петра, внутри которых точка (по контуру line): бегунок может поставить дворец прямо на вас. Так же и двор
        по роману: дома, хлев или стол с лавками (walls шире 2 м) */
     const laterAt = (x, z) => placed.find(m => ((m.M.later || m.M.look) && !m.M.open && m.M.line && modelLines(m.M).some(r => inPoly(r, ...toAxes(m, x, z)))) ||
       (m.M.novel && (([X, Z]) => m.M.walls.some(r => Math.min(r[1] - r[0], r[3] - r[2]) > 2 && X > r[0] && X < r[1] && Z > r[2] && Z < r[3]))(toAxes(m, x, z)))) || null;
-    scene.userData.inside = {halls, hallAt, toAxes, laterAt};
+    scene.userData.inside = {halls, hallAt, hallEntry, toAxes, laterAt};
     /* Сад на берегу (bank): в сцене берег идёт прямо по краю его участка (pad) — иначе между откосом модели и водой осталась бы сухая полоса.
        Точки берега перед участком заменяются двумя его углами; в разметке берег остаётся как на плане. */
     const straightBank = ring => (AR ? [] : placed.filter(m => m.M.bank)).reduce((r, m) => {
@@ -11452,7 +11587,7 @@ if (!window.L) {
       const near = blockLevels[m.M.block], pad = m.M.pad || m.box;
       let Y0 = m.main ? m.main.Y0 : m.M.lv && PK ? PK.lv[m.M.lv] : 0;
       if (m.M.open) { m.Y0 = Y0; sinkModel(m); }
-      else if (TER) {
+      else if (TER && !m.M.indoor) {
         if (m.M.pads) m.padY = padLevels(m);
         if (!m.main) Y0 = m === yardM && PK ? PK.lv.yard : near ? near.reduce((a, b) => a + b, 0) / near.length : m.M.bank ? bankLevel(m) : m.padY ? m.padY[0] : ownLevel(m);
         /* на 5 см выше низа цоколя (raise): стены уходят в землю, щели нет. Чужая вода и метр её берега — как были, дальше на 8 м площадка
@@ -11556,7 +11691,7 @@ if (!window.L) {
       };
       gm.customProgramCacheKey = () => WIN ? 'sloboda-ground-winter' : 'sloboda-ground';
       /* под каменными прудами моделей (pool) земли нет — там их вода и облицовка; край — чуть внутри бровки, под камнем */
-      const holes = placed.filter(m => m.M.pool).map(m => ({c: m.c, u: m.u, box: m.M.pool.box})).concat(PK ? PK.basins.map(b => ({poly: b.p})) : []);
+      const holes = placed.filter(m => m.M.pool).map(m => ({c: m.c, u: m.u, box: m.M.pool.box})).concat(PK ? PK.basins.map(b => ({poly: b.p})) : [], placed.filter(m => m.M.hole && roomsOf(m.M)).map(m => ({c: m.c, u: m.u, box: m.M.hole})));      /* hole — погреб */
       let plane;
       if (TER) {
         /* Земля — сетка высот: шаг 1,5 м у вас (сверху — 3 м), вдаль крупнее; пишет глубину — холмы заслоняют то, что за ними.
@@ -12175,7 +12310,7 @@ if (!window.L) {
     /* где стоят ноги: земля, настил, а в воде — дно, но не глубже 0,35 м под водой (вброд) */
     const deckAt = (x, z) => {
       const hall = hallAt(x, z);
-      if (hall) return hall.Y0 + hall.M.hall.y;                   /* пол зала */
+      if (hall) return hall.Y0 + (hall.storeys ? hall.floorY ?? hallEntry(hall, x, z) : hall.M.hall.y);                   /* пол зала */
       const isle = PK && placed.every(m => !m.M.floor || !inRects(m, m.M.floor, x, z, 0)) && PK.basins.find(b => b.o.some(([p, y]) => y !== null && inPoly(p, x, z)));      /* Восьмигранный остров */
       if (isle) return PK.lv[isle.l] + isle.o.find(([p, y]) => y !== null && inPoly(p, x, z))[1];
       for (const m of placed) {                                  /* настилы пристаней над прудом модели (pool.open, на Y0 + deck) и помост (floor) */
@@ -15025,7 +15160,7 @@ if (!window.L) {
       $('#v3dLoad').textContent = 'Строю макет…';
       /* предупредить один раз — вместе с подсказкой, которую покажет start3D (иначе она его сразу перекроет) */
       if (relief && !dem && !demWarned) { demWarned = true; v3.reliefNote = 'Настоящие высоты не загрузились — земля пока условная. Откройте 3D ещё раз, когда будет интернет.'; }
-      const late = want.filter(M => !modelReady(M));
+      const late = want.filter(M => !modelReady(M) && !M.quiet);
       if (late.length && !modelWarned) {
         modelWarned = true;
         const names = late.map(M => M.n), many = names.length > 4, first = names.slice(0, many ? 2 : -1);      /* нет файла дворца — нет и всех, кто берёт его картинки */
@@ -15063,7 +15198,7 @@ if (!window.L) {
     renderer.toneMapping = T.ACESFilmicToneMapping;         /* как у фотоаппарата: мягкие света и тени */
     renderer.toneMappingExposure = 1.05;
     const {scene, disposables, follow, sunSpan, stats, feats, groundAt, areaAt, toLL, fromLL, plant, blocks, deckAt, roadAt, groundY, onBridge, courtAt} = build3D(T, view, opts);
-    const {halls, hallAt, toAxes, laterAt} = scene.userData.inside;
+    const {halls, hallAt, hallEntry, toAxes, laterAt} = scene.userData.inside;
     /* здания-модели в сцене — гипотезы: ссылки на «Подробнее» в их карточках (карточка откроется поверх 3D). На земле — только те,
        что ближе ~350 м, ближние первыми: дальние за домами и в дымке, а подпись на телефоне должна остаться короткой */
     const here = ((opts && opts.origin) || view).p, apart = M => here ? Math.hypot(M.at[0] - here[0], M.at[1] - here[1]) * 3 : 0;
@@ -15211,12 +15346,15 @@ if (!window.L) {
     };
     /* Зал внутри здания: снаружи его не рисуем, внутри — рисуем. Кнопка «Внутрь …» — когда до здания или его двери ближе 60 м, внутри — «Выйти». */
     let hallNow = null;
-    const hallFar = m => { const p = m.toW(...m.M.hall.out); return Math.min(Math.hypot(st.x - m.c[0], st.z - m.c[1]), Math.hypot(st.x - p[0], st.z - p[1])); };
-    const hallNear = () => LIVE || BIRD ? null : halls.filter(m => hallFar(m) < 60).sort((a, b) => hallFar(a) - hallFar(b))[0] || null;
+    const doorFar = (m, d) => { const p = m.toW(...d.out); return Math.hypot(st.x - p[0], st.z - p[1]); };
+    const hallFar = m => m.M.hall.doors ? Math.min(...m.M.hall.doors.map(d => doorFar(m, d))) : Math.min(Math.hypot(st.x - m.c[0], st.z - m.c[1]), doorFar(m, m.M.hall));
+    const hallNear = () => LIVE || BIRD ? null : halls.filter(m => hallFar(m) < (m.M.hall.far || 60)).sort((a, b) => hallFar(a) - hallFar(b))[0] || null;
+    const onBalcony = h => { const up = h && h.M.hall.up, q = up && h.floorY > up.y && toAxes(h, st.x, st.z); return !!q && q[1] > up.box[2] && q[1] < up.box[3] && q[0] > up.box[0] && q[0] < up.box[1]; };
     const hallCheck = () => {
-      const h = LIVE || BIRD ? null : hallAt(st.x, st.z), m = h || hallNear(), b = $('#v3dHall'), t = h ? 'Выйти' : m ? m.M.hall.btn : '';
-      if (h !== hallNow) halls.forEach(q => { q.obj.userData.inner.visible = q === h; });
-      renderer.toneMappingExposure = h ? 1.45 : 1.05;             /* в зале глаз привыкает к полутьме */
+      const h = AR || BIRD ? null : hallAt(st.x, st.z), m = h || hallNear(), b = $('#v3dHall'), t = LIVE ? '' : h ? 'Выйти' : m ? m.M.hall.btn : '';      /* по GPS кнопки нет: стоите на месте дома — вокруг его комнаты */
+      if (h !== hallNow) halls.forEach(q => { q.obj.userData.inner.visible = q === h; if (q !== h) q.floorY = null; });
+      if (h && h.storeys && (h.floorY ?? null) === null) h.floorY = hallEntry(h, st.x, st.z);
+      renderer.toneMappingExposure = h && !onBalcony(h) ? 1.45 : 1.05;             /* в зале глаз привыкает к полутьме */
       hallNow = h;
       b.hidden = !t;
       if (b.textContent !== t) b.textContent = t;
@@ -15225,9 +15363,12 @@ if (!window.L) {
     const hallGo = () => {
       const m = hallNow || hallNear();
       if (!m) return;
-      const H = m.M.hall, a = hallNow ? H.out : H.at, p = m.toW(a[0], a[1]), q = hallNow ? m.toW(0, 0) : m.toW(...(H.to || [a[0] - 5, a[1]]));
+      const H = m.M.hall, [X, Z] = toAxes(m, st.x, st.z), b = H.doors && hallNow ? Math.max(0, H.box.findIndex(r => X > r[0] && X < r[1] && Z > r[2] && Z < r[3])) : -1;      /* в каком из домов */
+      const D = H.doors ? H.doors.filter(d => b < 0 || d.b === b).sort((c, d) => doorFar(m, c) - doorFar(m, d))[0] : H;      /* входов несколько — ближайший */
+      const a = hallNow ? D.out : D.at, p = m.toW(a[0], a[1]), q = hallNow ? m.toW(...(H.doors ? D.at : [0, 0])) : m.toW(...(D.to || [a[0] - 5, a[1]]));
       st.hold = 0;
       [st.x, st.z] = p;
+      if (H.doors) m.floorY = hallNow ? null : D.y;
       st.yaw = Math.atan2(p[0] - q[0], p[1] - q[1]);
       st.pitch = (hallNow ? H.outPt : H.pt) * Math.PI / 180;
       st.dirty = true;
@@ -15237,6 +15378,21 @@ if (!window.L) {
       .sort((a, b) => Math.hypot(a[0] - X, a[1] - Z) - Math.hypot(b[0] - X, b[1] - Z))[0];
     /* по залу ходим только проходами (hall.walk — прямоугольники в осях модели): скамьи, кафедра и стены не пускают, вдоль них скользим */
     const hallWalk = (h, step) => {
+      if (h.storeys) {                                              /* дом с этажами: полы и лестницы, высота меняется на ходу */
+        const S = h.storeys, dx = -Math.sin(st.yaw) * step, dz = -Math.cos(st.yaw) * step, n = Math.ceil(Math.abs(step) / 0.05) || 1;
+        const sX = (dx * h.u[0] + dz * h.u[1]) / n, sZ = (-dx * h.u[1] + dz * h.u[0]) / n;
+        let [X, Z] = toAxes(h, st.x, st.z), y = h.floorY ?? hallEntry(h, st.x, st.z);
+        if (storeyY(S, X, Z, y) === null) { const q = storeySpot(S, X, Z, y); if (q) [X, Z, y] = q; }
+        for (let i = 0; i < n; i++) {
+          const go = [[sX, sZ], [sX, 0], [0, sZ]].map(([a, b]) => [X + a, Z + b, storeyY(S, X + a, Z + b, y)]).find(q => q[2] !== null);
+          if (!go) break;
+          [X, Z, y] = go;
+        }
+        h.floorY = y;
+        [st.x, st.z] = h.toW(X, Z);
+        st.dirty = true;
+        return;
+      }
       const W = hallWays(h), ok = (X, Z) => W.some(r => X >= r[0] && X <= r[1] && Z >= r[2] && Z <= r[3]);
       const dx = -Math.sin(st.yaw) * step, dz = -Math.cos(st.yaw) * step, n = Math.ceil(Math.abs(step) / 0.1) || 1;
       const sX = (dx * h.u[0] + dz * h.u[1]) / n, sZ = (-dx * h.u[1] + dz * h.u[0]) / n;
@@ -15329,6 +15485,7 @@ if (!window.L) {
     };
     if (GPS) [st.x, st.z] = outside(st.x, st.z);
     /* стояли внутри здания в двух обликах и сменили облик — остались внутри, на том же месте другой палаты */
+    if (opts && opts.floor !== undefined) halls.filter(m => m.storeys).forEach(m => { m.floorY = opts.floor; if (hallAt(st.x, st.z) !== m) m.floorY = null; });      /* сцену пересобрали, а вы на втором этаже */
     const same = opts && opts.inside && halls.find(m => m.M.look && m.M.look.of === opts.inside);
     if (same) [st.x, st.z] = same.toW(...hallSpot(same, ...toAxes(same, st.x, st.z)));
     else if (opts && opts.beside && laterAt(st.x, st.z)) {               /* встать рядом, на открытом месте, лицом к зданию */
@@ -15657,10 +15814,15 @@ if (!window.L) {
       }
       return cover;
     };
+    /* что вокруг в доме с этажами: у погреба, бани, прачечной — свои слова */
+    const hallWords = h => {
+      const [X, Z] = toAxes(h, st.x, st.z), F = h.storeys && h.M.hall.floors.filter(f => X > f.box[0] - 0.5 && X < f.box[1] + 0.5 && Z > f.box[2] - 0.5 && Z < f.box[3] + 0.5).sort((a, b) => Math.abs(a.y - h.floorY) - Math.abs(b.y - h.floorY))[0];
+      return F && F.ai ? {...h.M.hall, ai: F.ai, light: F.light || h.M.hall.light} : h.M.hall;
+    };
     const aiPack = () => {
       const shots = capture(), ll = toLL(st.x, st.z), pl = warp.toPlan(ll[0], ll[1]), az = normAz(-st.yaw * 180 / Math.PI);
       const text = (season === 'winter' && !AR ? inWinter : s => s)(describeView({cover: coverOf(shots.seg), feats, x: st.x, z: st.z, yaw: st.yaw, hfov: 60, az,
-        pitch: Math.round(st.pitch * 180 / Math.PI), ground: groundAt(st.x, st.z), road: roadAt(st.x, st.z), onBridge: onBridge(st.x, st.z), court: courtAt(st.x, st.z), hall: hallNow ? hallNow.M.hall : null,
+        pitch: Math.round(st.pitch * 180 / Math.PI), ground: groundAt(st.x, st.z), road: roadAt(st.x, st.z), onBridge: onBridge(st.x, st.z), court: courtAt(st.x, st.z), hall: hallNow && !onBalcony(hallNow) ? hallWords(hallNow) : null, up: onBalcony(hallNow) ? hallNow.M.hall.up.ai : '',
         inSloboda: insideRings([SLOBODA], pl[0], pl[1])}));
       const blob = c => new Promise(r => c.toBlob(r, 'image/png'));
       return Promise.all([blob(shots.frame), blob(shots.depth), blob(shots.seg)]).then(([frame, depth, seg]) => ({frame, depth, seg, text,
@@ -15674,7 +15836,7 @@ if (!window.L) {
         if (dir && !st.hold) st.holdAt = performance.now();
         st.hold = dir;
       },
-      where: () => ({ll: toLL(st.x, st.z), home: toLL(st.ox, st.oz), az: normAz(-st.yaw * 180 / Math.PI), pt: cleanPt(st.pitch * 180 / Math.PI), inside: hallNow && hallNow.M.look ? hallNow.M.look.of : ''}),
+      where: () => ({ll: toLL(st.x, st.z), home: toLL(st.ox, st.oz), az: normAz(-st.yaw * 180 / Math.PI), pt: cleanPt(st.pitch * 180 / Math.PI), inside: hallNow && hallNow.M.look ? hallNow.M.look.of : '', floor: hallNow && hallNow.storeys ? hallNow.floorY : undefined}),
       /* перенестись (с мини-карты): смотрим туда же; в доме — к стене снаружи; далеко от середины сцены — она соберётся заново вокруг вас */
       jump: (lat, lon) => {
         const p = fromLL(lat, lon);
@@ -15744,6 +15906,9 @@ if (!window.L) {
     size();
     $('#v3dLoad').hidden = true;
     frame();
+    /* комнаты дома (indoor) догрузились, когда сцена уже стоит, — она пересоберётся сама, и двери откроются */
+    const now = v3.ctx;
+    (AR || BIRD || !here ? [] : modelsNear(here, false).filter(M => M.indoor && !modelReady(M))).forEach(M => modelLoad(M).then(g => { if (g && v3.ctx === now) (GPS ? gpsRebuild : rebuild3D)(); }));
     let tip = '', ms = 0;
     if (GPS) {
       if (!store('gpsTip')) {
@@ -15861,7 +16026,7 @@ if (!window.L) {
       return ['Turn this 3D sketch into a realistic photograph. Keep the composition exactly: the walls, the windows, the vault and the furniture stay where they are.',
         'Place and time: Moscow, around ' + (o.hall.year || 1739) + ', ' + (o.hall.where || 'in the German Quarter (Nemetskaya Sloboda)') + ', inside ' + o.hall.ai + '.',
         'Camera: eye level, 1.6 m above the floor, facing ' + COMPASS_EN[Math.round(o.az / 45) % 8] + look + '.',
-        'Light: soft summer daylight through the leaded windows on both sides.',
+        'Light: ' + (o.hall.light || 'soft summer daylight through the leaded windows on both sides') + '.',
         'Style: documentary photo, natural colours, worn oak, limewash and stone, realistic detail.',
         'Avoid: electric lamps, loudspeakers, modern furniture and clothes, ' + (o.hall.not || 'an altar, statues, icons and paintings') + '.'].join('\n');
     }
@@ -15957,7 +16122,7 @@ if (!window.L) {
       (keep.length ? list(keep) + (one ? ' stays where it is.' : ' stay where they are.') : 'everything stays where it is.'),
       'Place and time: Moscow, around ' + year + ', ' + (o.inSloboda ? 'in the German Quarter (Nemetskaya Sloboda)' : 'on the outskirts next to the German Quarter') +
         '; a summer afternoon, warm sun from the south-west.',
-      'Camera: eye level, 1.6 m, ' + (o.court && !o.onBridge && !o.road ? 'standing in ' + o.court : 'standing on ' + (o.onBridge === 'dam' ? 'the dirt track along the top of an earthen dam' :
+      'Camera: eye level, 1.6 m, ' + (o.up ? 'standing on ' + o.up : o.court && !o.onBridge && !o.road ? 'standing in ' + o.court : 'standing on ' + (o.onBridge === 'dam' ? 'the dirt track along the top of an earthen dam' :
         o.onBridge ? 'a bridge' : o.road ? ROAD_EN[o.road] : GROUND_EN[o.ground])) + ', facing ' +
         COMPASS_EN[Math.round(o.az / 45) % 8] + look + '.']
       .concat(sides.map(([t, x]) => t + ': ' + x + '.'))
@@ -16310,7 +16475,7 @@ if (!window.L) {
       if (v3.ctx !== c) return;
       c.stop();
       v3.ctx = null;
-      start3D(T, view, {origin: {p: [pl[0], pl[1]], az: w.az, pt: w.pt}, home: w.home, beside, inside: w.inside});
+      start3D(T, view, {origin: {p: [pl[0], pl[1]], az: w.az, pt: w.pt}, home: w.home, beside, inside: w.inside, floor: w.floor});
       $('#v3dLoad').textContent = 'Строю макет…';
     }, 30);
   }

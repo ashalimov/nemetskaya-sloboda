@@ -42,7 +42,7 @@ test('what had gone by 1739 stands only in the time of Peter: Lefort, his animal
 });
 
 test('the plan of the yards: known kinds, every outline has an area and lies in its yard or on the way to it; the trees too', () => {
-  assert.deepStrictEqual(Object.keys(Y.m).sort(), [...YARDS].sort());
+  assert.deepStrictEqual(Object.keys(Y.m).filter(id => id !== 'dva-yabloka').sort(), [...YARDS].sort());      // the fifth yard has a test of its own: usadba.test.js
   const looks = section('const PARK_2D =', 'const ParkLayer');
   Y.kinds.forEach(k => assert(new RegExp('\\b' + k + ': \\[').test(looks), 'no colour for ' + k));
   YARDS.forEach(id => {

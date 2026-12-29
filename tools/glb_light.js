@@ -16,7 +16,14 @@
      inside  [[X0, X1, Z0, Z1], …] — footprints of the buildings: nobody stands there, so faces turned into them are not needed
      eye     height of a visitor's eyes above the ground, m (default 1.6)
      hall    {y, rooms: [[X0, X1, Z0, Z1], …]} — a room one may enter: y is the height of the eyes there. Faces seen only from it go to a node
-             of their own, "Hall", which the site draws only for those who are inside (MODELS: hall.nodes)
+             of their own, "Hall", which the site draws only for those who are inside (MODELS: hall.nodes). In a house of several storeys a room
+             has its own height of the eyes, the fifth number; a staircase is a few small rooms one above another
+     leaves  {shut: ["Name*"], open: ["Name*"]} — the leaves of the front doors in two positions: closed ones, for those who see the house from
+             afar and have not loaded its rooms, and open ones. What is seen from outside only through the open doors goes to one more node,
+             "Through", together with the open leaves: the site keeps it in the file of the rooms. through: [[x0, y0, z0, x1, y1, z1], …] — the
+             doorways themselves: rays at random hardly ever find a way out through one, so some are aimed at them
+     veil    ["Name*"] — nodes that only hide and do not go to the file: the earth round a cellar
+     clear   [material, …] — glass one sees through (a greenhouse): it stays, keeps its transparency and hides nothing
      glass   material of the window panes. From outside they become dark one-sided panes (material "pane"), from inside there is no glass
              at all: the yard is seen through the window, and the rooms behind other windows need not exist
      doors   [[[x, y, z], [x, y, z], [x, y, z], [x, y, z]], …] — open doorways closed from outside with a dark sheet (counter-clockwise as seen
@@ -54,6 +61,7 @@ const colours = i => {                                           /* colours of t
   return Float32Array.from({length: a.count * 3}, (_, q) => c[Math.floor(q / 3) * w + q % 3] * k);
 };
 const like = (name, d) => !!d && (d.endsWith('*') ? name.startsWith(d.slice(0, -1)) : name === d), gone = name => (R.drop || []).some(d => like(name, d));
+const any = (L, name) => (L || []).some(d => like(name, d)), clear = i => (R.clear || []).includes(J.materials[i].name || '');
 const parts = [];                                                /* {node, mat, P, U, I} — primitives that stay */
 (function walk(list) {
   list.forEach(i => {
@@ -62,7 +70,7 @@ const parts = [];                                                /* {node, mat, 
     if (n.matrix || n.translation || n.rotation || n.scale) throw new Error('node ' + n.name + ' has a transform: not supported');
     if (n.mesh !== undefined) J.meshes[n.mesh].primitives.forEach(p => parts.push({node: n.name, mat: p.material, P: read(p.attributes.POSITION),
       U: p.attributes.TEXCOORD_0 === undefined ? null : read(p.attributes.TEXCOORD_0), C: colours(p.attributes.COLOR_0), I: read(p.indices),
-      always: J.materials[p.material].alphaMode === 'MASK'}));
+      always: J.materials[p.material].alphaMode === 'MASK' || clear(p.material) || any(R.leaves && R.leaves.shut, n.name)}));
     walk(n.children || []);
   });
 })(J.scenes[J.scene || 0].nodes);
@@ -153,7 +161,7 @@ parts.forEach((p, pi) => {
     const r = root(p.I[i]);
     if (!ids.has(r)) { ids.set(r, faces.length); faces.push({part: pi, tris: [], out: false, hall: false}); }
     faceOf[k] = ids.get(r);
-    thin[k] = J.materials[p.mat].alphaMode === 'MASK' ? 1 : 0;
+    thin[k] = J.materials[p.mat].alphaMode === 'MASK' || clear(p.mat) ? 1 : any(R.leaves && R.leaves.shut, p.node) ? 2 : any(R.leaves && R.leaves.open, p.node) ? 3 : 0;
     faces[faceOf[k]].tris.push(k);
   }
 });
@@ -183,7 +191,7 @@ const build = (a, b) => {
 build(0, nTri);
 /* does anything stand in the way before tMax? */
 const stack = new Int32Array(128);
-const blocked = (ox, oy, oz, dx, dy, dz, tMax) => {
+const blocked = (ox, oy, oz, dx, dy, dz, tMax, pass = 2) => {       /* pass — the leaves that are not there: 2, the closed ones, or 3, the open ones */
   const ix = 1 / dx, iy = 1 / dy, iz = 1 / dz;
   let n = 0;
   stack[n++] = 0;
@@ -194,7 +202,8 @@ const blocked = (ox, oy, oz, dx, dy, dz, tMax) => {
     if (!(near <= far)) continue;
     if (!num[id]) { stack[n++] = kid[id]; stack[n++] = id + 1; continue; }
     for (let i = from[id]; i < from[id] + num[id]; i++) {
-      if (thin[order[i]]) continue;                              /* leaves: the light goes through */
+      const th = thin[order[i]];
+      if (th === 1 || th === pass) continue;                     /* foliage and clear glass: the light goes through */
       const t = order[i] * 9, ax = T[t], ay = T[t + 1], az = T[t + 2], e1x = T[t + 3] - ax, e1y = T[t + 4] - ay, e1z = T[t + 5] - az, e2x = T[t + 6] - ax, e2y = T[t + 7] - ay, e2z = T[t + 8] - az;
       const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x, det = e1x * px + e1y * py + e1z * pz;
       if (Math.abs(det) < 1e-12) continue;
@@ -213,13 +222,16 @@ const blocked = (ox, oy, oz, dx, dy, dz, tMax) => {
 let seed = 1739;
 const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, seed | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const EYE = R.eye || 1.6, IN = R.inside || [], RAYS = R.rays || 64, H = R.hall, within = (L, x, z) => L.some(r => x > r[0] && x < r[1] && z > r[2] && z < r[3]);
+const levels = [...new Set(H ? H.rooms.map(r => r[4] ?? H.y) : [])].map(y => ({y, rooms: H.rooms.filter(r => (r[4] ?? H.y) === y)})), STOREYS = levels.length > 1, LEAVES = R.leaves;
 const normalOf = t => {
   const a = t * 9, ux = T[a + 3] - T[a], uy = T[a + 4] - T[a + 1], uz = T[a + 5] - T[a + 2], vx = T[a + 6] - T[a], vy = T[a + 7] - T[a + 1], vz = T[a + 8] - T[a + 2];
   return [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
 };
 const GAP = R.gap ?? 4000, more = {faces: 0, found: 0};
 faces.forEach(f => {
-  if (parts[f.part].always) { f.out = true; return; }
+  f.leaf = !!LEAVES && any(LEAVES.open, parts[f.part].node);      /* an open leaf is not there while the doors are closed */
+  if (any(R.veil, parts[f.part].node)) return;
+  if (parts[f.part].always) { f[f.leaf ? 'ajar' : 'out'] = true; return; }
   const N = f.tris.map(normalOf), A = N.map(n => Math.hypot(...n)), sum = A.reduce((a, b) => a + b, 0);
   if (!(sum > 1e-10)) { f.none = true; return; }
   const look = i => {
@@ -233,31 +245,50 @@ faces.forEach(f => {
     const u = rnd() * 2 - 1, ph = rnd() * Math.PI * 2, q = Math.sqrt(1 - u * u);
     let dx = q * Math.cos(ph), dy = u, dz = q * Math.sin(ph);
     if (dx * nx + dy * ny + dz * nz < 0) { dx = -dx; dy = -dy; dz = -dz; }
-    if (H && !f.hall) {
-      const e = (H.y - oy) / dy;
-      if (e > 0 && e < 200 && within(H.rooms, ox + dx * e, oz + dz * e) && !blocked(ox, oy, oz, dx, dy, dz, e)) f.hall = true;
+    if (H && !f.hall) for (const L of levels) {
+      const e = (L.y - oy) / dy;
+      if (e > 0 && e < 200 && within(L.rooms, ox + dx * e, oz + dz * e) && !blocked(ox, oy, oz, dx, dy, dz, e)) { f.hall = true; break; }
     }
     if (!f.out) {
       const e = (EYE - oy) / dy, meet = e > 0 && !within(IN, ox + dx * e, oz + dz * e);
-      if (meet ? !blocked(ox, oy, oz, dx, dy, dz, e) : dy > 0 && !blocked(ox, oy, oz, dx, dy, dz, 1e5)) f.out = true;
+      if (!LEAVES) { if (meet ? !blocked(ox, oy, oz, dx, dy, dz, e) : dy > 0 && !blocked(ox, oy, oz, dx, dy, dz, 1e5)) f.out = true; }
+      else if (meet || dy > 0) {                                 /* first with the doors closed, then with the doors open */
+        if (!f.leaf && !blocked(ox, oy, oz, dx, dy, dz, meet ? e : 1e5, 3)) f.out = true;
+        else if (!f.ajar && !blocked(ox, oy, oz, dx, dy, dz, meet ? e : 1e5)) f.ajar = true;
+      }
     }
   };
   for (let i = 0; i < RAYS * 2 && !(f.out && (f.hall || !H)); i++) look(i);
-  if (!f.out && !f.hall && sum / 2 > 0.06) {                     /* seen only through a gap? (what the hall shows stays in the hall) */
+  if (!f.out && !f.hall && !f.ajar && sum / 2 > 0.06) {                     /* seen only through a gap? (what the hall shows stays in the hall) */
     const n = Math.min(12000, Math.round(sum / 2 * GAP));
     more.faces++;
-    for (let i = 0; i < n && !f.out; i++) look(i);
-    if (f.out) more.found++;
+    for (let i = 0; i < n && !f.out && !f.ajar; i++) look(i);
+    if (f.out || f.ajar) more.found++;
   }
-  /* the hall once more, from the other end: can the face see somebody standing there? Rays at random hardly ever find the way through a doorway */
-  if (H && !f.hall) for (let i = 0; i < RAYS * 2; i++) {
+  if (LEAVES && LEAVES.through && !f.out && !f.ajar) for (let i = 0, n = RAYS * 2 + Math.min(6000, Math.round(sum * 100)); i < n; i++) {      /* from the face through a doorway to an eye in the street; a ceiling is seen by a corner of it */
     let w = rnd() * sum, j = 0;
     while (j < A.length - 1 && w > A[j]) w -= A[j++];
-    const t = f.tris[j] * 9, r = H.rooms[i % 4 ? 0 : i / 4 % H.rooms.length];
+    const t = f.tris[j] * 9, q = LEAVES.through[i % LEAVES.through.length];
     let a = rnd(), b = rnd();
     if (a + b > 1) { a = 1 - a; b = 1 - b; }
     const c = 1 - a - b, ox = T[t] * c + T[t + 3] * a + T[t + 6] * b, oy = T[t + 1] * c + T[t + 4] * a + T[t + 7] * b, oz = T[t + 2] * c + T[t + 5] * a + T[t + 8] * b;
-    const dx = r[0] + (r[1] - r[0]) * rnd() - ox, dy = H.y - oy, dz = r[2] + (r[3] - r[2]) * rnd() - oz, l = Math.hypot(dx, dy, dz), k = 0.001 / l;
+    const dx = q[0] + (q[3] - q[0]) * rnd() - ox, dy = q[1] + (q[4] - q[1]) * rnd() - oy, dz = q[2] + (q[5] - q[2]) * rnd() - oz, l = Math.hypot(dx, dy, dz) || 1, e = (EYE - oy) / dy * l, k = 0.001 / l;
+    if (!(e > l) || e > 150 || within(IN, ox + dx / l * e, oz + dz / l * e)) continue;
+    if (!blocked(ox + dx * k, oy + dy * k, oz + dz * k, dx / l, dy / l, dz / l, e)) { f.ajar = true; break; }
+  }
+  /* the hall once more, from the other end: can the face see somebody standing there? Rays at random hardly ever find the way through a doorway */
+  const close = STOREYS && !f.hall && (() => {                      /* several storeys: the rooms nearest to the face first */
+    const t = f.tris[f.tris.length >> 1] * 9, m = [0, 1, 2].map(d => (T[t + d] + T[t + 3 + d] + T[t + 6 + d]) / 3), off = (v, a, b) => Math.max(a - v, 0, v - b);
+    return H.rooms.map(r => [Math.hypot(off(m[0], r[0], r[1]), ((r[4] ?? H.y) - m[1]) * 1.5, off(m[2], r[2], r[3])), r]).sort((a, b) => a[0] - b[0]).map(q => q[1]);
+  })();
+  if (H && !f.hall) for (let i = 0; i < RAYS * 2; i++) {
+    let w = rnd() * sum, j = 0;
+    while (j < A.length - 1 && w > A[j]) w -= A[j++];
+    const t = f.tris[j] * 9, r = close ? close[i % 8 < 4 ? 0 : i % 8 < 6 ? 1 : i % 8 < 7 ? 2 : (i >> 3) % close.length] || close[0] : H.rooms[i % 4 ? 0 : i / 4 % H.rooms.length];
+    let a = rnd(), b = rnd();
+    if (a + b > 1) { a = 1 - a; b = 1 - b; }
+    const c = 1 - a - b, ox = T[t] * c + T[t + 3] * a + T[t + 6] * b, oy = T[t + 1] * c + T[t + 4] * a + T[t + 7] * b, oz = T[t + 2] * c + T[t + 5] * a + T[t + 8] * b;
+    const dx = r[0] + (r[1] - r[0]) * rnd() - ox, dy = (r[4] ?? H.y) - oy, dz = r[2] + (r[3] - r[2]) * rnd() - oz, l = Math.hypot(dx, dy, dz), k = 0.001 / l;
     if (!blocked(ox + dx * k, oy + dy * k, oz + dz * k, dx / l, dy / l, dz / l, l - 0.002)) { f.hall = true; break; }
   }
 });
@@ -269,7 +300,7 @@ const keyOf = i => {
 };
 const picName = i => { const b = J.materials[i].pbrMetallicRoughness || {}; return b.baseColorTexture ? J.images[J.textures[b.baseColorTexture.index].source].name : 'plain'; };
 const out = new Map();                                           /* node|material → pieces */
-const count = {out: 0, hall: 0, none: 0}, was = nTri;
+const count = {out: 0, ajar: 0, hall: 0, none: 0}, was = nTri;
 const used = new Map();                                          /* key → set of source materials */
 const take = (node, mi, key, p, tris) => {
   const id = node + '|' + key;
@@ -286,10 +317,11 @@ const inward = (p, t) => {
 };
 let base = 0;
 parts.forEach((p, pi) => {
-  const n = p.I.length / 3, A = [], B = [];
+  const n = p.I.length / 3, A = [], B = [], C = [];
+  if (any(R.veil, p.node)) { base += n; return; }
   for (let i = 0; i < n; i++) {
     const f = faces[faceOf[base + i]];
-    if (f.out && !(GLASS(p) && inward(p, i))) A.push(i); else if (f.hall && !GLASS(p)) B.push(i);
+    if (f.out && !(GLASS(p) && inward(p, i))) A.push(i); else if (f.ajar && !GLASS(p)) C.push(i); else if (f.hall && !GLASS(p)) B.push(i);
   }
   base += n;
   const key = GLASS(p) ? 'glass' : matName(p.mat) === 'doorway' ? 'doorway' : keyOf(p.mat);
@@ -299,7 +331,8 @@ parts.forEach((p, pi) => {
   if (H.length) take(R.apart.name, p.mat, key, p, H);
   if (rest.length) take((R.own || []).includes(p.node) ? p.node : like(p.node, R.yard) ? 'Yard' : 'House', p.mat, key, p, rest);
   if (B.length) take((R.own || []).includes(p.node) ? p.node + ' inside' : 'Hall', p.mat, key, p, B);
-  count.out += A.length; count.hall += B.length; count.none += n - A.length - B.length;
+  if (C.length) take('Through', p.mat, key, p, C);
+  count.out += A.length; count.ajar += C.length; count.hall += B.length; count.none += n - A.length - B.length - C.length;
 });
 
 /* ---------- write ---------- */
@@ -329,7 +362,7 @@ const matOf = key => {
   while (names.has(name)) name += ' 2';
   names.add(name);
   m.name = name;
-  if (key !== 'glass' && key !== 'doorway') b.baseColorFactor = [1, 1, 1, 1];
+  if (key !== 'glass' && key !== 'doorway') b.baseColorFactor = [1, 1, 1, clear(list[0]) ? (b.baseColorFactor || [1, 1, 1, 1])[3] : 1];
   if (b.baseColorTexture) b.baseColorTexture = {index: texOf(b.baseColorTexture.index)};
   mats.push(m);
   matAt.set(key, mats.length - 1);
@@ -373,6 +406,6 @@ head.write('glTF', 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(28 + js.leng
 mid.writeUInt32LE(off, 0); mid.write('BIN\0', 4);
 fs.writeFileSync(dst, Buffer.concat([head, js, mid, ...chunks]));
 const all = J.meshes.reduce((n, m) => n + m.primitives.reduce((a, p) => a + J.accessors[p.indices].count / 3, 0), 0);
-console.log(`${dst}: ${all} triangles in the file, ${was} left after drop, ${count.out} seen from outside, ${count.hall} only from the hall, ${count.none} hidden, ${more.found} of ${more.faces} big faces found in gaps; ` +
+console.log(`${dst}: ${all} triangles in the file, ${was} left after drop, ${count.out} seen from outside, ${LEAVES ? count.ajar + ' only through the open doors, ' : ''}${count.hall} only from the hall, ${count.none} hidden, ${more.found} of ${more.faces} big faces found in gaps; ` +
   `${mats.length} materials, ${D.meshes.reduce((n, m) => n + m.primitives.length, 0)} draw calls; ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 D.meshes.forEach(m => console.log('  ' + m.name + ': ' + m.primitives.map(p => mats[p.material].name + ' ' + accs[p.indices].count / 3).join(', ')));
