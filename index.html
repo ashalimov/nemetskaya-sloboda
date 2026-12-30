@@ -15356,6 +15356,7 @@ void main() {
     sun.shadow.bias = -0.0005;
     sun.shadow.normalBias = WIN ? 0.06 : 0.02;
     scene.add(sun, sun.target);
+    disposables.push(sun);                         /* вместе с картой теней: она большая */
     let sunK = 1;                                  /* вид сверху: тени — на всё, что видно (чем выше, тем шире и мягче) */
     const follow = (x, z) => {
       const gy = G(x, z);
@@ -15474,7 +15475,7 @@ void main() {
         L.polyline(ll, Object.assign({}, o, {color: BRIDGE_2D[b.t], weight: 3, opacity: 1, lineCap: 'butt', lineJoin: 'round'})));
     });
     builtNow().filter(M => !(park && PARK_PONDS.includes(M.id)) && !(yards3 && yards3[M.id])).flatMap(poolsLL).forEach(r => items.push(L.polygon(r, Object.assign({}, o, {color: KINDS.w.color, weight: 1, fillColor: KINDS.w.color, fillOpacity: 0.6}))));
-    builtNow().filter(M => !M.open).forEach(M => {                  /* дворцы и церкви — контуром, как на большой карте */
+    builtNow().filter(M => !M.open && !M.quiet).forEach(M => {      /* дворцы и церкви — контуром, как на большой карте; здание без подписей (quiet) не обведено и там */
       const c = M.later ? LATER_2D : KINDS.b.color;
       items.push(L.polygon(modelFootLL(M), Object.assign({}, o, {color: c, weight: 1.5, fillColor: c, fillOpacity: 0.4})));
     });
@@ -15490,8 +15491,13 @@ void main() {
     if (!mini.map) return;
     mini.tiles.setOpacity(m === '1739' ? 0.45 : 1);
     if (m === '1739' && merged) {
-      if (!mini.mark || mini.markFor !== merged) miniMarkup();     /* разметку правили — перерисовать */
-      if (!mini.map.hasLayer(mini.mark)) mini.mark.addTo(mini.map);
+      try {
+        if (!mini.mark || mini.markFor !== merged) miniMarkup();   /* разметку правили — перерисовать */
+        if (!mini.map.hasLayer(mini.mark)) mini.mark.addTo(mini.map);
+      } catch (e) {                                                /* останется сегодняшняя карта без разметки */
+        console.error('Мини-карта:', e);
+        mini.markFor = merged;
+      }
     } else if (mini.mark) mini.mark.remove();
   }
   function miniApply() {
@@ -15575,6 +15581,7 @@ void main() {
     $('#v3dTitle').textContent = isAR ? 'Пробное AR' : isGPS ? 'Прогулка по GPS' : isBird ? 'Вид сверху' : view.n ? '«' + view.n + '»' : view.id === 'tap' ? 'Прогулка' : 'Точка обзора';
     if (!isAR) $('#v3dDir').textContent = isGPS ? 'Ищу вас по GPS…' : isBird ? 'Строю слободу целиком…' : 'Смотрит на ' + compass(view.az);
     v3.el.classList.toggle('bird', isBird);
+    $('#v3dLoad').textContent = v3.T ? 'Загружаю…' : 'Загружаю 3D-движок…';
     threeLoad = threeLoad || import(THREE_URL);
     const relief = !isAR && !new URLSearchParams(location.search).has('flat') ? demLoad() : null;
     /* здания-модели рядом — ждём их до 15 с; не успели — сцена строится без них, а файл догружается (в следующий раз будет) */
@@ -15582,7 +15589,9 @@ void main() {
     if (rooms && !modelReady(rooms)) { rooms.step = k => { if (v3.view === view && !v3.ctx) $('#v3dLoad').textContent = 'Загружаю убранство дворца… ' + Math.floor(k * 100) + '\u00a0%'; }; }
     if (want.length) $('#v3dLoad').textContent = 'Загружаю ' + (MODELS.find(M => M.id === want[0].with) || want[0]).n + '…';
     const models = want.length ? Promise.race([Promise.all(want.map(modelLoad)), new Promise(ok => setTimeout(ok, 15000))]) : null;
+    const slow = rooms ? 0 : setTimeout(() => { if (v3.view === view && !v3.ctx) $('#v3dLoad').textContent = 'Всё ещё загружаю: интернет медленный…'; }, 20000);
     Promise.all([threeLoad, loadLayer(), relief, models, rooms ? modelLoad(rooms) : null]).then(([T, , dem]) => {
+      clearTimeout(slow);
       if (v3.view !== view) return;
       $('#v3dLoad').textContent = 'Строю макет…';
       /* предупредить один раз — вместе с подсказкой, которую покажет start3D (иначе она его сразу перекроет) */
@@ -15603,7 +15612,16 @@ void main() {
     });
   }
 
+  /* Собрать сцену. Ошибка посередине не должна оставлять на экране «Строю макет…»: 3D закрывается, а что случилось, видно в подсказке. */
   function start3D(T, view, opts) {
+    try { scene3D(T, view, opts); } catch (e) {
+      console.error('3D:', e);
+      close3D();
+      toast('3D не открылось: на странице ошибка. Обновите страницу и попробуйте ещё раз.<br><small>' + esc(e && e.message || e) + '</small>', 12000);
+    }
+  }
+
+  function scene3D(T, view, opts) {
     const canvas = $('#v3dCanvas'), AR = !!(opts && opts.ar), GPS = !!(opts && opts.gps), LIVE = AR || GPS, BIRD = !!(opts && opts.bird) && !LIVE;
     v3.el.classList.toggle('bird', BIRD);
     if (!v3.renderer) {
@@ -15671,7 +15689,7 @@ void main() {
     }
     scene.environment = v3[eW].texture;
     const camera = new T.PerspectiveCamera(60, 1, 0.3, BIRD ? 9000 : 2500);
-    if (!AR) miniOpen();                                     /* мини-карта: в AR не нужна — там и так видно, где вы */
+    if (!AR) try { miniOpen(); } catch (e) { console.error('Мини-карта:', e); }      /* в AR не нужна — там и так видно, где вы; без неё 3D тоже работает */
     camera.rotation.order = 'YXZ';
     /* yaw — поворот камеры: 0 смотрит на север (−z), азимут растёт по часовой стрелке; pitch — вверх плюс.
        ox, oz — где стоит человечек (от него считаются «м от точки»); после пересборки сцены он в других координатах. */
