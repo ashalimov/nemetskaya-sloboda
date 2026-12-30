@@ -6,7 +6,7 @@ transparent pixels, usually white, is taken from the leaves around: the small co
 mix that white in, and far trees would turn pale. The result is gzipped: the site unpacks .glb.gz itself,
 so a phone downloads about half as much (floats of the geometry pack well, JPEG does not).
 
-Usage: python3 tools/glb_web.py source.glb models/name.glb.gz [MAX] [--share models/main.glb.gz]... [--nodes a,b | --without a,b] [--pack | --tight N]
+Usage: python3 tools/glb_web.py source.glb models/name.glb.gz [MAX] [--share models/main.glb.gz]... [--nodes a,b | --without a,b] [--pack | --tight N] [--exact]
 --share (may be repeated): pictures that are byte for byte the same as in that (already web) file are left out and marked
 extras.same = "length:FNV-1a"; the site takes them from that file, so it must be loaded before the model: it is the model's main
 building (MODELS: with), the file named in its tex, or a file that one needs itself. For the wings of the Lefort Palace:
@@ -25,6 +25,9 @@ metre (8192 — an eighth of a millimetre), and the numbers are written so that 
 coordinates as differences from the previous vertex, indices counted back from the newest vertex, every number byte by byte. Such a
 file is opened only by the site itself (extension SLOBODA_tight, glbLoosen in index.html), other programs will refuse it:
 python3 tools/glb_web.py yab2.glb models/dva-yabloka.glb.gz 512 --tight 8192 --nodes House,Yard,Shut
+--exact: not a single pixel of the pictures changes. JPEGs go byte for byte, PNGs become lossless WebP when that is smaller (a third off;
+checked pixel by pixel), nothing is scaled down. For the rooms of the Lefort Palace (tools/lefort/pokoi.py):
+python3 tools/glb_web.py pokoi/lefort-pokoi.glb models/lefort-pokoi.glb.gz --tight 8192 --exact --share models/lefort-main.glb.gz
 Needs Pillow; pictures with transparency, --pack and --tight need NumPy."""
 import gzip
 import io
@@ -247,7 +250,18 @@ def tight(J, binc, grid):
     return out
 
 
-def web_copy(src, max_px=1024, share=frozenset(), nodes=None, without=False, packed=False, grid=0):
+def lossless(data, im):
+    """A PNG as lossless WebP (None if it is not smaller), after comparing every pixel with the original."""
+    mode = 'RGBA' if im.mode in ('RGBA', 'LA', 'PA') or 'transparency' in im.info else 'RGB'
+    a, out = im.convert(mode), io.BytesIO()
+    a.save(out, 'WEBP', lossless=True, quality=100, method=6, exact=True)
+    b = Image.open(io.BytesIO(out.getvalue())).convert(mode)
+    if b.size != a.size or b.tobytes() != a.tobytes():
+        raise SystemExit('--exact: the WebP copy differs from the picture')
+    return out.getvalue() if out.tell() < len(data) else None
+
+
+def web_copy(src, max_px=1024, share=frozenset(), nodes=None, without=False, packed=False, grid=0, exact=False):
     b = open(src, 'rb').read()
     if b[:4] != b'glTF' or struct.unpack_from('<I', b, 4)[0] != 2:
         raise SystemExit(src + ': not a glTF 2.0 binary (.glb)')
@@ -271,7 +285,18 @@ def web_copy(src, max_px=1024, share=frozenset(), nodes=None, without=False, pac
             k = images[i]
             im = Image.open(io.BytesIO(data))
             w, h = im.size
-            if max(w, h) > max_px and im.mode in ('RGB', 'L'):          # images with alpha stay as they are
+            if exact:
+                new = lossless(data, im) if im.format == 'PNG' else None
+                if new:
+                    print(f"  image {k} {J['images'][k].get('name', '')}: {w}×{h}, {im.mode} PNG {len(data):,} B → lossless WebP {len(new):,} B")
+                    data = new
+                    J['images'][k]['mimeType'] = 'image/webp'
+                    for t in J['textures']:
+                        if t.get('source') == k:
+                            t.setdefault('extensions', {})['EXT_texture_webp'] = {'source': t.pop('source')}
+                    for key in ('extensionsUsed', 'extensionsRequired'):
+                        J[key] = sorted(set(J.get(key, [])) | {'EXT_texture_webp'})
+            elif max(w, h) > max_px and im.mode in ('RGB', 'L'):          # images with alpha stay as they are
                 s = max_px / max(w, h)
                 im = im.convert('RGB').resize((round(w * s), round(h * s)), Image.LANCZOS)
                 out = io.BytesIO()
@@ -336,9 +361,8 @@ if __name__ == '__main__':
             i = args.index(opt)
             nodes, without = args[i + 1].split(','), opt == '--without'
             del args[i:i + 2]
-    packed = '--pack' in args
-    if packed:
-        args.remove('--pack')
+    packed, exact = '--pack' in args, '--exact' in args
+    args = [a for a in args if a not in ('--pack', '--exact')]
     grid = 0
     if '--tight' in args:
         i = args.index('--tight')
@@ -346,7 +370,7 @@ if __name__ == '__main__':
         del args[i:i + 2]
     if len(args) < 2:
         raise SystemExit(__doc__)
-    glb = web_copy(args[0], int(args[2]) if len(args) > 2 else 1024, share, nodes, without, packed, grid)
+    glb = web_copy(args[0], int(args[2]) if len(args) > 2 else 1024, share, nodes, without, packed, grid, exact)
     dst = args[1]
     data = gzip.compress(glb, 9, mtime=0) if dst.endswith('.gz') else glb
     open(dst, 'wb').write(data)
