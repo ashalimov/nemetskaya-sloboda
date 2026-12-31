@@ -2532,6 +2532,8 @@ function parseLayerFile(d) {
   /* own — дворы, где все дома нарисованы вручную: условных домов в них нет, ограда есть; grove — какие деревья растут в роще
      (участок «Сад или роща»): {id: 'birch'}; fish — садки для рыбы у причала: {id: сколько, до 4} */
   const own = new Set(Array.isArray(d.own) ? d.own.map(String) : []);
+  /* off — проведено не по плану: луг на месте старой петли Яузы (docs/razmetka) */
+  const off = new Set(Array.isArray(d.off) ? d.off.map(String) : []);
   const groves = d.grove && typeof d.grove === 'object' && !Array.isArray(d.grove) ? d.grove : {};
   const fishes = d.fish && typeof d.fish === 'object' && !Array.isArray(d.fish) ? d.fish : {};
   /* era — когда это было: {id: 'peter' | 'later'}; у того, что было всё время, записи нет */
@@ -2540,7 +2542,7 @@ function parseLayerFile(d) {
     const rings = f.slice(2).map(r => Float64Array.from(r, x => x / q)), id = String(f[0]), mix = cleanMix(mixes[id]);
     return {id, k: f[1], rings, box: ringBox(rings[0]), note: typeof notes[id] === 'string' ? notes[id] : '', proj: proj.has(id),
       h: f[1] === 'h' ? cleanHouse(houses[id]) : null, mix: mix.length ? mix : null, crop: cleanCrop(crops[id]) || null, trade: cleanTrade(trades[id]) || null,
-      faith: f[1] === 'c' ? cleanFaith(faiths[id]) || null : null, own: f[1] === 'v' && own.has(id), grove: 'gpl'.includes(f[1]) && GROVES.includes(groves[id] || groves[group(id)]) ? groves[id] || groves[group(id)] : null, drawn: onPlan(id),
+      faith: f[1] === 'c' ? cleanFaith(faiths[id]) || null : null, own: f[1] === 'v' && own.has(id), off: off.has(id), grove: 'gpl'.includes(f[1]) && GROVES.includes(groves[id] || groves[group(id)]) ? groves[id] || groves[group(id)] : null, drawn: onPlan(id),
       fish: f[1] === 'd' ? Math.max(0, Math.min(4, Math.round(Number(fishes[id]) || 0))) : 0, era: when(id)};
   });
   /* улицы: [id, название, точки, дорога — нет у земли, ширина мостовой, м, — если не обычная] */
@@ -6010,10 +6012,6 @@ if (!window.L) {
     w: {key: 'Реки и пруды', chip: 'Вода', name: 'Река или пруд', color: '#4f86a8', text: 'На плане — блеклый серо-зелёный цвет и волнистые линии.'}
   };
   const EMPTY = {name: 'Улица или незастроенное место', text: 'На плане здесь ничего не закрашено.'};
-  /* Излучина Яузы ниже Дворцового моста: на плане река уходит восточнее, хозяин сайта провёл её западнее (docs/razmetka). Земля между новым берегом
-     и берегом по плану — пустая, но план под ней закрашен: об этом говорит подсказка. */
-  const OLD_BEND = [1203, 757.5, 1208, 773, 1210, 782.5, 1216.5, 794, 1216, 805, 1220, 810, 1219, 826, 1216.5, 837, 1212.5, 848.5, 1201.5, 859, 1190, 864.5, 1180, 869.5, 1165, 876.5, 1155, 880.5, 1137, 881,
-    1143, 872.5, 1153.5, 860.5, 1167.5, 845.5, 1176.5, 833.5, 1187.5, 811, 1198, 791, 1201, 781.5];
   /* газон регулярного сада под точкой плана: 0 — Верхний сад, 1 — сад у дворцов, −1 — не сад */
   const parkAt = (x, y) => merged && merged.garden && merged.garden.fences.length ? merged.garden.lawns.findIndex(l => insideRings([l.pts], x, y)) : -1;
   /* Где план рисует задуманное, а не существующее — по П. В. Сытину, «История планировки и застройки Москвы», т. 1 (1950). */
@@ -7143,14 +7141,14 @@ if (!window.L) {
         let area = mine || ['v', 'g', 'p', 'l'].includes(f.k) ? areaOf(wholeRiver(f)) : 0;
         if (!mine && area > (f.k === 'v' ? 30000 : 300000)) area = 0;
         const late = isLate(f) && !f.proj;                           /* появилось после плана 1739 года — и слов «на плане» нет (задуманное по проекту на нём есть) */
-        const told = f.note && (late || f.k === 'c' || f.drawn);                /* поздний участок и церковь: вместо общих слов о виде — что здесь было */
+        const told = f.note && (late || f.k === 'c' || f.drawn || f.off);       /* поздний участок, церковь и проведённое не по плану: вместо общих слов о виде — что здесь было */
         const mkt = f.k === 't' ? ATLAS_MARKET[f.id] : null;
         html = '<b>' + (mkt ? mkt.t : KINDS[f.k].name) + '</b>' + eraM(f) + (f.proj ? ' <span class="m">· по проекту</span>' : area ? ' <span class="m">· около ' + fmtArea(area) + '</span>' : '') +
           '<br>' + (told ? esc(f.note) : KINDS[f.k].text) + (f.k === 't' || f.k === 'd' ? links(atlasBtn(f.k === 't' ? 'market:' + f.id : 'pier:1'), seeAbove(ringM(f.rings[0]))) : '') + (f.mix && f.mix.some(id => kitTypes()[id]) ? '<br>В 3D здесь: ' + esc(mixText(f.mix.filter(id => kitTypes()[id]))) + '.' : '') +
           (f.k === 'o' && f.crop ? '<br>Растёт: ' + CROP_RU[f.crop] + '.' : '') + (f.trade ? '<br>Квартал ' + TRADE_GEN[f.trade] + '.' : '') +
           (f.k === 'c' ? '<br>В 3D: ' + FAITH_RU[f.faith || ''].toLowerCase() + '.' : '') + (f.grove === 'birch' ? '<br>В 3D здесь берёзы.' : '') +
           (f.k === 'd' && f.fish ? '<br>В 3D у причала садки для рыбы.' : '') + part(f) +
-          '<small>' + (late ? (f.note ? 'На плане 1739 года этого нет: границы условные' : 'Обведено вручную: появилось после Петра') : esc(!told && f.note || (f.proj ? PROJ_NOTE[f.k] || PROJ_NOTE.b : mine ? 'Размечено по плану 1739 года вручную' : 'По раскраске плана 1739 года'))) + '</small>';
+          '<small>' + (late ? (f.note ? 'На плане 1739 года этого нет: границы условные' : 'Обведено вручную: появилось после Петра') : f.off ? 'Проведено вручную, не по плану 1739 года' : esc(!told && f.note || (f.proj ? PROJ_NOTE[f.k] || PROJ_NOTE.b : mine ? 'Размечено по плану 1739 года вручную' : 'По раскраске плана 1739 года'))) + '</small>';
       } else if (after) {                                             /* бегунок «При Петре», а участок появился позже: пусто, но план здесь закрашен */
         html = '<b>' + EMPTY.name + '</b> <span class="m">· при Петре</span><br>Позже здесь — ' + KINDS[after.k].name.toLowerCase() + '. Чтобы увидеть, переведите бегунок вверху на «Весь XVIII век».' +
           '<small>' + (after.proj ? PROJ_NOTE[after.k] || PROJ_NOTE.b : 'Участок отмечен как послепетровский') + '</small>';
@@ -7161,8 +7159,7 @@ if (!window.L) {
       } else if ((x < b[0] || x > b[2] || y < b[1] || y > b[3]) && !besideArea(x, y, 8)) {
         html = '<b>Здесь разметки пока нет</b><small>Слой «Что было» охватывает Немецкую и Басманную слободы, Лефортово и край Семёновской слободы.</small>';
       } else {
-        html = insideRings([OLD_BEND], x, y) ? '<b>Берег Яузы</b><br>На плане 1739 года река уходит сюда излучиной, а в её петле стоят дворы. На этой карте русло проведено западнее.<small>Проведено вручную, не по плану</small>'
-          : '<b>' + EMPTY.name + '</b><br>' + EMPTY.text + '<small>По раскраске плана 1739 года</small>';
+        html = '<b>' + EMPTY.name + '</b><br>' + EMPTY.text + '<small>По раскраске плана 1739 года</small>';
       }
       /* бегунок «При Петре», а нажали туда, где потом построили дворец */
       const lm = vw || br || md || era === 'all' ? null : modelAtLL(ll, true);

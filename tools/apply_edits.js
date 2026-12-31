@@ -45,6 +45,7 @@ function applyEdits(d, e) {
   if (d.notes) for (const id of Object.keys(d.notes)) if (!has(id)) delete d.notes[id];
   // дворы только с нарисованными домами, рощи и садки — тоже уходят вместе со своими участками
   if (d.own) { d.own = d.own.filter(id => d.f.some(f => f[0] === id && f[1] === 'v')); if (!d.own.length) delete d.own; }
+  if (d.off) { d.off = d.off.filter(id => d.f.some(f => f[0] === id)); if (!d.off.length) delete d.off; }      // проведённое не по плану
   for (const key of ['grove', 'fish']) if (d[key]) {
     for (const id of Object.keys(d[key])) if (!d.f.some(f => same(f[0], id))) delete d[key][id];
     if (!Object.keys(d[key]).length) delete d[key];

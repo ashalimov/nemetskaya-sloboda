@@ -648,10 +648,14 @@ test('the markup sent on 31 December 2026 (the bend of the Yauza, the wooden Pal
   for (const x of [...sent.add, ...sent.st, ...sent.br]) assert.strictEqual(at(x.id).era || '', sent.era[x.id] || '', x.id + ' has its time');
   assert(sent.del.every(id => !at(id)), 'what was deleted is not there');
   assert(/восточнее/.test(at('umyarb1mohdco').note), 'the card of the river says that the bend is not as on the plan');
-  /* the land between the new bank and the bank as on the plan is empty — and the hint there says what the plan shows */
-  const bend = JSON.parse(html.match(/const OLD_BEND = (\[[^\]]*\]);/)[1].replace(/\s+/g, '')), has = (r, x, y) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > y) !== (r[j + 1] > y) && x < (r[j] - r[i]) * (y - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; };
-  for (const [x, y] of [[1205, 830], [1215, 800], [1160, 872], [1190, 815]]) assert(has(bend, x, y) && !file.areas.some(o => has(o.rings[0], x, y)), 'empty land at ' + [x, y]);
-  for (const [x, y] of [[1190, 790], [1165, 840], [1230, 830], [1150, 800]]) assert(!has(bend, x, y), 'not of the old bend: ' + [x, y]);
+  /* where the river bends on the plan there is a meadow now: it meets the river point to point and says itself that it is not as on the plan */
+  const lug = at('ulugpetlya'), has = (r, x, y) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > y) !== (r[j + 1] > y) && x < (r[j] - r[i]) * (y - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; };
+  assert.deepStrictEqual([lug.k, lug.off, file.areas.filter(o => o.off).length], ['l', true, 1]);
+  assert(/^На плане 1739 года здесь петля Яузы/.test(lug.note), lug.note);
+  const pts = r => Array.from({length: r.length / 2}, (_, i) => r[2 * i] + ' ' + r[2 * i + 1]), river = pts(at('umyarb1mohdco').rings[0]);
+  assert.strictEqual(pts(lug.rings[0]).filter(q => river.includes(q)).length, 14, 'the new bank is common');
+  for (const [x, y] of [[1205, 830], [1215, 800], [1160, 872], [1190, 815]]) assert.deepStrictEqual(file.areas.filter(o => has(o.rings[0], x, y)).map(o => o.id), ['ulugpetlya'], 'meadow at ' + [x, y]);
+  for (const [x, y] of [[1190, 790], [1165, 840], [1230, 830], [1150, 800]]) assert(!has(lug.rings[0], x, y), 'not of the meadow: ' + [x, y]);
   assert.strictEqual(L.editsCount(L.cleanEdits(sent, file)), 0);
 });
 
