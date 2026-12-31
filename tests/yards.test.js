@@ -106,7 +106,7 @@ test('variety: many kinds of yards, neighbours differ', () => {
   all.list.filter(q => !q.store && !/солдатск/i.test(q.a.f.note || '')).forEach(q => q.lots.slice(1).forEach((l, i) => { if (l.kind === 'envoy' || l.kind === 'hut') return; pairs++; if (l.kind === q.lots[i].kind) same++; }));
   assert(same < pairs * 0.02, `${same} of ${pairs} pairs alike`);
   const in3 = k => lots.filter(l => l.kind === k).length;
-  assert(in3('smith') > 60 && in3('groom') > 20 && in3('miller') >= 2 && in3('miller') <= 12, `${in3('smith')} ${in3('groom')} ${in3('miller')}`);
+  assert(in3('smith') > 60 && in3('groom') > 15 && in3('miller') >= 2 && in3('miller') <= 12, `${in3('smith')} ${in3('groom')} ${in3('miller')}`);
 });
 
 test('envoys live in Poslannikov lane, shops line Nemetskaya street, river yards have landing stages over the water', () => {

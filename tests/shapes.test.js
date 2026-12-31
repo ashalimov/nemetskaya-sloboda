@@ -38,7 +38,7 @@ for (const era of ['all', 'peter']) {
   test(era + ': the Yauza drawn in pieces is one area with the island as a hole; ponds by themselves stay as they were', () => {
     assert(yauza, 'the river is put together');
     const sum = yauza.parts.reduce((s, f) => s + K.ringArea(f.rings[0]), 0), one = yauza.rings.reduce((s, r, i) => s + (i ? -1 : 1) * K.ringArea(r), 0);
-    assert(Math.abs(sum - one) < 2, `${sum} ≠ ${one}`);
+    assert(one > sum - 2 && one < sum + 6, `${sum} ≠ ${one}`);                      /* a chink at a seam (4.9 below the Palace bridge) is closed with water */
     assert.equal(yauza.rings.length, 2, 'the island');
     assert(!K.insideRings(yauza.rings, 1390, 200) && K.insideRings(yauza.rings, 1337, 345) && K.insideRings(yauza.rings, 1197, 758), 'the island is dry, the seams are water');
     assert.equal(J.filter(f => f.k === 'w').length, W.length - rivers.reduce((s, f) => s + f.parts.length - 1, 0));

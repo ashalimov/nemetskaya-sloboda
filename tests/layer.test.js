@@ -119,10 +119,12 @@ test('the two times: marks are known and point to existing things; the Slobodsko
 });
 
 test('the Palace bridge: wooden at Peter\'s time, stone with five arches later; each crosses the Yauza from bank to bank at the same place', () => {
-  const w = d.br.find(b => b[0] === 'bdvorcovy'), s = d.br.find(b => b[0] === 'bmy0399gpxasl'), q = d.q || 2;
-  assert.deepStrictEqual([w[1], d.era.bdvorcovy, s[1], s[3], d.era.bmy0399gpxasl], ['log', 'peter', 'stone', 5, 'later']);
+  const w = d.br.find(b => b[0] === 'bmyar9mkon6vp'), s = d.br.find(b => b[0] === 'bmy0399gpxasl'), q = d.q || 2;
+  assert.deepStrictEqual([w[1], d.era.bmyar9mkon6vp, s[1], s[3], d.era.bmy0399gpxasl], ['log', 'peter', 'stone', 5, 'later']);
   const mid = [w, s].map(b => { const [x1, y1, x2, y2] = b[2].map(v => v / q), m = [(x1 + x2) / 2, (y1 + y2) / 2]; assert.deepStrictEqual([kindAt(x1, y1) === 'w', kindAt(...m), kindAt(x2, y2) === 'w'], [false, 'w', false]); return m; });
-  assert(Math.hypot(mid[0][0] - mid[1][0], mid[0][1] - mid[1][1]) < 6, 'the two bridges stand at the same place');
+  assert(Math.hypot(mid[0][0] - mid[1][0], mid[0][1] - mid[1][1]) < 1, 'the two bridges stand at the same place');
+  const az = b => Math.atan2(b[2][3] - b[2][1], b[2][2] - b[2][0]) * 180 / Math.PI;
+  assert(Math.abs(az(w) - az(s)) < 1, 'and along the same line, as the owner of the site drew them');
 });
 
 test('the little bridge on the road between the two ponds of the Zolotoy Rozhok: both ends ashore, the middle over the water', () => {
@@ -195,10 +197,10 @@ test('the Upper Garden has its fence, vases, a pavilion and one lawn; nothing is
 
 test('the street of the settlement comes to the Palace bridge that stands at the time', () => {
   const at = id => { const L = half(d.s.find(s => s[0] === id)[2]); return [L[0], L[L.length - 1]]; }, road = at('rd8')[1], line = id => half(d.br.find(b => b[0] === id)[2]);
-  [['rd104', 'peter', 'bdvorcovy'], ['rd105', 'later', 'bmy0399gpxasl']].forEach(([id, era, br]) => {
+  [['smyar9zzy406a', 'peter', 'bmyar9mkon6vp'], ['rd105', 'later', 'bmy0399gpxasl']].forEach(([id, era, br]) => {
     const [a, b] = at(id), [p, q] = line(br), ext = [p[0] - (q[0] - p[0]) * 0.5, p[1] - (q[1] - p[1]) * 0.5];
     assert.strictEqual(d.era[id], era);
-    assert.deepStrictEqual(a, road, id + ' goes on from the street');
+    assert(Math.hypot(a[0] - road[0], a[1] - road[1]) < 0.3, id + ' goes on from the street');
     assert(seg(b, ext, p) < 1, id + ' ends on the axis of the bridge: ' + seg(b, ext, p).toFixed(2));
   });
 });

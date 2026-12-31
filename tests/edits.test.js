@@ -635,5 +635,25 @@ test('the markup sent on 23 December 2026 is in the file as it was drawn; the br
   assert.deepStrictEqual(sent.add.filter(a => at(a.id).proj).map(a => a.k).join(''), 'bbbbbbbg');
 });
 
+test('the markup sent on 31 December 2026 (the bend of the Yauza, the wooden Palace bridge, roads) is in the file as it was drawn; the browser it came from has nothing of its own left', () => {
+  const sent = JSON.parse(fs.readFileSync(require('path').join(__dirname, 'pravki-2026-12-31.json'), 'utf8')), half = x => Math.round(x * 2) / 2, fine = x => Math.round(x * 20) / 20;
+  const all = [...file.areas, ...file.streets, ...file.bridges], at = id => all.find(o => o.id === id);
+  assert.deepStrictEqual([sent.add.length, sent.st.length, sent.br.length, sent.del.length], [5, 7, 1, 9]);
+  for (const a of sent.add) {
+    assert.deepStrictEqual([at(a.id).k, [...at(a.id).rings[0]]], [a.k, a.rs[0].map(half)], a.id + ' has its corners');
+    assert.deepStrictEqual(at(a.id).mix || [], sent.mix[a.id] || [], a.id + ' has its houses');
+  }
+  for (const r of sent.st) assert.deepStrictEqual([at(r.id).r, at(r.id).w, [...at(r.id).pts].map(fine)], [r.r, r.w, r.p.map(fine)], r.id);
+  assert.deepStrictEqual([at(sent.br[0].id).t, [...at(sent.br[0].id).p]], [sent.br[0].t, sent.br[0].p.map(half)]);
+  for (const x of [...sent.add, ...sent.st, ...sent.br]) assert.strictEqual(at(x.id).era || '', sent.era[x.id] || '', x.id + ' has its time');
+  assert(sent.del.every(id => !at(id)), 'what was deleted is not there');
+  assert(/восточнее/.test(at('umyarb1mohdco').note), 'the card of the river says that the bend is not as on the plan');
+  /* the land between the new bank and the bank as on the plan is empty — and the hint there says what the plan shows */
+  const bend = JSON.parse(html.match(/const OLD_BEND = (\[[^\]]*\]);/)[1].replace(/\s+/g, '')), has = (r, x, y) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > y) !== (r[j + 1] > y) && x < (r[j] - r[i]) * (y - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; };
+  for (const [x, y] of [[1205, 830], [1215, 800], [1160, 872], [1190, 815]]) assert(has(bend, x, y) && !file.areas.some(o => has(o.rings[0], x, y)), 'empty land at ' + [x, y]);
+  for (const [x, y] of [[1190, 790], [1165, 840], [1230, 830], [1150, 800]]) assert(!has(bend, x, y), 'not of the old bend: ' + [x, y]);
+  assert.strictEqual(L.editsCount(L.cleanEdits(sent, file)), 0);
+});
+
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
 process.exit(failures ? 1 : 0);
